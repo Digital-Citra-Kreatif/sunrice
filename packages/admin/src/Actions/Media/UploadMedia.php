@@ -112,7 +112,7 @@ final class UploadMedia
             }
         }
         if ($extension === 'svg' || str_contains($detected, 'svg')) {
-            if ($extension !== 'svg' || ! SafeSvg::isSafe((string) $file->getContent())) {
+            if ($extension !== 'svg' || FileContent::containsPhp($file) || ! SafeSvg::isSafe((string) $file->getContent())) {
                 self::blocked($file, 'an SVG with scripts or links that run code');
 
                 throw ValidationException::withMessages(['file' => __('This SVG contains scripts or links that could run code, so it can\'t be uploaded. Export it again without scripts, or upload a PNG.')]);

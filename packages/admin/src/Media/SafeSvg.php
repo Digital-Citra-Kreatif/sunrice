@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Media;
 
 use DOMAttr;
+use DOMComment;
 use DOMDocument;
+use DOMDocumentType;
 use DOMElement;
-use DOMXPath;
+use DOMEntity;
+use DOMEntityReference;
+use DOMNode;
+use DOMProcessingInstruction;
+use DOMText;
 
 /**
  * Whether an SVG is free of anything that runs code. Media is served from
@@ -21,11 +27,57 @@ use DOMXPath;
  */
 final class SafeSvg
 {
-    /** Elements that run script or embed other documents. */
-    private const BLOCKED_ELEMENTS = ['script', 'foreignobject', 'iframe', 'embed', 'object', 'handler', 'listener'];
+    private const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-    /** Attributes holding a URL (or a value animated into one), by local name. */
-    private const URL_ATTRIBUTES = ['href', 'src', 'from', 'to', 'values', 'by', 'action', 'formaction'];
+    private const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
+
+    private const XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
+
+    private const FRAGMENT_PATTERN = '/^#[A-Za-z_][A-Za-z0-9_.:-]*$/';
+
+    /** Static SVG elements permitted by the allowlist. */
+    private const ALLOWED_ELEMENTS = [
+        'svg', 'g', 'defs', 'symbol', 'use', 'a', 'switch', 'title', 'desc', 'metadata', 'view',
+        'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect',
+        'text', 'tspan', 'tref', 'textpath',
+        'clippath', 'mask', 'marker', 'pattern', 'lineargradient', 'radialgradient', 'stop', 'solidcolor', 'style',
+        'filter', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite', 'feconvolvematrix',
+        'fediffuselighting', 'fedisplacementmap', 'fedistantlight', 'fedropshadow', 'feflood',
+        'fefunca', 'fefuncb', 'fefuncg', 'fefuncr', 'fegaussianblur', 'femerge', 'femergenode',
+        'femorphology', 'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight', 'fetile', 'feturbulence',
+    ];
+
+    /** Elements allowed to carry a local #fragment href reference. */
+    private const FRAGMENT_HREF_ELEMENTS = [
+        'use', 'lineargradient', 'radialgradient', 'pattern', 'textpath', 'filter',
+    ];
+
+    /** Attributes permitted by the allowlist (plus aria-*). */
+    private const ALLOWED_ATTRIBUTES = [
+        'id', 'class', 'style', 'viewbox', 'preserveaspectratio', 'width', 'height',
+        'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'pathlength',
+        'transform', 'transform-origin', 'fill', 'fill-opacity', 'fill-rule',
+        'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+        'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'opacity', 'color',
+        'color-interpolation', 'color-interpolation-filters', 'stop-color', 'stop-opacity', 'offset',
+        'gradientunits', 'gradienttransform', 'spreadmethod', 'fx', 'fy', 'fr',
+        'clip-path', 'clip-rule', 'mask', 'maskunits', 'maskcontentunits',
+        'filter', 'filterunits', 'primitiveunits', 'patternunits', 'patterncontentunits', 'patterntransform',
+        'marker-start', 'marker-mid', 'marker-end', 'markerunits', 'markerwidth', 'markerheight', 'refx', 'refy', 'orient',
+        'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant', 'font-stretch',
+        'letter-spacing', 'word-spacing', 'text-anchor', 'text-decoration',
+        'dominant-baseline', 'alignment-baseline', 'baseline-shift', 'writing-mode', 'direction', 'unicode-bidi',
+        'dx', 'dy', 'rotate', 'textlength', 'lengthadjust', 'startoffset', 'method', 'spacing', 'side',
+        'display', 'visibility', 'overflow', 'vector-effect', 'shape-rendering', 'image-rendering', 'text-rendering',
+        'paint-order', 'mix-blend-mode', 'isolation', 'tabindex', 'role', 'focusable', 'lang', 'space',
+        'xmlns', 'version', 'baseprofile', 'title', 'href', 'target', 'rel',
+        'in', 'in2', 'result', 'mode', 'type', 'values', 'stddeviation', 'edge-mode', 'edgemode',
+        'k1', 'k2', 'k3', 'k4', 'operator', 'arithmetic', 'radius', 'order', 'kernelmatrix', 'divisor', 'bias',
+        'targetx', 'targety', 'preservealpha', 'surfacescale', 'specularconstant', 'specularexponent',
+        'diffuseconstant', 'azimuth', 'elevation', 'pointsatx', 'pointsaty', 'pointsatz', 'limitingconeangle',
+        'basefrequency', 'numoctaves', 'seed', 'stitchtiles', 'flood-color', 'flood-opacity', 'lighting-color',
+        'slope', 'intercept', 'amplitude', 'exponent', 'tablevalues', 'scale', 'xchannelselector', 'ychannelselector',
+    ];
 
     /**
      * Its size from the root element: the viewBox's width and height, else
@@ -54,45 +106,59 @@ final class SafeSvg
 
     public static function isSafe(string $svg): bool
     {
-        // Entities and processing instructions can smuggle content past the checks.
-        if (preg_match('/<!ENTITY|<!DOCTYPE[^>]*\[|<\?xml-stylesheet/i', $svg) === 1) {
+        if (preg_match('/<!(?:ENTITY|ELEMENT|ATTLIST)\b|<!DOCTYPE[^>]*\[/i', $svg) === 1) {
+            return false;
+        }
+        // Only one optional leading XML declaration is allowed; reject PHP tags, xml-stylesheet, and all other processing instructions.
+        $withoutBom = preg_replace('/^\xEF\xBB\xBF/', '', $svg) ?? $svg;
+        $withoutDecl = preg_replace(
+            '/^\s*<\?xml\s+version\s*=\s*["\']1\.[01]["\'](?:\s+encoding\s*=\s*["\'][A-Za-z0-9._-]+["\'])?(?:\s+standalone\s*=\s*["\'](?:yes|no)["\'])?\s*\?>/',
+            '',
+            $withoutBom,
+            1,
+        );
+        if (! is_string($withoutDecl) || str_contains($withoutDecl, '<?')) {
             return false;
         }
 
         $dom = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
-        $loaded = $dom->loadXML($svg, LIBXML_NONET);
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-        if (! $loaded || $dom->documentElement === null || strtolower($dom->documentElement->localName ?? '') !== 'svg') {
+        try {
+            $loaded = $dom->loadXML($svg, LIBXML_NONET | LIBXML_COMPACT);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+        if (! $loaded || ! $dom->documentElement instanceof DOMElement) {
+            return false;
+        }
+        if ($dom->doctype !== null && $dom->doctype->internalSubset !== '') {
+            return false;
+        }
+        if (strtolower((string) $dom->documentElement->localName) !== 'svg' || ! self::allowedNamespace($dom->documentElement->namespaceURI, allowXlink: false)) {
             return false;
         }
 
-        $xpath = new DOMXPath($dom);
-        foreach ($xpath->query('//*') ?: [] as $element) {
-            if ($element instanceof DOMElement && in_array(strtolower($element->localName ?? ''), self::BLOCKED_ELEMENTS, true)) {
+        return self::walkNodes($dom);
+    }
+
+    private static function walkNodes(DOMNode $node): bool
+    {
+        foreach ($node->childNodes as $child) {
+            if ($child instanceof DOMProcessingInstruction || $child instanceof DOMEntityReference || $child instanceof DOMEntity) {
                 return false;
             }
-        }
-        foreach ($xpath->query('//@*') ?: [] as $attribute) {
-            if (! $attribute instanceof DOMAttr) {
+            if ($child instanceof DOMDocumentType) {
+                if ($child->internalSubset !== '') {
+                    return false;
+                }
+
                 continue;
             }
-            $name = strtolower($attribute->localName ?? '');
-            $value = $attribute->value;
-            if (str_starts_with($name, 'on')) {
-                return false; // event handlers: onload, onclick…
+            if ($child instanceof DOMText || $child instanceof DOMComment) {
+                continue;
             }
-            if (in_array($name, self::URL_ATTRIBUTES, true) && self::isScriptUrl($value)) {
-                return false;
-            }
-            if ($name === 'style' && preg_match('/javascript:|expression\s*\(|url\s*\(\s*["\']?\s*(?:javascript|data:text\/html)/i', $value) === 1) {
-                return false;
-            }
-        }
-        // <style> elements may hide script URLs too.
-        foreach ($xpath->query('//*[local-name()="style"]') ?: [] as $style) {
-            if ($style instanceof DOMElement && preg_match('/javascript:|expression\s*\(|@import/i', $style->textContent) === 1) {
+            if (! $child instanceof DOMElement || ! self::allowedElement($child) || ! self::walkNodes($child)) {
                 return false;
             }
         }
@@ -100,14 +166,129 @@ final class SafeSvg
         return true;
     }
 
-    private static function isScriptUrl(string $value): bool
+    private static function allowedElement(DOMElement $element): bool
     {
-        // Browsers ignore whitespace and control characters in a scheme.
-        $clean = strtolower((string) preg_replace('/[\x00-\x20\x7F]+/', '', $value));
+        if (! self::allowedNamespace($element->namespaceURI, allowXlink: false)) {
+            return false;
+        }
+        $tag = strtolower((string) $element->localName);
+        if (! in_array($tag, self::ALLOWED_ELEMENTS, true)) {
+            return false;
+        }
+        if ($tag === 'style' && ! self::isSafeCss($element->textContent)) {
+            return false;
+        }
 
-        return str_contains($clean, 'javascript:')
-            || str_contains($clean, 'vbscript:')
-            || str_starts_with($clean, 'data:text/html')
-            || str_starts_with($clean, 'data:image/svg');
+        foreach ($element->attributes as $attribute) {
+            if (! self::allowedAttribute($tag, $attribute)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function allowedAttribute(string $tag, DOMAttr $attribute): bool
+    {
+        if (! self::allowedNamespace($attribute->namespaceURI, allowXlink: true)) {
+            return false;
+        }
+        $name = strtolower((string) $attribute->localName);
+        if ($name === '' || str_starts_with($name, 'on')) {
+            return false;
+        }
+        if (! in_array($name, self::ALLOWED_ATTRIBUTES, true) && preg_match('/^aria-[a-z0-9-]+$/', $name) !== 1) {
+            return false;
+        }
+
+        $value = $attribute->value;
+        if ($name === 'href') {
+            if ($tag === 'a') {
+                return self::isSafeLinkHref($value);
+            }
+            if (in_array($tag, self::FRAGMENT_HREF_ELEMENTS, true)) {
+                return preg_match(self::FRAGMENT_PATTERN, trim($value)) === 1;
+            }
+
+            return false;
+        }
+        if ($name === 'values') {
+            return $tag === 'fecolormatrix' && preg_match('/^[\s,\d.+-]+$/', $value) === 1;
+        }
+        if ($name === 'style') {
+            return self::isSafeCss($value);
+        }
+        if (in_array($name, ['title', 'aria-label', 'd'], true)) {
+            return true;
+        }
+        if (str_contains($value, '\\') || preg_match('/(?:javascript|vbscript|expression)\s*[:(]/i', $value) === 1) {
+            return false;
+        }
+        if (preg_match('/url\s*\(/i', $value) === 1) {
+            return self::hasOnlyLocalFragmentUrls($value);
+        }
+
+        return true;
+    }
+
+    private static function allowedNamespace(?string $namespace, bool $allowXlink): bool
+    {
+        $allowed = ['', self::SVG_NAMESPACE];
+        if ($allowXlink) {
+            $allowed[] = self::XLINK_NAMESPACE;
+            $allowed[] = self::XML_NAMESPACE;
+        }
+
+        return $namespace === null || in_array($namespace, $allowed, true);
+    }
+
+    private static function isSafeLinkHref(string $value): bool
+    {
+        $trimmed = trim($value);
+        if (preg_match(self::FRAGMENT_PATTERN, $trimmed) === 1) {
+            return true;
+        }
+        $clean = (string) preg_replace('/[\x00-\x20\x7F]+/', '', $trimmed);
+        if ($clean === '' || str_contains($clean, '\\') || str_starts_with($clean, '//')) {
+            return false;
+        }
+        $scheme = parse_url($clean, PHP_URL_SCHEME);
+
+        return is_string($scheme) && in_array(strtolower($scheme), ['http', 'https', 'mailto'], true);
+    }
+
+    private static function isSafeCss(string $css): bool
+    {
+        if (str_contains($css, '\\') || str_contains($css, '@') || str_contains($css, '/*') || str_contains($css, '<') || str_contains($css, '>') || str_contains($css, '&#')) {
+            return false;
+        }
+        if (preg_match('/(?:javascript|vbscript|expression|behavior|-moz-binding|data\s*:)/i', $css) === 1) {
+            return false;
+        }
+        if (preg_match('/url\s*\(/i', $css) === 1) {
+            return self::hasOnlyLocalFragmentUrls($css);
+        }
+
+        return true;
+    }
+
+    private static function hasOnlyLocalFragmentUrls(string $value): bool
+    {
+        $opened = preg_match_all('/url\s*\(/i', $value);
+        $matched = preg_match_all('/url\s*\(([^)]*)\)/i', $value, $matches);
+        if ($opened === false || $matched === false || $opened !== $matched) {
+            return false;
+        }
+        foreach ($matches[1] as $target) {
+            $target = trim($target);
+            if (strlen($target) >= 2 && (($target[0] === '"' && str_ends_with($target, '"')) || ($target[0] === "'" && str_ends_with($target, "'")))) {
+                $target = trim(substr($target, 1, -1));
+            }
+            if (preg_match(self::FRAGMENT_PATTERN, $target) !== 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
