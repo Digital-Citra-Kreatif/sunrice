@@ -2,11 +2,45 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Media\UploadMedia;
+use Sunrice\Admin\Actions\Permissions\SyncPermissions;
+use Sunrice\Admin\Ai\AiToken;
+use Sunrice\Admin\Auth\WeakPasswordAtLogin;
+use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\SafeSvg;
+use Sunrice\Admin\Panel;
+use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Resources\Forms\TextInput;
+use Sunrice\Admin\Resources\Resource;
+use Sunrice\Admin\Resources\Tables\Column;
+use Sunrice\Admin\Resources\Tables\Filter;
+use Sunrice\Admin\Resources\Tables\Table;
+use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Admin\Security\SecurityLog;
+use Sunrice\Admin\Support\PublicAddress;
+use Sunrice\Tests\Admin\Fixtures\Note;
+use Sunrice\Tests\Admin\Fixtures\Product;
+use Sunrice\Tests\Admin\Fixtures\ProductResource;
+use Sunrice\Tests\Admin\Fixtures\TestPlugin;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Workbench\App\Models\User;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\delete;
+use function Pest\Laravel\get;
+use function Pest\Laravel\post;
+use function Pest\Laravel\postJson;
+use function Pest\Laravel\put;
 
 beforeEach(function () {
     Storage::fake('public');
@@ -53,4 +87,294 @@ it('CMS-005: blocks all SafeSvg denylist bypass classes via strict DOM allowlist
 
     $cleanUpload = UploadedFile::fake()->createWithContent('clean.svg', $safe);
     expect(app(UploadMedia::class)->handle($cleanUpload)->mime_type)->toBe('image/svg+xml');
+});
+
+function mcpTool(string $token, string $name, array $arguments = []): array|string
+{
+    $response = postJson('/mcp', [
+        'jsonrpc' => '2.0',
+        'id' => 1,
+        'method' => 'tools/call',
+        'params' => ['name' => $name, 'arguments' => $arguments],
+    ], ['Authorization' => "Bearer {$token}"])->assertOk();
+
+    $text = (string) ($response->json('result.content.0.text') ?? $response->json('error.message') ?? '');
+    $decoded = json_decode($text, true);
+
+    return is_array($decoded) ? $decoded : $text;
+}
+
+it('CMS-008: gates read_docs behind sunrice.docs.view and enforces policy/resource rules in delete_record', function () {
+    Product::createTables();
+    usePanel(fn (Panel $panel) => $panel->plugin(new TestPlugin('shop', register: fn (Panel $p) => $p->resources(ProductResource::class))));
+    app(SyncPermissions::class)->handle();
+
+    $product = Product::query()->create(['name' => 'Teapot', 'sku' => 'TP-1', 'price' => 42, 'status' => 'draft']);
+
+    $noDocs = adminUser(Panel::ACCESS, 'sunrice.ai.connect', 'shop.products.delete', 'sunrice.users.delete');
+    [, $token] = AiToken::issue((string) $noDocs->id, 'Agent');
+
+    expect(mcpTool($token, 'read_docs'))->toContain('permission')
+        // ProductPolicy::delete() returns false even with shop.products.delete Spatie permission.
+        ->and(mcpTool($token, 'delete_record', ['resource' => 'products', 'id' => (string) $product->id]))->not->toBeArray()
+        ->and(Product::query()->find($product->id))->not->toBeNull()
+        // UserResource::deleteRecord() refuses self-deletion even via AI.
+        ->and(mcpTool($token, 'delete_record', ['resource' => 'users', 'id' => (string) $noDocs->id]))->not->toBeArray()
+        ->and(User::query()->find($noDocs->id))->not->toBeNull();
+
+    $noDocs->givePermissionTo('sunrice.docs.view');
+    expect(mcpTool($token, 'read_docs'))->toHaveKey('sections');
+});
+
+it('CMS-009: blocks private IPv6 literals/addresses, non-80/443 media URLs, and oversized streaming responses', function () {
+    usePanel();
+
+    expect(PublicAddress::isPublic('::1'))->toBeFalse()
+        ->and(PublicAddress::isPublic('fc00::1'))->toBeFalse()
+        ->and(PublicAddress::isPublic('fe80::1'))->toBeFalse()
+        ->and(PublicAddress::isPublic('::ffff:127.0.0.1'))->toBeFalse()
+        ->and(PublicAddress::isPublic('::ffff:10.0.0.1'))->toBeFalse()
+        ->and(PublicAddress::isPublic('2001:4860:4860::8888'))->toBeTrue()
+        ->and(PublicAddress::of('::1'))->toBeNull()
+        ->and(PublicAddress::of('[fc00::1]'))->toBeNull()
+        ->and(PublicAddress::of('2001:4860:4860::8888'))->toBe('2001:4860:4860::8888');
+
+    $user = adminUser(Panel::ACCESS, 'sunrice.ai.connect', 'sunrice.media.upload');
+    [, $token] = AiToken::issue((string) $user->id, 'MediaBot');
+
+    expect(mcpTool($token, 'upload_media', ['url' => 'https://93.184.216.34:8443/logo.png']))->toContain('port')
+        ->and(mcpTool($token, 'upload_media', ['url' => 'http://93.184.216.34:8080/logo.png']))->toContain('port')
+        ->and(mcpTool($token, 'upload_media', ['url' => 'http://[fc00::1]/logo.png']))->not->toBeArray();
+
+    config(['sunrice-admin.media.max_upload_kb' => 1]);
+    Http::fake([
+        'https://93.184.216.34/big.png' => Http::response(str_repeat('A', 32768), 200, ['Content-Type' => 'image/png']),
+    ]);
+
+    expect(mcpTool($token, 'upload_media', ['url' => 'https://93.184.216.34/big.png']))->toContain('larger than');
+});
+
+it('CMS-010: requires delete permission for trashed resources, exports, and media endpoints', function () {
+    Note::createTable();
+    $exportableNotes = new class extends Resource
+    {
+        protected static string $model = Note::class;
+
+        public static function key(): string
+        {
+            return 'notes';
+        }
+
+        public static function label(): string
+        {
+            return 'Notes';
+        }
+
+        public static function singularLabel(): string
+        {
+            return 'Note';
+        }
+
+        public static function form(Form $form): Form
+        {
+            return $form->schema([TextInput::make('title')->required()]);
+        }
+
+        public static function table(Table $table): Table
+        {
+            return $table
+                ->columns([Column::make('title')])
+                ->filters([Filter::make('trashed')->options(['only' => 'Deleted'])->query(fn (Builder $query) => $query->onlyTrashed())])
+                ->exportable();
+        }
+    };
+    usePanel(fn (Panel $panel) => $panel->plugin(new TestPlugin('shop', register: fn (Panel $p) => $p->resources($exportableNotes::class))));
+    app(SyncPermissions::class)->handle();
+
+    Note::query()->create(['title' => 'Active Note']);
+    $gone = Note::query()->create(['title' => 'Trashed Secret Note']);
+    $gone->delete();
+
+    $mediaLive = Media::query()->create(['title' => 'Live Photo', 'disk' => 'public', 'path' => 'live.png', 'filename' => 'live.png', 'mime_type' => 'image/png', 'size' => 10]);
+    $mediaTrashed = Media::query()->create(['title' => 'Secret Trash Media', 'disk' => 'public', 'path' => 'secret.png', 'filename' => 'secret.png', 'mime_type' => 'image/png', 'size' => 10]);
+    $mediaTrashed->delete();
+
+    $viewer = adminUser(Panel::ACCESS, 'shop.notes.view', 'shop.notes.export', 'sunrice.media.view');
+    actingAs($viewer);
+
+    get('/admin/shop/notes?filters[trashed]=only')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('rows.total', 1)->where('rows.data.0.title', 'Active Note'));
+    get('/admin/shop/notes?status=trashed')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('rows.total', 1)->where('rows.data.0.title', 'Active Note'));
+    expect(get('/admin/shop/notes/export?filters[trashed]=only')->assertOk()->streamedContent())
+        ->not->toContain('Trashed Secret Note')
+        ->toContain('Active Note');
+    expect(get('/admin/shop/notes/export?status=trashed')->assertOk()->streamedContent())
+        ->not->toContain('Trashed Secret Note')
+        ->toContain('Active Note');
+
+    get('/admin/media?status=trashed')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('media.data.0.title', 'Live Photo')->where('media.total', 1));
+    expect(get('/admin/media/picker?status=trashed')->assertOk()->json('items.*.title'))->toBe(['Live Photo']);
+    expect(get("/admin/media/picker?ids[]={$mediaTrashed->id}")->assertOk()->json('items'))->toBe([]);
+    get("/admin/media/{$mediaTrashed->id}/usages")->assertNotFound();
+    get("/admin/media/{$mediaLive->id}/usages")->assertOk();
+
+    $deleter = adminUser(Panel::ACCESS, 'shop.notes.view', 'shop.notes.delete', 'shop.notes.export', 'sunrice.media.view', 'sunrice.media.delete');
+    actingAs($deleter);
+
+    get('/admin/shop/notes?filters[trashed]=only')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('rows.total', 1)->where('rows.data.0.title', 'Trashed Secret Note'));
+    expect(get('/admin/shop/notes/export?filters[trashed]=only')->assertOk()->streamedContent())
+        ->toContain('Trashed Secret Note');
+    get('/admin/media?status=trashed')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('media.total', 1)->where('media.data.0.title', 'Secret Trash Media'));
+    get("/admin/media/{$mediaTrashed->id}/usages")->assertOk();
+});
+
+it('CMS-011: revokes sessions and AI tokens on password reset/change and requires current_password on self-edit', function () {
+    usePanel();
+    $strong = 'Correct-Horse-Battery-99!';
+    $next = 'Better-Strong-Passphrase-88!';
+    $next2 = 'Third-Strong-Passphrase-77!';
+    $guard = app(AccountGuard::class);
+    $staleRequest = Request::create('/admin', 'GET');
+    $staleRequest->setLaravelSession(app('session.store'));
+
+    // 1) Password reset revokes prior sessions and AI tokens.
+    $rina = adminUser(Panel::ACCESS, 'sunrice.users.view', 'sunrice.users.update');
+    $rina->forceFill(['email' => 'rina@example.com', 'password' => $strong])->save();
+    [, $resetToken] = AiToken::issue((string) $rina->id, 'CLI');
+
+    $staleRequest->session()->put(AccountGuard::LOGIN_AT, now()->subMinute()->timestamp);
+    expect($guard->sessionAllowed($staleRequest, $rina))->toBeTrue();
+
+    $brokerToken = PasswordBroker::broker()->createToken($rina);
+    post('/admin/reset-password', ['token' => $brokerToken, 'email' => 'rina@example.com', 'password' => $next, 'password_confirmation' => $next])
+        ->assertRedirect('/admin/login')->assertSessionHasNoErrors();
+
+    expect($guard->sessionAllowed($staleRequest, $rina->fresh()))->toBeFalse()
+        ->and(AiToken::query()->where('user_id', (string) $rina->id)->count())->toBe(0);
+
+    // 2) Self-edit via UserResource requires current_password for password or email changes.
+    post('/admin/login', ['email' => 'rina@example.com', 'password' => $next])->assertRedirect('/admin');
+    put("/admin/users/{$rina->id}", ['name' => 'Rina', 'email' => 'rina@example.com', 'password' => $next2, 'password_confirmation' => $next2, 'roles' => $rina->roles->pluck('name')->all()])
+        ->assertSessionHasErrors('current_password');
+    put("/admin/users/{$rina->id}", ['name' => 'Rina', 'email' => 'rina2@example.com', 'roles' => $rina->roles->pluck('name')->all()])
+        ->assertSessionHasErrors('current_password');
+
+    [, $selfToken] = AiToken::issue((string) $rina->id, 'SelfBot');
+    put("/admin/users/{$rina->id}", ['name' => 'Rina', 'email' => 'rina@example.com', 'current_password' => $next, 'password' => $next2, 'password_confirmation' => $next2, 'roles' => $rina->roles->pluck('name')->all()])
+        ->assertSessionHasNoErrors();
+
+    expect(AiToken::query()->where('user_id', (string) $rina->id)->count())->toBe(0)
+        ->and($selfToken)->not->toBe('');
+
+    // 3) UpdateAccount and ChooseStrongerPassword both revoke sessions and AI tokens.
+    [, $accToken] = AiToken::issue((string) $rina->id, 'AccBot');
+    post('/admin/logout');
+    post('/admin/login', ['email' => 'rina@example.com', 'password' => $next2])->assertRedirect('/admin');
+    put('/admin/account', ['name' => 'Rina Updated', 'email' => 'rina@example.com', 'current_password' => $next2, 'password' => $strong, 'password_confirmation' => $strong])
+        ->assertSessionHasNoErrors();
+    expect(AiToken::query()->where('user_id', (string) $rina->id)->count())->toBe(0)
+        ->and($accToken)->not->toBe('');
+
+    // Simulate stronger-password prompt completion.
+    $rina->forceFill(['password' => 'weakpass'])->save();
+    post('/admin/logout');
+    post('/admin/login', ['email' => 'rina@example.com', 'password' => 'weakpass'])->assertRedirect('/admin');
+    [, $weakToken] = AiToken::issue((string) $rina->id, 'WeakBot');
+    $before = now()->subSeconds(5)->timestamp;
+    put('/admin/stronger-password', ['password' => $next, 'password_confirmation' => $next])->assertRedirect('/admin');
+
+    $reqBefore = Request::create('/admin', 'GET');
+    $reqBefore->setLaravelSession(app('session.store'));
+    $reqBefore->session()->put(AccountGuard::LOGIN_AT, $before);
+    expect(AiToken::query()->where('user_id', (string) $rina->id)->count())->toBe(0)
+        ->and($guard->sessionAllowed($reqBefore, $rina->fresh()))->toBeFalse()
+        ->and($weakToken)->not->toBe('');
+
+    foreach ([$resetToken, $selfToken, $accToken, $weakToken] as $revoked) {
+        postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], ['Authorization' => "Bearer {$revoked}"])->assertUnauthorized();
+    }
+});
+
+it('CMS-012: falls back to DB on cache failures and fails closed with 503 if DB is unavailable', function () {
+    usePanel();
+    $guard = app(AccountGuard::class);
+    $weak = app(WeakPasswordAtLogin::class);
+
+    $user = adminUser(Panel::ACCESS);
+    $user->forceFill(['password' => 'weakpass'])->save();
+    $guard->lock($user, 'compromised');
+    $loginReq = Request::create('/admin/login', 'POST');
+    $loginReq->setLaravelSession(app('session.store'));
+    $weak->check($loginReq, $user, 'weakpass', true);
+
+    Cache::partialMock()->shouldReceive('get')->andThrow(new RuntimeException('Cache unavailable'));
+    $freshGuard = new AccountGuard(app(SecurityLog::class));
+    $freshWeak = new WeakPasswordAtLogin(app(SecurityLog::class));
+
+    expect($freshGuard->isLocked($user))->toBeTrue()
+        ->and($freshWeak->flagged($user))->toBeTrue();
+
+    $failDb = true;
+    DB::beforeExecuting(function (string $sql) use (&$failDb): void {
+        if ($failDb && str_contains($sql, 'sunrice_account_security')) {
+            throw new RuntimeException('DB unavailable');
+        }
+    });
+
+    $freshGuard2 = new AccountGuard(app(SecurityLog::class));
+    $freshWeak2 = new WeakPasswordAtLogin(app(SecurityLog::class));
+    try {
+        expect(fn () => $freshGuard2->isLocked($user))->toThrow(HttpException::class)
+            ->and(fn () => $freshWeak2->flagged($user))->toThrow(HttpException::class);
+    } finally {
+        $failDb = false;
+    }
+});
+
+it('CMS-013: authorizes ResourceController routes before DB lookup/redirect and skips empty bulk batches', function () {
+    Product::createTables();
+    usePanel(fn (Panel $panel) => $panel->plugin(new TestPlugin('shop', register: fn (Panel $p) => $p->resources(ProductResource::class))));
+    app(SyncPermissions::class)->handle();
+
+    $noPerms = adminUser(Panel::ACCESS);
+    actingAs($noPerms);
+
+    get('/admin/shop/products/999999/edit')->assertForbidden();
+    put('/admin/shop/products/999999', ['name' => 'X'])->assertForbidden();
+    delete('/admin/shop/products/999999')->assertForbidden();
+    post('/admin/shop/products/999999/actions/publish')->assertForbidden();
+    post('/admin/shop/products/bulk', ['action' => 'deactivate', 'ids' => [999999]])->assertForbidden();
+
+    $updater = adminUser(Panel::ACCESS, 'shop.products.view', 'shop.products.update');
+    actingAs($updater);
+    $item = Product::query()->create(['name' => 'KeepActive', 'sku' => 'KA-1', 'price' => 10, 'active' => true]);
+    post('/admin/shop/products/bulk', ['action' => 'deactivate', 'ids' => [999999]])->assertRedirect();
+    expect($item->fresh()?->active)->toBeTrue();
+});
+
+it('CMS-015: rate limits pre-auth /mcp requests by IP and skips DB lookups on malformed bearer tokens', function () {
+    usePanel();
+    config(['sunrice-admin.ai.preauth_requests_per_minute' => 2]);
+    $ip = '198.51.100.42';
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], ['Authorization' => 'Bearer malformed-token'])
+        ->assertUnauthorized();
+    $tokenQueries = array_filter(DB::getQueryLog(), fn (array $q): bool => str_contains((string) ($q['query'] ?? ''), 'sunrice_ai_tokens'));
+    DB::disableQueryLog();
+    expect($tokenQueries)->toBeEmpty();
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], ['Authorization' => 'Bearer sra_'.str_repeat('a', 40)])
+        ->assertUnauthorized();
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list'], ['Authorization' => 'Bearer sra_'.str_repeat('b', 40)])
+        ->assertTooManyRequests();
 });

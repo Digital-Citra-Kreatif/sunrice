@@ -34,7 +34,7 @@ beforeEach(function () {
     app(SyncPermissions::class)->handle();
     Role::findOrCreate('agent', 'web')->givePermissionTo([
         Panel::ACCESS, 'sunrice.ai.connect', 'shop.products.view', 'shop.products.create', 'shop.products.update',
-        'shop.settings.shop', 'sunrice.media.view', 'sunrice.activity.view',
+        'shop.settings.shop', 'sunrice.media.view', 'sunrice.activity.view', 'sunrice.docs.view',
     ]);
     $this->rina = User::query()->create(['name' => 'Rina', 'email' => 'rina@example.com', 'password' => 'x'])->assignRole('agent');
     [, $this->token] = AiToken::issue((string) $this->rina->id, 'Claude');

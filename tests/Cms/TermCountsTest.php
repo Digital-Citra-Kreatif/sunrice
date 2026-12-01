@@ -159,7 +159,7 @@ it('counts the same entries in the terms component, with its collection, childre
 });
 
 it('counts the same entries in the admin terms list, the trash too', function () {
-    actingAs(adminUser('sunrice.access', 'cms.terms.view'));
+    actingAs(adminUser('sunrice.access', 'cms.terms.view', 'cms.terms.delete'));
     foreach ([[$this->topics, false], [$this->tags, false], [$this->topics, true]] as [$taxonomy, $trashed]) {
         $before = Term::query()->when($trashed, fn ($q) => $q->onlyTrashed())->withCount('entries')->where('taxonomy_id', $taxonomy->id)->get()
             ->mapWithKeys(fn (Term $term) => [$term->id => $term->entries_count])->all();

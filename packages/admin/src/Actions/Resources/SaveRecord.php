@@ -48,6 +48,7 @@ final class SaveRecord
         }
         /** @var array<string, mixed> $validated */
         $validated = Validator::make($input, $rules, [], $attributes)->validate();
+        $resource->class::validateRecord($record, $input, $operation);
         foreach ($fields as $field) {
             if (array_key_exists($field->name, $validated)) {
                 $validated[$field->name] = $field->dehydrate($validated[$field->name]);

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Sunrice\Cms\Fields\Types;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\RichTextLinkAttributes;
 use Sunrice\Cms\Fields\Field;
 use Sunrice\Cms\Fields\FieldType;
@@ -16,6 +18,7 @@ use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\Entry;
 use Sunrice\Cms\Models\Term;
 use Sunrice\Cms\Site\Site;
+use Sunrice\Cms\Support\Access;
 use Sunrice\Cms\Support\SafeUrl;
 
 /**
@@ -66,12 +69,36 @@ final class Link extends FieldType
     {
         $type = is_array($value) && in_array($value['type'] ?? null, self::TYPES, true) ? $value['type'] : self::URL;
         $required = $field->required ? 'required' : 'nullable';
+        $actor = app()->bound(Panel::class) ? auth(app(Panel::class)->getGuard())->user() : null;
+        $actor = $actor instanceof Authorizable ? $actor : null;
+        $configured = $field->configStrings('collections');
 
         return [
             "{$key}.type" => ['nullable', 'string', Rule::in(self::TYPES)],
             "{$key}.url" => $type === self::URL ? [$required, 'string', 'max:2048', SafeUrl::rule()] : ['nullable'],
-            "{$key}.entry_id" => $type === self::ENTRY ? [$required, 'integer', $this->exists($field)] : ['nullable'],
-            "{$key}.term_id" => $type === self::TERM ? [$required, 'integer', Rule::exists((new Term)->getTable(), 'id')->whereNull('deleted_at')] : ['nullable'],
+            "{$key}.entry_id" => $type === self::ENTRY ? [$required, 'integer', $this->exists($field), function (string $attribute, mixed $id, \Closure $fail) use ($actor, $configured): void {
+                if ($actor === null || ! is_numeric($id)) {
+                    return;
+                }
+                $entry = Entry::query()->with(['collection', 'translations'])->find((int) $id);
+                if ($entry === null || $entry->collection->trashed()) {
+                    $fail(__('The selected entry is invalid.'));
+
+                    return;
+                }
+                if (! Access::entries($actor, 'view', $entry->collection) && ! (in_array($entry->collection->handle, $configured, true) && $entry->mainTranslation()?->isLive() === true)) {
+                    $fail(__('You do not have permission to link to that entry.'));
+                }
+            }] : ['nullable'],
+            "{$key}.term_id" => $type === self::TERM ? [$required, 'integer', Rule::exists((new Term)->getTable(), 'id')->whereNull('deleted_at'), function (string $attribute, mixed $id, \Closure $fail) use ($actor): void {
+                if ($actor === null || ! is_numeric($id)) {
+                    return;
+                }
+                $term = Term::query()->with('taxonomy')->find((int) $id);
+                if ($term === null || $term->taxonomy->trashed() || ! Access::terms($actor, 'view', $term->taxonomy)) {
+                    $fail(__('You do not have permission to link to that term.'));
+                }
+            }] : ['nullable'],
             "{$key}.collection_id" => $type === self::LISTING ? [$required, 'integer', Rule::exists((new Collection)->getTable(), 'id')->whereNull('deleted_at')->whereNotNull('listing_route')] : ['nullable'],
             "{$key}.label" => ['nullable', 'string', 'max:255'],
             "{$key}.new_tab" => ['nullable', 'boolean'],

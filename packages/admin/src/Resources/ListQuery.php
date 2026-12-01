@@ -31,7 +31,7 @@ final class ListQuery
     /** Showing the trash (?status=trashed). */
     public bool $trashed = false;
 
-    public function __construct(private RegisteredResource $resource, Request $request)
+    public function __construct(private RegisteredResource $resource, Request $request, bool $allowTrashed = true)
     {
         $table = $resource->table();
 
@@ -40,13 +40,16 @@ final class ListQuery
 
         $filters = $request->query('filters');
         foreach ($table->getFilters() as $filter) {
+            if ($filter->name === 'trashed' && ! $allowTrashed) {
+                continue;
+            }
             $value = is_array($filters) ? ($filters[$filter->name] ?? null) : null;
             if (is_string($value) && $filter->accepts($value)) {
                 $this->filters[$filter->name] = $value;
             }
         }
 
-        $this->trashed = $resource->softDeletes() && $request->query('status') === 'trashed';
+        $this->trashed = $allowTrashed && $resource->softDeletes() && $request->query('status') === 'trashed';
 
         $sortable = ['id'];
         foreach ($table->getColumns() as $column) {

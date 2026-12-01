@@ -377,7 +377,7 @@ it('lists taxonomies\' pages, and each term\'s URLs without a query per term', f
 
 it('reads and saves blueprints and fieldsets, with the field types', function () {
     expect(cmsTool(cmsAgent(['cms.entries.view']), 'cms_get_blueprint'))->toContain('permission to view blueprints');
-    $token = cmsAgent(['cms.blueprints.view', 'cms.blueprints.create', 'cms.blueprints.update', 'cms.blueprints.delete', 'cms.fieldsets.view', 'cms.fieldsets.create', 'cms.fieldsets.update', 'cms.fieldsets.delete']);
+    $token = cmsAgent(['cms.blueprints.view', 'cms.blueprints.create', 'cms.blueprints.update', 'cms.blueprints.delete', 'cms.fieldsets.view', 'cms.fieldsets.create', 'cms.fieldsets.update', 'cms.fieldsets.delete', 'cms.collections.view', 'cms.taxonomies.view']);
 
     expect(array_column(cmsTool($token, 'cms_field_types')['fieldTypes'], 'type'))->toContain('text', 'rich_text', 'media', 'terms')
         ->and(cmsTool($token, 'cms_get_blueprint')['blueprints'][0])->toBe(['handle' => 'post', 'title' => 'Post', 'fields' => 2, 'collections' => ['blog'], 'listing_pages' => [], 'taxonomies' => [], 'index_pages' => []])
@@ -506,7 +506,7 @@ it('renders on APP_URL, keeps developer tools out, and answers errors without fi
     $missing = cmsTool($token, 'cms_render_page', ['path' => '/nope']);
     expect($missing['status'])->toBe(404)->and($missing['error'])->toBeNull();
     $broken = cmsTool($token, 'cms_render_page', ['path' => '/boom']);
-    expect($broken['status'])->toBe(500)->and($broken['error'])->toBe('The template broke')->not->toContain('vendor/');
+    expect($broken['status'])->toBe(500)->and($broken['error'])->toBe('Rendering failed (500).')->not->toContain('The template broke')->not->toContain('vendor/');
     expect(cmsTool($token, 'cms_render_page', ['path' => '/_inertia/devtools/entries']))->toContain('public pages')
         ->and(cmsTool($token, 'cms_render_page', ['path' => '/telescope/requests']))->toContain('public pages');
     // Encoded or roundabout spellings of the same paths (NEW-security-2).
@@ -582,7 +582,7 @@ it('writes templates only for super admins when the site allows it, checked and 
 });
 
 it('gives read-only tokens the new reading tools only, and the CMS docs', function () {
-    $readOnly = cmsAgent(['cms.entries.view', 'cms.blueprints.view', 'cms.blueprints.create', 'cms.blueprints.update', 'cms.blueprints.delete', 'cms.fieldsets.view', 'cms.fieldsets.create', 'cms.fieldsets.update', 'cms.fieldsets.delete', 'cms.menus.view'], readOnly: true);
+    $readOnly = cmsAgent(['cms.entries.view', 'cms.blueprints.view', 'cms.blueprints.create', 'cms.blueprints.update', 'cms.blueprints.delete', 'cms.fieldsets.view', 'cms.fieldsets.create', 'cms.fieldsets.update', 'cms.fieldsets.delete', 'cms.menus.view', 'sunrice.docs.view'], readOnly: true);
     $tools = test()->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], ['Authorization' => "Bearer {$readOnly}"])->json('result.tools.*.name');
     expect($tools)->toContain('cms_get_listing', 'cms_get_blueprint', 'cms_field_types', 'cms_get_menu', 'cms_seo_audit', 'cms_render_page', 'cms_get_template_guide', 'cms_read_template')
         ->not->toContain('cms_entry_revisions', 'cms_reorder', 'cms_save_listing', 'cms_save_blueprint', 'cms_save_menu', 'cms_delete_submissions', 'cms_manage_entry', 'cms_write_template');

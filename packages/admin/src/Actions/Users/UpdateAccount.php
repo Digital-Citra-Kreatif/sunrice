@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Auth\PasswordPolicy;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
 
 /**
@@ -66,6 +67,9 @@ final class UpdateAccount
             $changed[] = 'password';
         }
         $user->save();
+        if ($changesPassword) {
+            app(AccountGuard::class)->signOutEverywhere($user, record: false);
+        }
 
         if ($changesEmail) {
             $this->security->record('email changed', $user, null, ['note' => (is_string($email) ? $email : '').' → '.$validated['email']]);

@@ -50,7 +50,7 @@ final class ResourceController
         $resource = $this->resource($request);
         $user = $this->authorize($request, $resource, 'view');
         $table = $resource->table();
-        $list = new ListQuery($resource, $request);
+        $list = new ListQuery($resource, $request, allowTrashed: $resource->allows($user, 'delete'));
         // The user's columns and page size for this table (useTablePreferences).
         $preferencesKey = 'table.resources.'.$resource->key();
         $preferences = $user instanceof Authenticatable ? $this->preferences->table($user, $preferencesKey) : ['columns' => null, 'perPage' => null];
@@ -158,15 +158,16 @@ final class ResourceController
     public function edit(Request $request, string $record): Response|RedirectResponse
     {
         $resource = $this->resource($request);
+        $this->authorize($request, $resource, 'update');
         $model = $this->findOrById($resource, $record);
         if ($model === null) {
             abort(404);
         }
+        $this->authorize($request, $resource, 'update', $model);
         // Reached by id (the activity log's links): on to its own address.
         if ($resource->recordKeyOf($model) !== $record) {
             return redirect()->route($resource->routeName('edit'), $resource->recordKeyOf($model));
         }
-        $this->authorize($request, $resource, 'update', $model);
 
         return $this->form($resource, $model);
     }
@@ -174,6 +175,7 @@ final class ResourceController
     public function update(Request $request, string $record): RedirectResponse
     {
         $resource = $this->resource($request);
+        $this->authorize($request, $resource, 'update');
         $model = $this->find($resource, $record);
         $this->authorize($request, $resource, 'update', $model);
 
@@ -186,6 +188,7 @@ final class ResourceController
     public function destroy(Request $request, string $record): RedirectResponse
     {
         $resource = $this->resource($request);
+        $this->authorize($request, $resource, 'delete');
         $model = $this->find($resource, $record);
         $this->authorize($request, $resource, 'delete', $model);
 
@@ -205,6 +208,7 @@ final class ResourceController
         $resource = $this->resource($request);
         $definition = $this->findAction($resource, $action, bulk: false);
         abort_if($definition->isUrl(), 404);
+        $this->authorize($request, $resource, $definition->getAbility());
         $model = $this->find($resource, $record, $definition->isForTrashed());
         $user = $this->authorize($request, $resource, $definition->getAbility(), $model);
         abort_unless($definition->isVisibleFor($model) && $definition->allows($user, $model), 403);
@@ -236,15 +240,19 @@ final class ResourceController
         }
         $ids = array_values(array_filter((array) $request->input('ids'), fn (mixed $id) => is_int($id) || is_string($id)));
 
-        // Only records the resource can reach, and only if the user may act on each.
+        // Authorize the bulk action before querying records; skip empty record sets cleanly.
         $definition = $action === 'delete' ? $this->customAction($resource, 'delete', bulk: true) : $this->findAction($resource, $action, bulk: true);
+        $ability = $definition?->getAbility() ?? 'delete';
+        abort_unless($resource->allows($user, $ability), 403);
         $records = $this->query($resource, $definition?->isForTrashed() ?? false)->whereKey($ids)->get();
         if ($definition?->isForTrashed() === true) {
             $records = $records->filter(fn (Model $record): bool => $definition->isVisibleFor($record))->values();
         }
-        $ability = $definition?->getAbility() ?? 'delete';
         foreach ($records as $record) {
             abort_unless($resource->allows($user, $ability, $record) && ($definition === null || $definition->allows($user, $record)), 403);
+        }
+        if ($records->isEmpty()) {
+            return back()->with('error', __('Nothing was changed.'));
         }
 
         if ($definition === null) {
@@ -282,6 +290,7 @@ final class ResourceController
     {
         $resource = $this->resource($request);
         abort_unless($resource->softDeletes(), 404);
+        $this->authorize($request, $resource, 'delete');
         $model = $this->find($resource, $record, trashed: true);
         abort_unless(self::inTrash($model), 404);
         $this->authorize($request, $resource, 'delete', $model);
@@ -299,10 +308,14 @@ final class ResourceController
     private function fromTrash(Request $request, RegisteredResource $resource, Authorizable $user, bool $restore): RedirectResponse
     {
         abort_unless($resource->softDeletes(), 404);
+        abort_unless($resource->allows($user, 'delete'), 403);
         $ids = array_values(array_filter((array) $request->input('ids'), fn (mixed $id) => is_int($id) || is_string($id)));
         $records = $this->query($resource, true)->whereKey($ids)->get()->filter(fn (Model $record): bool => self::inTrash($record))->values();
         foreach ($records as $record) {
             abort_unless($resource->allows($user, 'delete', $record), 403);
+        }
+        if ($records->isEmpty()) {
+            return back()->with('error', __('Nothing was changed.'));
         }
         $titles = $records->map(fn (Model $record): string => $resource->class::title($record));
 
@@ -317,12 +330,12 @@ final class ResourceController
     public function export(Request $request): StreamedResponse
     {
         $resource = $this->resource($request);
-        $this->authorize($request, $resource, 'view');
+        $user = $this->authorize($request, $resource, 'view');
         abort_unless($resource->table()->isExportable(), 404);
         $this->authorize($request, $resource, 'export');
 
         $columns = $resource->table()->getColumns();
-        $query = (new ListQuery($resource, $request))->builder();
+        $query = (new ListQuery($resource, $request, allowTrashed: $resource->allows($user, 'delete')))->builder();
         // Exports can carry personal data out of the panel.
         $user = $request->user();
         app(SecurityLog::class)->record('exported', $user instanceof Model ? $user : null, null, ['note' => $resource->class::label().' (CSV)']);

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Sunrice\Cms\Actions\Menus;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator as ValidatorInstance;
 use Sunrice\Admin\Activity\ActivityLog;
@@ -17,6 +19,7 @@ use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\MenuItem;
 use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Models\Term;
+use Sunrice\Cms\Support\Access;
 use Sunrice\Cms\Support\Locales;
 use Sunrice\Cms\Support\SafeUrl;
 use Sunrice\Cms\Support\Versioned;
@@ -51,12 +54,19 @@ final class SaveMenu
      *
      * @throws ValidationException
      */
-    public function handle(Menu $menu, array $items, int|string|null $version = null): void
+    public function handle(Menu $menu, array $items, int|string|null $version = null, ?Authorizable $user = null): void
     {
         $expected = Versioned::expected($version);
         $rules = ['items' => ['array', 'list']];
         $count = 0;
-        $this->rules($items, 'items', 1, $rules, $count);
+        $existingEntries = [];
+        $existingTerms = [];
+        if ($user !== null) {
+            $menu->loadMissing('items');
+            $existingEntries = array_values(array_unique(array_filter($menu->items->pluck('entry_id')->all(), is_int(...))));
+            $existingTerms = array_values(array_unique(array_filter($menu->items->pluck('term_id')->all(), is_int(...))));
+        }
+        $this->rules($items, 'items', 1, $rules, $count, $user, $existingEntries, $existingTerms);
         $validator = Validator::make(['items' => $items], $rules);
         $validator->after(function (ValidatorInstance $validator) use ($count): void {
             if ($count > self::MAX_ITEMS) {
@@ -86,8 +96,10 @@ final class SaveMenu
     /**
      * @param  array<mixed>  $items
      * @param  array<string, list<mixed>>  $rules
+     * @param  list<int>  $existingEntries
+     * @param  list<int>  $existingTerms
      */
-    private function rules(array $items, string $path, int $depth, array &$rules, int &$count): void
+    private function rules(array $items, string $path, int $depth, array &$rules, int &$count, ?Authorizable $user = null, array $existingEntries = [], array $existingTerms = []): void
     {
         foreach ($items as $index => $item) {
             $count++;
@@ -96,9 +108,37 @@ final class SaveMenu
             // One target: an entry, a term's page (with a collection: its page there), a listing page, a taxonomy's index page (with a collection: its index there) or an address.
             $targets = ["{$key}.entry_id", "{$key}.term_id", "{$key}.taxonomy_id", "{$key}.collection_id", "{$key}.url"];
             $others = fn (string $target, string ...$also): string => 'prohibits:'.implode(',', array_diff($targets, [$target, ...$also]));
-            $rules["{$key}.entry_id"] = ['required_without_all:'.implode(',', array_diff($targets, ["{$key}.entry_id"])), 'nullable', $others("{$key}.entry_id"), 'integer', 'exists:'.(new Entry)->getTable().',id'];
-            $rules["{$key}.term_id"] = ['nullable', $others("{$key}.term_id", "{$key}.collection_id"), 'integer', 'exists:'.(new Term)->getTable().',id'];
-            $rules["{$key}.taxonomy_id"] = ['nullable', $others("{$key}.taxonomy_id", "{$key}.collection_id"), 'integer', 'exists:'.(new Taxonomy)->getTable().',id',
+            $rules["{$key}.entry_id"] = ['required_without_all:'.implode(',', array_diff($targets, ["{$key}.entry_id"])), 'nullable', $others("{$key}.entry_id"), 'integer', Rule::exists((new Entry)->getTable(), 'id')->whereNull('deleted_at'),
+                function (string $attribute, mixed $value, \Closure $fail) use ($user, $existingEntries): void {
+                    if ($user === null || ! is_numeric($value)) {
+                        return;
+                    }
+                    $entry = Entry::query()->with(['collection', 'translations'])->find((int) $value);
+                    if ($entry === null || $entry->collection->trashed()) {
+                        $fail(__('The selected entry is invalid.'));
+
+                        return;
+                    }
+                    if (! in_array($entry->id, $existingEntries, true) && ! Access::entries($user, 'view', $entry->collection) && ! ($entry->collection->route !== null && $entry->mainTranslation()?->isLive() === true)) {
+                        $fail(__('You do not have permission to link to that entry.'));
+                    }
+                }];
+            $rules["{$key}.term_id"] = ['nullable', $others("{$key}.term_id", "{$key}.collection_id"), 'integer', Rule::exists((new Term)->getTable(), 'id')->whereNull('deleted_at'),
+                function (string $attribute, mixed $value, \Closure $fail) use ($user, $existingTerms): void {
+                    if ($user === null || ! is_numeric($value)) {
+                        return;
+                    }
+                    $term = Term::query()->with('taxonomy.collections')->find((int) $value);
+                    if ($term === null || $term->taxonomy->trashed()) {
+                        $fail(__('The selected term is invalid.'));
+
+                        return;
+                    }
+                    if (! in_array($term->id, $existingTerms, true) && ! Access::terms($user, 'view', $term->taxonomy) && ! $term->taxonomy->hasTermPages()) {
+                        $fail(__('You do not have permission to link to that term.'));
+                    }
+                }];
+            $rules["{$key}.taxonomy_id"] = ['nullable', $others("{$key}.taxonomy_id", "{$key}.collection_id"), 'integer', Rule::exists((new Taxonomy)->getTable(), 'id')->whereNull('deleted_at'),
                 function (string $attribute, mixed $value, \Closure $fail) use ($item): void {
                     // A taxonomy's index page: the shared one, or a collection's, when it's on.
                     $taxonomy = is_numeric($value) ? Taxonomy::query()->find((int) $value) : null;
@@ -107,7 +147,7 @@ final class SaveMenu
                         $fail(__('That index page is switched off.'));
                     }
                 }];
-            $rules["{$key}.collection_id"] = ['nullable', $others("{$key}.collection_id", "{$key}.term_id", "{$key}.taxonomy_id"), 'integer', 'exists:'.(new Collection)->getTable().',id',
+            $rules["{$key}.collection_id"] = ['nullable', $others("{$key}.collection_id", "{$key}.term_id", "{$key}.taxonomy_id"), 'integer', Rule::exists((new Collection)->getTable(), 'id')->whereNull('deleted_at'),
                 function (string $attribute, mixed $value, \Closure $fail) use ($item): void {
                     // A term's page in a collection: only where its taxonomy's terms have pages.
                     $term = is_array($item) && is_numeric($item['term_id'] ?? null) ? Term::query()->find((int) $item['term_id']) : null;
@@ -133,7 +173,7 @@ final class SaveMenu
             $rules["{$key}.children"] = $depth >= self::MAX_DEPTH ? ['prohibited'] : ['nullable', 'array', 'list'];
             $children = is_array($item) && is_array($item['children'] ?? null) ? $item['children'] : [];
             if ($depth < self::MAX_DEPTH && $children !== []) {
-                $this->rules($children, "{$key}.children", $depth + 1, $rules, $count);
+                $this->rules($children, "{$key}.children", $depth + 1, $rules, $count, $user, $existingEntries, $existingTerms);
             }
         }
     }

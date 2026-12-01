@@ -417,7 +417,8 @@ it('stops asking once an administrator sets a new password', function () {
     put("/admin/users/{$rina->id}", ['name' => 'Rina', 'email' => 'rina@example.com', 'password' => 'New-'.STRONG, 'password_confirmation' => 'New-'.STRONG, 'roles' => $rina->roles->pluck('name')->all()])
         ->assertSessionHasNoErrors();
 
-    actingAs($rina->fresh());
+    post('/admin/logout');
+    post('/admin/login', ['email' => 'rina@example.com', 'password' => 'New-'.STRONG])->assertRedirect('/admin');
     get('/admin')->assertOk();
     expect(weakMark($rina))->toBeNull();
 });
@@ -431,7 +432,7 @@ it('stops asking once the password is reset, and forgets the mark with the user'
     $token = PasswordBroker::broker()->createToken($rina);
     post('/admin/reset-password', ['token' => $token, 'email' => 'rina@example.com', 'password' => 'New-'.STRONG, 'password_confirmation' => 'New-'.STRONG])
         ->assertRedirect('/admin/login')->assertSessionHasNoErrors();
-    actingAs($rina->fresh());
+    post('/admin/login', ['email' => 'rina@example.com', 'password' => 'New-'.STRONG])->assertRedirect('/admin');
     get('/admin')->assertOk();
     expect(weakMark($rina))->toBeNull();
 

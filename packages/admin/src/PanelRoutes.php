@@ -92,7 +92,7 @@ final class PanelRoutes
         if ($panel->hasAiAccess() && config('sunrice-admin.ai.enabled', true) !== false) {
             $path = config('sunrice-admin.ai.path', 'mcp');
             Mcp::web(is_string($path) ? $path : 'mcp', PanelServer::class)
-                ->middleware([AuthenticateAiToken::class, 'throttle:sunrice-ai'])
+                ->middleware(['throttle:sunrice-ai-preauth', AuthenticateAiToken::class, 'throttle:sunrice-ai'])
                 ->name('sunrice.ai.mcp');
         }
 

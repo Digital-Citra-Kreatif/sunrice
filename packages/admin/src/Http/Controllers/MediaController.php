@@ -51,7 +51,7 @@ final class MediaController
         ]);
         $search = is_string($query['search'] ?? null) ? trim($query['search']) : '';
         $type = is_string($query['type'] ?? null) ? $query['type'] : null;
-        $trash = ($query['status'] ?? null) === 'trashed';
+        $trash = ($query['status'] ?? null) === 'trashed' && $user->can('sunrice.media.delete');
 
         // The folder tree is small: one query, the rest in memory.
         $folders = MediaFolder::query()->orderBy('name')->get(['id', 'parent_id', 'name']);
@@ -246,9 +246,10 @@ final class MediaController
     /** Where a file is used (MediaUsages), for its details. */
     public function usages(Request $request, int $media, MediaUsages $usages): JsonResponse
     {
-        $this->authorize($request, 'view');
+        $user = $this->authorize($request, 'view');
+        $record = ($user->can('sunrice.media.delete') ? Media::withTrashed() : Media::query())->findOrFail($media);
 
-        return response()->json(['usages' => $usages->of(Media::withTrashed()->findOrFail($media))]);
+        return response()->json(['usages' => $usages->of($record)]);
     }
 
     /** Move, trash, restore or delete several at once. */
@@ -262,11 +263,11 @@ final class MediaController
             'folder_id' => ['nullable', 'integer', Rule::exists(MediaFolder::class, 'id')],
         ]);
         $action = $request->string('action')->toString();
-        $this->authorize($request, $action === 'move' ? 'update' : 'delete');
+        $user = $this->authorize($request, $action === 'move' ? 'update' : 'delete');
         $ids = $input['ids'];
 
         $count = match ($action) {
-            'move' => $move->handle(Media::withTrashed()->whereKey($ids)->get(), MediaFolder::query()->find($request->integer('folder_id') ?: null)),
+            'move' => $move->handle(($user->can('sunrice.media.delete') ? Media::withTrashed() : Media::query())->whereKey($ids)->get(), MediaFolder::query()->find($request->integer('folder_id') ?: null)),
             'trash' => Media::query()->whereKey($ids)->get()->each(fn (Media $m) => app(TrashMedia::class)->handle($m))->count(),
             'restore' => Media::onlyTrashed()->whereKey($ids)->get()->each(fn (Media $m) => app(TrashMedia::class)->restore($m))->count(),
             // Files in use stay, unless the person confirmed ("force").

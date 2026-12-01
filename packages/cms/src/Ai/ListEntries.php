@@ -39,6 +39,9 @@ final class ListEntries extends CmsTool
         $search = is_string($search) ? trim($search) : '';
         $page = $request->get('page');
         $trashed = $request->get('trashed') === true;
+        if ($trashed && ! $this->may('delete', $collection)) {
+            return $this->denied('view trashed entries');
+        }
 
         $entries = EntryTranslation::query()
             ->with('entry.translations', 'entry.collection')

@@ -92,15 +92,40 @@ final class UploadMedia extends Tool
         if ($ip === null) {
             return Response::error('Only files on public web addresses can be fetched.');
         }
-        $port = parse_url($url, PHP_URL_PORT) ?? (str_starts_with(strtolower($url), 'https') ? 443 : 80);
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $rawPort = parse_url($url, PHP_URL_PORT);
+        $port = is_int($rawPort) ? $rawPort : ($scheme === 'https' ? 443 : 80);
+        if (! in_array($port, [80, 443], true)) {
+            return Response::error('Only standard web ports (80 and 443) can be fetched.');
+        }
+
+        $isIpv6 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+        $curl = [];
+        if (defined('CURLOPT_IPRESOLVE')) {
+            if ($isIpv6 && defined('CURL_IPRESOLVE_V6')) {
+                $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V6;
+            } elseif (! $isIpv6 && defined('CURL_IPRESOLVE_V4')) {
+                $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+            }
+        }
+        if ($ip !== trim((string) $host, '[]') && defined('CURLOPT_RESOLVE')) {
+            $resolved = $isIpv6 ? "[{$ip}]" : $ip;
+            $curl[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$resolved}"];
+        }
 
         try {
-            // No redirects (they could lead inside), and the address checked is the one connected to.
+            // No redirects (they could lead inside), pin the checked address, and bound streamed reads.
             $response = Http::timeout(30)->withOptions([
                 'allow_redirects' => false,
-                'curl' => $ip === trim((string) $host, '[]') || ! defined('CURLOPT_RESOLVE') ? [] : [CURLOPT_RESOLVE => ["{$host}:{$port}:{$ip}"]],
+                'stream' => true,
+                'curl' => $curl,
                 'on_headers' => function (ResponseInterface $headers) use ($limit): void {
                     if ((int) $headers->getHeaderLine('Content-Length') > $limit) {
+                        throw new \RuntimeException('too large');
+                    }
+                },
+                'progress' => function (int|float $downloadTotal, int|float $downloadedBytes) use ($limit): void {
+                    if ($downloadTotal > $limit || $downloadedBytes > $limit) {
                         throw new \RuntimeException('too large');
                     }
                 },
@@ -111,9 +136,22 @@ final class UploadMedia extends Tool
         if (! $response->successful()) {
             return Response::error('The file could not be downloaded (HTTP '.$response->status().').');
         }
-        $body = $response->body();
-        if (strlen($body) > $limit) {
-            return Response::error('The file is larger than the upload limit.');
+
+        $stream = $response->toPsrResponse()->getBody();
+        $body = '';
+        try {
+            while (! $stream->eof()) {
+                $chunk = $stream->read(8192);
+                if ($chunk === '') {
+                    break;
+                }
+                $body .= $chunk;
+                if (strlen($body) > $limit) {
+                    return Response::error('The file is larger than the upload limit.');
+                }
+            }
+        } finally {
+            $stream->close();
         }
 
         return $body;
