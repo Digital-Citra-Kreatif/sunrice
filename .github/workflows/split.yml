@@ -23,6 +23,9 @@ on:
 concurrency:
   group: split-${{ inputs.tag || github.ref }}
 
+permissions:
+  contents: read
+
 jobs:
   split:
     name: split ${{ matrix.package }}
@@ -44,7 +47,7 @@ jobs:
         if: env.SPLIT_TOKEN == ''
         run: echo "::notice::SPLIT_TOKEN isn't set, so packages/${{ matrix.package }} wasn't published."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: env.SPLIT_TOKEN != ''
         with:
           fetch-depth: 0

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Cms\Ai;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -41,6 +43,17 @@ final class TranslateEntry extends CmsTool
         // Before adding the language: one may add it, and still not be allowed to fill it in.
         if ($machine && ! $this->may('update', $entry->collection, $entry, $locale)) {
             return $this->denied('edit this translation');
+        }
+        if ($machine) {
+            $user = $this->user();
+            $id = $user instanceof Model ? $user->getKey() : null;
+            $rateKey = 'sunrice-translate|'.(is_scalar($id) ? (string) $id : (string) request()->ip());
+            $perMinute = config('sunrice-cms.translation.requests_per_minute', 20);
+            $max = is_numeric($perMinute) ? max(1, (int) $perMinute) : 20;
+            if (RateLimiter::tooManyAttempts($rateKey, $max)) {
+                return Response::error('Too many translation requests. Try again in a minute.');
+            }
+            RateLimiter::hit($rateKey, 60);
         }
         $entry->loadMissing('translations');
         $translation = $machine ? $entry->translation($locale) : null;

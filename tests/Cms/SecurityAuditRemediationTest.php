@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\View;
@@ -11,15 +14,20 @@ use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Actions\Comments\PostComment;
+use Sunrice\Cms\Actions\Comments\SetCommentStatus;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
+use Sunrice\Cms\Actions\Entries\CreateTranslation;
+use Sunrice\Cms\Actions\Entries\MachineTranslateEntry;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
 use Sunrice\Cms\Actions\Menus\SaveMenu;
 use Sunrice\Cms\Actions\Terms\SaveTerm;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Fields\Field;
 use Sunrice\Cms\Fields\Schema;
+use Sunrice\Cms\Mail\CommentReplied;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
+use Sunrice\Cms\Models\Comment;
 use Sunrice\Cms\Models\Form;
 use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\Taxonomy;
@@ -27,6 +35,7 @@ use Sunrice\Cms\Settings\CodeSettings;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
 use function Pest\Laravel\postJson;
 use function Pest\Laravel\put;
 
@@ -338,4 +347,65 @@ it('CMS-016: restricts cms_render_page permissions, isolates auth during render,
     expect($err['status'] ?? null)->toBe(500)
         ->and($err['error'] ?? null)->toBe('Rendering failed (500).')
         ->and(json_encode($err))->not->toContain('DB_SECRET_DSN_LEAK');
+});
+
+it('CMS-017: locks concurrent MachineTranslateEntry runs and throttles HTTP & MCP machine translation', function () {
+    usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
+    app(SyncPermissions::class)->handle();
+    config([
+        'sunrice-cms.locales' => ['en', 'id'],
+        'sunrice-cms.translation.driver' => 'gemini',
+        'sunrice-cms.translation.gemini_key' => 'test-key',
+        'sunrice-cms.translation.requests_per_minute' => 2,
+    ]);
+    Http::fake(['generativelanguage.googleapis.com/*' => function (Illuminate\Http\Client\Request $request) {
+        $texts = json_decode((string) data_get($request->data(), 'contents.0.parts.0.text'), true);
+        $answer = array_map(fn (string $text): string => 'ID: '.$text, is_array($texts) ? $texts : []);
+
+        return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode($answer, JSON_FORCE_OBJECT)]]]]]]);
+    }]);
+
+    Blueprint::query()->create(['handle' => 'post', 'title' => 'Post', 'fields' => []]);
+    $blog = Collection::query()->create(['handle' => 'blog', 'title' => 'Blog', 'blueprint' => 'post', 'route' => '/blog/{slug}']);
+    $en = app(CreateEntry::class)->handle($blog, ['title' => 'Hello Coffee']);
+    $id = app(CreateTranslation::class)->handle($en->entry, 'id');
+
+    $held = Cache::lock('sunrice:translate:'.$id->id, 120);
+    expect($held->get())->toBeTrue();
+    try {
+        expect(fn () => app(MachineTranslateEntry::class)->handle($id))
+            ->toThrow(ValidationException::class);
+    } finally {
+        $held->release();
+    }
+
+    $user = adminUser(Panel::ACCESS, 'sunrice.ai.connect', 'cms.entries.view', 'cms.entries.update');
+    [, $token] = AiToken::issue((string) $user->id, 'Translator');
+    actingAs($user);
+
+    post("/admin/cms/entries/{$en->entry_id}/translations/id/translate")->assertRedirect();
+    post("/admin/cms/entries/{$en->entry_id}/translations/id/translate")->assertRedirect();
+    post("/admin/cms/entries/{$en->entry_id}/translations/id/translate")->assertTooManyRequests();
+
+    // MCP cms_translate_entry machine calls also enforce requests_per_minute.
+    expect(cmsMcpTool($token, 'cms_translate_entry', ['id' => $en->entry_id, 'locale' => 'id', 'machine' => true]))->toHaveKey('added', false)
+        ->and(cmsMcpTool($token, 'cms_translate_entry', ['id' => $en->entry_id, 'locale' => 'id', 'machine' => true]))->toHaveKey('added', false)
+        ->and(cmsMcpTool($token, 'cms_translate_entry', ['id' => $en->entry_id, 'locale' => 'id', 'machine' => true]))->toContain('Too many translation requests');
+});
+
+it('CMS-020: CommentReplied builds its signed unsubscribe URL from APP_URL even under a spoofed Host header', function () {
+    usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
+    Blueprint::query()->create(['handle' => 'post', 'title' => 'Post', 'fields' => []]);
+    $blog = Collection::query()->create(['handle' => 'blog', 'title' => 'Blog', 'blueprint' => 'post', 'route' => '/blog/{slug}', 'comments' => true]);
+    $entry = app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($blog, ['title' => 'Host Check']));
+
+    $parent = app(PostComment::class)->handle($entry->entry, ['author_name' => 'Rina', 'author_email' => 'rina@example.com', 'notify_replies' => true, 'body' => 'Question'], null, 'en');
+    app(SetCommentStatus::class)->handle($parent, Comment::APPROVED);
+    $reply = app(PostComment::class)->handle($entry->entry, ['author_name' => 'Budi', 'author_email' => 'budi@example.com', 'parent_id' => $parent->id, 'body' => 'Answer'], null, 'en');
+
+    config(['app.url' => 'https://cms.example']);
+    app()->instance('request', Request::create('http://evil.example/comments', 'POST', server: ['HTTP_HOST' => 'evil.example']));
+
+    $with = (new CommentReplied($reply))->content()->with;
+    expect($with['unsubscribe'])->toStartWith('https://cms.example/')->toContain('signature=')->not->toContain('evil.example');
 });

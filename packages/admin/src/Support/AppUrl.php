@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Support;
 
+use DateInterval;
+use DateTimeInterface;
+use Illuminate\Routing\UrlGenerator;
+
 /**
  * Links that leave the request, in emails: built from the app's URL
  * (`APP_URL`), never from the request's `Host` header, which whoever
@@ -24,6 +28,26 @@ final class AppUrl
     public static function route(string $name, array $parameters = []): string
     {
         return self::rooted(route($name, $parameters, false));
+    }
+
+    /**
+     * A signed absolute link to a named route, pinned to `APP_URL` when configured.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    public static function signedRoute(string $name, array $parameters = [], DateTimeInterface|DateInterval|int|null $expiration = null): string
+    {
+        $generator = clone app(UrlGenerator::class);
+        $root = config('app.url');
+        if (is_string($root) && $root !== '') {
+            $generator->useOrigin(rtrim($root, '/'));
+            $scheme = parse_url($root, PHP_URL_SCHEME);
+            if (is_string($scheme) && $scheme !== '') {
+                $generator->forceScheme(strtolower($scheme));
+            }
+        }
+
+        return $generator->signedRoute($name, $parameters, $expiration);
     }
 
     /**

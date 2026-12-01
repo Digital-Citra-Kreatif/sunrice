@@ -35,7 +35,7 @@ final class HandleInertiaRequests extends Middleware
     /** @return array<string, mixed> */
     public function share(Request $request): array
     {
-        $user = $request->user();
+        $user = $request->user($this->panel->getGuard());
 
         return [
             ...parent::share($request),

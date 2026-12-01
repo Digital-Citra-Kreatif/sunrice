@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Sunrice\Admin\Preferences\Preferences;
 
 /**
@@ -33,7 +34,11 @@ final class PreferencesController
         if (strlen((string) json_encode($value)) > Preferences::MAX_BYTES) {
             throw ValidationException::withMessages(['value' => __('That is too much to keep as a preference.')]);
         }
-        $this->preferences->set(self::user($request), $key, $value);
+        try {
+            $this->preferences->set(self::user($request), $key, $value);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['key' => $e->getMessage()]);
+        }
 
         return response()->json(['key' => $key, 'value' => $value]);
     }

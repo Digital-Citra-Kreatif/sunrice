@@ -758,6 +758,7 @@
     "This slug is already used. Choose another one.": "Slug ini sudah dipakai. Pilih yang lain.",
     "This taxonomy's terms have no parents.": "Term taksonomi ini tidak punya induk.",
     "This term is used by :uses. Delete it anyway to leave those fields without it.": "Term ini dipakai oleh :uses. Tetap hapus untuk mengosongkannya dari field tersebut.",
+    "This translation is already being machine-translated. Try again in a moment.": "Terjemahan ini sedang diterjemahkan oleh mesin. Coba lagi sebentar lagi.",
     "Title in :language": "Judul dalam :language",
     "Toggle": "Toggle",
     "Top level": "Tingkat teratas",

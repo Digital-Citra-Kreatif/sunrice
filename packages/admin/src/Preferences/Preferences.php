@@ -29,6 +29,8 @@ final class Preferences
 
     public const MAX_BYTES = 8192;
 
+    public const MAX_KEYS = 100;
+
     private const TABLE = 'sunrice_user_preferences';
 
     /** The user's value for the key, or the default when they have none. */
@@ -55,9 +57,15 @@ final class Preferences
         if (strlen($json) > self::MAX_BYTES) {
             throw new InvalidArgumentException('A preference is at most '.self::MAX_BYTES.' bytes of JSON.');
         }
+        $userId = self::id($user);
+        $validKey = self::key($key);
+        $exists = DB::table(self::TABLE)->where('user_id', $userId)->where('key', $validKey)->exists();
+        if (! $exists && DB::table(self::TABLE)->where('user_id', $userId)->count() >= self::MAX_KEYS) {
+            throw new InvalidArgumentException('A user can keep at most '.self::MAX_KEYS.' preferences.');
+        }
         $now = now();
         DB::table(self::TABLE)->upsert(
-            [['user_id' => self::id($user), 'key' => self::key($key), 'value' => $json, 'created_at' => $now, 'updated_at' => $now]],
+            [['user_id' => $userId, 'key' => $validKey, 'value' => $json, 'created_at' => $now, 'updated_at' => $now]],
             ['user_id', 'key'],
             ['value', 'updated_at'],
         );

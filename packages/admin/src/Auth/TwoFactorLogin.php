@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Auth;
 
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Sunrice\Admin\Notifications\LoginCode;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
 use Sunrice\Admin\Security\SecuritySettings;
 use Throwable;
@@ -77,7 +79,7 @@ final class TwoFactorLogin
     {
         $pending = $this->pending($request);
         $user = $this->user($request);
-        if ($pending !== null && $user !== null) {
+        if ($pending !== null && $user !== null && $this->canComplete($request, $user)) {
             $this->send($request, $user, $pending['remember']);
         }
     }
@@ -125,7 +127,7 @@ final class TwoFactorLogin
     {
         $pending = $this->pending($request);
         $user = $this->user($request);
-        if ($pending === null || $user === null) {
+        if ($pending === null || $user === null || ! $this->canComplete($request, $user)) {
             return 'missing';
         }
 
@@ -141,6 +143,24 @@ final class TwoFactorLogin
     public function forget(Request $request): void
     {
         $this->codes->forget($request, self::PURPOSE);
+    }
+
+    private function canComplete(Request $request, Authenticatable $user): bool
+    {
+        if (app(AccountGuard::class)->isLocked($user)) {
+            $this->forget($request);
+            app(SecurityLog::class)->record('login blocked', $user instanceof Model ? $user : null, null, ['note' => 'account locked']);
+
+            return false;
+        }
+        if (! $user instanceof Authorizable || ! $user->can(Panel::ACCESS)) {
+            $this->forget($request);
+            app(SecurityLog::class)->record('login refused', $user instanceof Model ? $user : null, null, ['note' => 'no panel access']);
+
+            return false;
+        }
+
+        return true;
     }
 
     private function send(Request $request, Authenticatable $user, bool $remember): void

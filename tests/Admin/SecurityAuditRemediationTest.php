@@ -3,30 +3,42 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
+use Sunrice\Admin\Actions\Settings\SaveSettings;
+use Sunrice\Admin\Actions\Settings\SendTestMail;
 use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Auth\WeakPasswordAtLogin;
+use Sunrice\Admin\Http\Middleware\HandleInertiaRequests;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\SafeSvg;
+use Sunrice\Admin\Notifications\LoginCode;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Preferences\Preferences;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Forms\TextInput;
 use Sunrice\Admin\Resources\Resource;
+use Sunrice\Admin\Resources\Tables\Action;
+use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Admin\Resources\Tables\Column;
 use Sunrice\Admin\Resources\Tables\Filter;
 use Sunrice\Admin\Resources\Tables\Table;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
+use Sunrice\Admin\Security\SecuritySettings;
+use Sunrice\Admin\Support\AppUrl;
 use Sunrice\Admin\Support\PublicAddress;
 use Sunrice\Tests\Admin\Fixtures\Note;
 use Sunrice\Tests\Admin\Fixtures\Product;
@@ -36,6 +48,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Workbench\App\Models\User;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\assertGuest;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
@@ -377,4 +390,132 @@ it('CMS-015: rate limits pre-auth /mcp requests by IP and skips DB lookups on ma
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
         ->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list'], ['Authorization' => 'Bearer sra_'.str_repeat('b', 40)])
         ->assertTooManyRequests();
+});
+
+it('CMS-017: bounds per-user preference keys to MAX_KEYS and throttles preferences updates', function () {
+    usePanel();
+    $user = adminUser(Panel::ACCESS);
+    actingAs($user);
+    $preferences = app(Preferences::class);
+
+    for ($i = 1; $i <= Preferences::MAX_KEYS; $i++) {
+        $preferences->set($user, "key_{$i}", ['ok' => $i]);
+    }
+
+    expect(fn () => $preferences->set($user, 'key_overflow', ['no' => true]))
+        ->toThrow(InvalidArgumentException::class);
+
+    put('/admin/preferences/key_overflow', ['value' => ['no' => true]])
+        ->assertSessionHasErrors('key');
+
+    // Updating an existing key still succeeds.
+    put('/admin/preferences/key_1', ['value' => ['ok' => 999]])->assertOk();
+
+    // Route throttle:60,1 kicks in at 61st request from a single user/IP.
+    $user2 = adminUser(Panel::ACCESS);
+    actingAs($user2);
+    for ($i = 1; $i <= 60; $i++) {
+        put('/admin/preferences/key_1', ['value' => ['n' => $i]])->assertOk();
+    }
+    put('/admin/preferences/key_1', ['value' => ['n' => 61]])->assertTooManyRequests();
+});
+
+it('CMS-018: refuses TwoFactorLogin verify and resend for locked or de-authorized accounts', function () {
+    usePanel();
+    Notification::fake();
+    app(SaveSettings::class)->handle(app(SecuritySettings::class), ['twoFactor' => true]);
+    $guard = app(AccountGuard::class);
+
+    // 1) Account locked after password step / code issuance.
+    $lockedUser = adminUser(Panel::ACCESS);
+    $lockedUser->forceFill(['email' => 'locked@example.com', 'password' => 'Correct-Pass-99!'])->save();
+
+    post('/admin/login', ['email' => 'locked@example.com', 'password' => 'Correct-Pass-99!'])
+        ->assertRedirect('/admin/login/code');
+
+    $code1 = '';
+    Notification::assertSentTo(new AnonymousNotifiable, LoginCode::class, function (LoginCode $mail) use (&$code1): bool {
+        $code1 = $mail->code;
+
+        return true;
+    });
+
+    $guard->lock($lockedUser, 'compromised');
+    Notification::fake();
+    post('/admin/login/code/resend');
+    Notification::assertNothingSent();
+    post('/admin/login/code', ['code' => $code1])->assertRedirect('/admin/login');
+    assertGuest();
+
+    // 2) Panel::ACCESS revoked after password step / code issuance.
+    Notification::fake();
+    $revokedUser = adminUser(Panel::ACCESS);
+    $revokedUser->forceFill(['email' => 'revoked@example.com', 'password' => 'Correct-Pass-99!'])->save();
+
+    post('/admin/login', ['email' => 'revoked@example.com', 'password' => 'Correct-Pass-99!'])
+        ->assertRedirect('/admin/login/code');
+
+    $code2 = '';
+    Notification::assertSentTo(new AnonymousNotifiable, LoginCode::class, function (LoginCode $mail) use (&$code2): bool {
+        $code2 = $mail->code;
+
+        return true;
+    });
+
+    $revokedUser->roles()->detach();
+    $revokedUser->revokePermissionTo(Panel::ACCESS);
+    post('/admin/login/code', ['code' => $code2])->assertRedirect('/admin/login');
+    assertGuest();
+});
+
+it('CMS-019: strips control chars and blocks obfuscated schemes in Action::urlFor()', function () {
+    $model = new class extends Model {};
+
+    expect(Action::make('bad1')->url("java\tscript:alert(1)")->urlFor($model))->toBeNull()
+        ->and(Action::make('bad2')->url("\x00javascript:alert(1)")->urlFor($model))->toBeNull()
+        ->and(Action::make('bad3')->url("\n//evil.example/phish")->urlFor($model))->toBeNull()
+        ->and(Action::make('bad4')->url(' //evil.example/phish')->urlFor($model))->toBeNull()
+        ->and(Action::make('bad5')->url('/\\evil.example')->urlFor($model))->toBeNull()
+        ->and(Action::make('bad6')->url("https://example.com/\r\nfoo")->urlFor($model))->toBeNull()
+        ->and(Action::make('good1')->url('https://example.com/item')->urlFor($model))->toBe('https://example.com/item')
+        ->and(Action::make('good2')->url('http://example.com/item')->urlFor($model))->toBe('http://example.com/item')
+        ->and(Action::make('good3')->url('/admin/items/1')->urlFor($model))->toBe('/admin/items/1')
+        ->and(Action::make('good4')->url('?tab=details')->urlFor($model))->toBe('?tab=details');
+});
+
+it('CMS-020: redacts SendTestMail errors, pins AppUrl::signedRoute to APP_URL, and reads panel guard in Inertia', function () {
+    usePanel();
+    Notification::shouldReceive('route->notifyNow')->andThrow(new RuntimeException('SMTP_SECRET_CREDENTIAL_LEAK'));
+
+    $mailer = app(SendTestMail::class);
+    $caught = null;
+    try {
+        $mailer->handle('ops@example.com', 'test-limit');
+    } catch (ActionFailed $e) {
+        $caught = $e;
+    }
+
+    expect($caught)->not->toBeNull()
+        ->and($caught?->getMessage())->toStartWith('Sending failed: ')
+        ->and($caught?->getMessage())->not->toContain('SMTP_SECRET_CREDENTIAL_LEAK');
+
+    config(['app.url' => 'https://cms.example']);
+    app()->instance('request', Request::create('http://evil.example/trigger', 'GET', server: ['HTTP_HOST' => 'evil.example']));
+    $signed = AppUrl::signedRoute('sunrice.admin.login');
+    expect($signed)->toStartWith('https://cms.example/admin/login')
+        ->toContain('signature=')
+        ->not->toContain('evil.example');
+
+    config([
+        'auth.guards.custom_panel' => ['driver' => 'session', 'provider' => 'users'],
+    ]);
+    $panelUser = adminUser(Panel::ACCESS);
+    actingAs($panelUser, 'web');
+    $customPanel = Panel::make()->guard('custom_panel')->commandSearch('docs', fn (): string => '/admin/docs');
+    $req = Request::create('/admin', 'GET');
+    $req->setUserResolver(fn (?string $guard = null) => $guard === 'web' ? $panelUser : null);
+    $shared = (new HandleInertiaRequests($customPanel))->share($req);
+    $sunrice = $shared['sunrice']();
+    expect($sunrice['commandSearches'])->toBe([])
+        ->and($sunrice['richTextLinks'])->toBe([]);
 });

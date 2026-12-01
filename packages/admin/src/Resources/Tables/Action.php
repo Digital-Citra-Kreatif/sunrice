@@ -191,11 +191,15 @@ final class Action
             return null;
         }
         $url = $this->url instanceof Closure ? ($this->url)($record) : $this->url;
-        $scheme = parse_url($url, PHP_URL_SCHEME);
+        if (preg_match('/[\x00-\x1F\x7F]/', $url) === 1) {
+            return null;
+        }
+        $clean = (string) preg_replace('/[\x00-\x20\x7F]+/', '', $url);
+        if (preg_match('/^([a-zA-Z][a-zA-Z0-9+.\-]*):/', $clean, $match) === 1) {
+            return in_array(strtolower($match[1]), ['http', 'https'], true) ? $url : null;
+        }
 
-        return $scheme === null || $scheme === false
-            ? (str_starts_with(ltrim($url), '//') || str_contains($url, '\\') ? null : $url)
-            : (in_array(strtolower($scheme), ['http', 'https'], true) ? $url : null);
+        return str_starts_with($clean, '//') || str_contains($clean, '\\') ? null : $url;
     }
 
     /**

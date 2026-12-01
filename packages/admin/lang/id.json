@@ -565,6 +565,7 @@
     "Send a test email to :email now?": "Kirim email uji ke :email sekarang?",
     "Send a test email to your address now?": "Kirim email uji ke alamat Anda sekarang?",
     "Sending failed: :error": "Pengiriman gagal: :error",
+    "Sending failed: check the mail configuration and application log for details.": "Pengiriman gagal: periksa konfigurasi email dan log aplikasi untuk detailnya.",
     "Server": "Server",
     "Server URL": "URL server",
     "Settings": "Pengaturan",

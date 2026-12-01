@@ -16,7 +16,7 @@ $preferences->set($user, 'shop.orders.view', null);                    // forget
 $preferences->table($user, 'table.shop.orders');                       // ['columns' => ['number', 'total']|null, 'perPage' => 50|null]
 ```
 
-Keys are letters, digits, dots, dashes and underscores, up to 100 characters (`Preferences::KEY_PATTERN`); start yours with your plugin's id (`table.shop.orders`, `shop.orders.view`). A value is at most 8 KB of JSON (`Preferences::MAX_BYTES`). A user's preferences go when the user is deleted.
+Keys are letters, digits, dots, dashes and underscores, up to 100 characters (`Preferences::KEY_PATTERN`); start yours with your plugin's id (`table.shop.orders`, `shop.orders.view`). Each user can keep at most `Preferences::MAX_KEYS` (100) keys, and each value is at most 8 KB of JSON (`Preferences::MAX_BYTES`). A user's preferences go when the user is deleted.
 
 Tables keep `{"columns": [...], "perPage": 25}` (`table()` reads it, with null for what wasn't chosen); resource tables use the key `table.resources.{key}`, the CMS's entries list `table.cms.entries.{collection}`. Read the page size on the server so the first page already has it, and let `?per_page=` win.
 

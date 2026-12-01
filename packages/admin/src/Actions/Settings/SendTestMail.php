@@ -38,7 +38,7 @@ final class SendTestMail
         } catch (Throwable $e) {
             report($e);
 
-            throw new ActionFailed(__('Sending failed: :error', ['error' => $e->getMessage()]));
+            throw new ActionFailed(__('Sending failed: check the mail configuration and application log for details.'));
         }
 
         return MailSettings::info()['delivers']
