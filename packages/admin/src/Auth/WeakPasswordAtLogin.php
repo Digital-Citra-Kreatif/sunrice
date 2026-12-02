@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Auth;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Sunrice\Admin\Security\AccountSecurity;
 use Sunrice\Admin\Security\SecurityLog;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 /**
@@ -121,13 +125,43 @@ final class WeakPasswordAtLogin
         if ($this->marks !== null) {
             return $this->marks;
         }
+        $marks = null;
         try {
-            $marks = Cache::remember(self::CACHE, 3600, fn (): array => AccountSecurity::query()
-                ->whereNotNull('weak_password')->pluck('weak_password', 'user_id')->all());
-        } catch (Throwable) {
-            // Not migrated yet: nobody is marked.
-            $marks = [];
+            $cached = Cache::get(self::CACHE);
+            if (is_array($cached)) {
+                $marks = $cached;
+            }
+        } catch (Throwable $e) {
+            Log::warning('Sunrice: weak-password cache read failed; falling back to database.', ['exception' => $e::class]);
         }
+
+        if ($marks === null) {
+            try {
+                $marks = AccountSecurity::query()
+                    ->whereNotNull('weak_password')->pluck('weak_password', 'user_id')->all();
+                try {
+                    Cache::put(self::CACHE, $marks, 3600);
+                } catch (Throwable $e) {
+                    Log::warning('Sunrice: weak-password cache write failed.', ['exception' => $e::class]);
+                }
+            } catch (QueryException $e) {
+                try {
+                    if (! Schema::hasTable((new AccountSecurity)->getTable())) {
+                        return $this->marks = [];
+                    }
+                } catch (Throwable) {
+                    // Fall through to fail closed.
+                }
+                Log::error('Sunrice: weak-password database read failed.', ['exception' => $e::class]);
+
+                throw new HttpException(503, 'Account security state is unavailable.', $e);
+            } catch (Throwable $e) {
+                Log::error('Sunrice: weak-password database read failed.', ['exception' => $e::class]);
+
+                throw new HttpException(503, 'Account security state is unavailable.', $e);
+            }
+        }
+
         $clean = [];
         foreach ($marks as $id => $mark) {
             if (is_string($mark)) {

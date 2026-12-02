@@ -128,6 +128,9 @@ it('lists entries, newest first in a dated collection, with search and the trash
     get('/admin/cms/collections/articles/entries?search=OLDER')->assertInertia(fn (Assert $page) => $page->where('entries.total', 1));
     get('/admin/cms/collections/articles/entries?search=%25')->assertInertia(fn (Assert $page) => $page->where('entries.total', 0));
     get('/admin/cms/collections/articles/entries?status=trashed')->assertInertia(fn (Assert $page) => $page
+        ->where('entries.total', 2)->where('entries.data.0.title', 'Newer'));
+    editor('view', 'create', 'delete');
+    get('/admin/cms/collections/articles/entries?status=trashed')->assertInertia(fn (Assert $page) => $page
         ->where('entries.total', 1)->where('entries.data.0.title', 'Gone'));
 });
 

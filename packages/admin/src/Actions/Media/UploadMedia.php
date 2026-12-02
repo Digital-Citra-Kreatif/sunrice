@@ -112,10 +112,15 @@ final class UploadMedia
             }
         }
         if ($extension === 'svg' || str_contains($detected, 'svg')) {
-            if ($extension !== 'svg' || ! SafeSvg::isSafe((string) $file->getContent())) {
+            $verdict = $extension !== 'svg' || FileContent::containsPhp($file) ? SafeSvg::DANGEROUS : SafeSvg::inspect((string) $file->getContent());
+            if ($verdict === SafeSvg::DANGEROUS) {
                 self::blocked($file, 'an SVG with scripts or links that run code');
 
                 throw ValidationException::withMessages(['file' => __('This SVG contains scripts or links that could run code, so it can\'t be uploaded. Export it again without scripts, or upload a PNG.')]);
+            }
+            // Nothing in it runs code, but it uses something that can't be checked (an external image, a font): a mistake, not an attack.
+            if ($verdict === SafeSvg::UNSUPPORTED) {
+                throw ValidationException::withMessages(['file' => __('This SVG uses something that can\'t be checked as safe, such as an external image or font, so it can\'t be uploaded. Export it again as a plain SVG, or upload a PNG.')]);
             }
         }
     }

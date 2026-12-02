@@ -95,6 +95,7 @@ Links in the panel's emails (password reset, security alerts) and the CMS's (mod
 use Sunrice\Admin\Support\AppUrl;
 
 AppUrl::route('sunrice.admin.shop.orders.show', ['order' => $order->id]); // https://your-app.example/admin/...
+AppUrl::signedRoute('sunrice.admin.shop.orders.confirm', ['order' => $order->id]); // signed route URL pinned to APP_URL
 AppUrl::url($entry->url()); // an absolute link moved from the request's host to APP_URL
 ```
 

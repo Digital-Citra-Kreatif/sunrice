@@ -136,7 +136,12 @@ final class AdminServiceProvider extends ServiceProvider
 
         $this->loadMigrationsFrom(dirname(__DIR__).'/database/migrations');
 
-        // AI agents per token: 120 requests a minute by default.
+        // Pre-authentication IP rate limit ahead of token lookup, and per-token limit after auth.
+        RateLimiter::for('sunrice-ai-preauth', function (Request $request): Limit {
+            $perMinute = config('sunrice-admin.ai.preauth_requests_per_minute', 120);
+
+            return Limit::perMinute(is_numeric($perMinute) ? (int) $perMinute : 120)->by((string) $request->ip());
+        });
         RateLimiter::for('sunrice-ai', function (Request $request): Limit {
             $perMinute = config('sunrice-admin.ai.requests_per_minute', 120);
 

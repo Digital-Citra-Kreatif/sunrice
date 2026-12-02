@@ -97,7 +97,21 @@ final class PublicAddress
             return (self::$resolver)($host);
         }
 
-        return gethostbynamel($host) ?: [];
+        $ips = [];
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        if (is_array($records)) {
+            foreach ($records as $record) {
+                $ip = $record['ip'] ?? $record['ipv6'] ?? null;
+                if (is_string($ip) && $ip !== '') {
+                    $ips[] = $ip;
+                }
+            }
+        }
+        foreach (gethostbynamel($host) ?: [] as $ip) {
+            $ips[] = $ip;
+        }
+
+        return array_values(array_unique($ips));
     }
 
     private static function inRange(string $packed, string $range): bool

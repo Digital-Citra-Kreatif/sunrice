@@ -68,7 +68,7 @@ Route::put('stronger-password', [StrongerPasswordController::class, 'update'])->
 // The panel's language for the signed-in user (PanelLocale).
 Route::put('language', [LanguageController::class, 'update'])->name('language.update');
 Route::get('preferences/{key}', [PreferencesController::class, 'show'])->name('preferences.show')->where('key', Preferences::KEY_PATTERN);
-Route::put('preferences/{key}', [PreferencesController::class, 'update'])->name('preferences.update')->where('key', Preferences::KEY_PATTERN);
+Route::put('preferences/{key}', [PreferencesController::class, 'update'])->middleware('throttle:60,1')->name('preferences.update')->where('key', Preferences::KEY_PATTERN);
 
 // Help: the developer docs and the user guide (Panel::docs(), Panel::guide()); each checks its permission.
 Route::get('docs/{page?}', [HelpController::class, 'docs'])->middleware('can:sunrice.docs.view')->name('docs.show')->where('page', HelpPages::PAGE_PATTERN);

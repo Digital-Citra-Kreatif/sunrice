@@ -32,9 +32,10 @@ final class SaveRecord
     public function handle(RegisteredResource $resource, Model $record, array $input, string $operation): array
     {
         // Disabled fields are shown, never validated or written.
+        $current = $record->exists ? $record : null;
         $fields = array_values(array_filter(
-            $resource->form()->fields($operation),
-            fn (Field $field) => ! $field->isDisabled($record->exists ? $record : null),
+            $resource->form()->fields($operation, $current),
+            fn (Field $field) => ! $field->isDisabled($current),
         ));
         $rules = [];
         $attributes = [];
@@ -48,6 +49,7 @@ final class SaveRecord
         }
         /** @var array<string, mixed> $validated */
         $validated = Validator::make($input, $rules, [], $attributes)->validate();
+        $resource->class::validateRecord($record, $input, $operation);
         foreach ($fields as $field) {
             if (array_key_exists($field->name, $validated)) {
                 $validated[$field->name] = $field->dehydrate($validated[$field->name]);
@@ -76,7 +78,7 @@ final class SaveRecord
         $changed = [];
         foreach ($present as $index => $field) {
             $value = $validated[$field->name] ?? null;
-            if ($field->keepsValueWhenEmpty() ? ($value !== null && $value !== '') : ($before[$index] ?? null) !== json_encode($field->formValue($record))) {
+            if ($field->isRecorded() && ($field->keepsValueWhenEmpty() ? ($value !== null && $value !== '') : ($before[$index] ?? null) !== json_encode($field->formValue($record)))) {
                 $changed[] = $field->name;
             }
         }

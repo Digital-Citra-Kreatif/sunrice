@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Tables\Table;
 use Sunrice\Admin\Support\Card;
@@ -181,6 +182,15 @@ abstract class Resource
     {
         $record->delete();
     }
+
+    /**
+     * Additional validation before saving `$record` (`'create'` or `'edit'`).
+     *
+     * @param  array<mixed>  $input
+     *
+     * @throws ValidationException
+     */
+    public static function validateRecord(Model $record, array $input, string $operation): void {}
 
     /**
      * A further check after the policy or permissions allowed `$ability`

@@ -219,8 +219,9 @@ return [
         // an access token from the panel's AI access page.
         'enabled' => true,
         'path' => 'mcp',
-        // Requests per minute per token.
+        // Requests per minute per token, and pre-auth requests per minute per IP.
         'requests_per_minute' => 120,
+        'preauth_requests_per_minute' => 120,
         // The user an agent on the server itself acts as, over stdio
         // (`php artisan mcp:start sunrice`), by email. Unset: refused.
         'local_user' => env('SUNRICE_AI_USER'),

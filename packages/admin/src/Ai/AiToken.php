@@ -62,7 +62,8 @@ class AiToken extends Model
     /** The token for this plain value, if it exists and hasn't expired. */
     public static function findValid(string $plain): ?self
     {
-        if (! str_starts_with($plain, self::PREFIX) || strlen($plain) > 200) {
+        $prefixLength = strlen(self::PREFIX);
+        if (! str_starts_with($plain, self::PREFIX) || strlen($plain) !== $prefixLength + 40 || ! ctype_alnum(substr($plain, $prefixLength))) {
             return null;
         }
         $token = static::query()->where('token_hash', hash('sha256', $plain))->first();

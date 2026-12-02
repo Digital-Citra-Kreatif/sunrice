@@ -138,7 +138,7 @@ it('compiles the Boost guideline as Blade, printing it as written', function () 
 
 it('is read by read_docs, and the template guide and the instructions point to it', function () {
     app(SyncPermissions::class)->handle();
-    $role = Role::findOrCreate('guide-reader', 'web')->givePermissionTo([Panel::ACCESS, 'sunrice.ai.connect', 'cms.blueprints.view']);
+    $role = Role::findOrCreate('guide-reader', 'web')->givePermissionTo([Panel::ACCESS, 'sunrice.ai.connect', 'sunrice.docs.view', 'cms.blueprints.view']);
     $user = User::query()->create(['name' => 'Rina', 'email' => 'guide@example.com', 'password' => 'x'])->assignRole($role);
     $token = AiToken::issue((string) $user->id, 'Claude', readOnly: true)[1];
     $call = fn (string $tool, array $arguments = []) => test()->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => $arguments]], ['Authorization' => "Bearer {$token}"])

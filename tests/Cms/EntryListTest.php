@@ -85,9 +85,11 @@ it('filters by status, the trash included', function () {
         ->and(listed('status=draft'))->toBe(['Draft'])
         ->and(listed('status=published'))->toBe(['Live'])
         ->and(listed('status=scheduled'))->toBe(['Soon'])
-        ->and(listed('status=trashed'))->toBe(['Gone'])
-        ->and(listed('status=trashed'))->toBe(['Gone'])
+        ->and(listed('status=trashed'))->toBe(['Draft', 'Live', 'Soon'])
         ->and(listed('status=nonsense'))->toBe(['Draft', 'Live', 'Soon']);
+
+    lister('cms.entries.view', 'cms.entries.delete');
+    expect(listed('status=trashed'))->toBe(['Gone']);
 });
 
 it('filters by author and offers the collection\'s authors', function () {
@@ -340,6 +342,8 @@ it('exports what the list shows: filters, search, sort and language, with every 
 
     $csv = get('/admin/cms/collections/products/entries/export?sort=-field.price')->streamedContent();
     expect(array_column(array_slice(array_map(str_getcsv(...), array_filter(explode("\n", $csv))), 1), 1))->toBe(['Assam', 'Sencha', 'Mug']);
+
+    lister('cms.entries.view', 'cms.entries.export', 'cms.entries.delete');
     $csv = get('/admin/cms/collections/products/entries/export?status=trashed')->streamedContent();
     expect($csv)->toContain('Gone')->toContain('trashed')->not->toContain('Assam');
 });
@@ -501,6 +505,10 @@ it('says how many entries are in the trash, outside it', function () {
     $gone = listProduct('Coffee');
     Entry::query()->whereKey($gone->entry_id)->firstOrFail()->delete();
     lister('cms.entries.view');
+
+    get('/admin/cms/collections/products/entries')->assertInertia(fn (Assert $page) => $page->where('trashedCount', 0));
+
+    lister('cms.entries.view', 'cms.entries.delete');
 
     get('/admin/cms/collections/products/entries')->assertInertia(fn (Assert $page) => $page->where('trashedCount', 1));
     get('/admin/cms/collections/products/entries?status=trashed')->assertInertia(fn (Assert $page) => $page->where('trashedCount', 0));

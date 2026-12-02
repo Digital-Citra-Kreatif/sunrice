@@ -36,7 +36,10 @@ it('renders 403, 404, 419 and 500 under the panel path as the Error page in the 
         ->where('auth.user.id', $this->user->id)
         ->has('navigation'));
     get('/admin/reports/missing')->assertNotFound()->assertInertia(fn (Assert $page) => $page->component('Error', false)->where('status', 404));
+    get('/admin/users/999999/edit')->assertForbidden();
+    actingAs(adminUser(Panel::ACCESS, 'sunrice.users.update'));
     get('/admin/users/999999/edit')->assertNotFound()->assertInertia(fn (Assert $page) => $page->where('status', 404)); // a missing record
+    actingAs($this->user);
     get('/admin/no/such/page')->assertNotFound()->assertInertia(fn (Assert $page) => $page->where('status', 404)->where('auth.user.id', $this->user->id));
     get('/admin/reports/expired')->assertStatus(419)->assertInertia(fn (Assert $page) => $page->where('status', 419));
     get('/admin/reports/broken')->assertStatus(500)->assertInertia(fn (Assert $page) => $page->where('status', 500));

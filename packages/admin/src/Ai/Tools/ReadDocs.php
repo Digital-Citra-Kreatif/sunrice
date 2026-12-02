@@ -20,8 +20,8 @@ final class ReadDocs extends Tool
 
     public function handle(Request $request): Response
     {
-        if (! $this->can(Panel::ACCESS)) {
-            return $this->denied('read the docs');
+        if (! $this->can('sunrice.docs.view')) {
+            return $this->denied('read the developer docs');
         }
         $page = $request->get('page');
         $docs = app(Panel::class)->getDocs();

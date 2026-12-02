@@ -8,14 +8,17 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
 use Sunrice\Admin\Auth\LoginThrottle;
 use Sunrice\Admin\Panel;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 /**
@@ -82,23 +85,49 @@ final class AccountGuard
             return $this->states;
         }
         try {
-            return $this->states = Cache::remember(self::CACHE, 3600, function (): array {
-                $states = ['locked' => [], 'signed_out' => []];
-                foreach (AccountSecurity::query()->where(fn (EloquentBuilder $q) => $q->whereNotNull('locked_at')->orWhereNotNull('signed_out_at'))->get() as $account) {
-                    if ($account->locked_at !== null) {
-                        $states['locked'][] = $account->user_id;
-                    }
-                    if ($account->signed_out_at !== null) {
-                        $states['signed_out'][$account->user_id] = $account->signed_out_at->getTimestamp();
-                    }
-                }
-
-                return $states;
-            });
-        } catch (Throwable) {
-            // Not migrated yet: nothing is locked.
-            return $this->states = ['locked' => [], 'signed_out' => []];
+            $cached = Cache::get(self::CACHE);
+            if (is_array($cached) && is_array($cached['locked'] ?? null) && is_array($cached['signed_out'] ?? null)) {
+                /** @var array{locked: list<string>, signed_out: array<string, int>} $cached */
+                return $this->states = $cached;
+            }
+        } catch (Throwable $e) {
+            Log::warning('Sunrice: account security cache read failed; falling back to database.', ['exception' => $e::class]);
         }
+
+        try {
+            $states = ['locked' => [], 'signed_out' => []];
+            foreach (AccountSecurity::query()->where(fn (EloquentBuilder $q) => $q->whereNotNull('locked_at')->orWhereNotNull('signed_out_at'))->get() as $account) {
+                if ($account->locked_at !== null) {
+                    $states['locked'][] = $account->user_id;
+                }
+                if ($account->signed_out_at !== null) {
+                    $states['signed_out'][$account->user_id] = $account->signed_out_at->getTimestamp();
+                }
+            }
+        } catch (QueryException $e) {
+            try {
+                if (! Schema::hasTable((new AccountSecurity)->getTable())) {
+                    return $this->states = ['locked' => [], 'signed_out' => []];
+                }
+            } catch (Throwable) {
+                // Fall through to fail closed.
+            }
+            Log::error('Sunrice: account security database read failed.', ['exception' => $e::class]);
+
+            throw new HttpException(503, 'Account security state is unavailable.', $e);
+        } catch (Throwable $e) {
+            Log::error('Sunrice: account security database read failed.', ['exception' => $e::class]);
+
+            throw new HttpException(503, 'Account security state is unavailable.', $e);
+        }
+
+        try {
+            Cache::put(self::CACHE, $states, 3600);
+        } catch (Throwable $e) {
+            Log::warning('Sunrice: account security cache write failed.', ['exception' => $e::class]);
+        }
+
+        return $this->states = $states;
     }
 
     /** An account's state changed: read them again. */

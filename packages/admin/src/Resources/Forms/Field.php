@@ -58,6 +58,11 @@ abstract class Field implements Component
     /** @var bool|Closure(?Model): bool */
     protected bool|Closure $disabled = false;
 
+    /** @var bool|Closure(?Model): bool */
+    protected bool|Closure $visible = true;
+
+    protected bool $recorded = true;
+
     /** @var (Closure(Model): mixed)|null */
     protected ?Closure $loadUsing = null;
 
@@ -285,6 +290,37 @@ abstract class Field implements Component
     public function isDisabled(?Model $record): bool
     {
         return $this->disabled instanceof Closure ? (bool) ($this->disabled)($record) : $this->disabled;
+    }
+
+    /**
+     * Show this field only when true for the record being edited (null when creating):
+     * ->visible(fn (?Model $user) => $user !== null).
+     *
+     * @param  bool|Closure(?Model): bool  $visible
+     */
+    public function visible(bool|Closure $visible = true): static
+    {
+        $this->visible = $visible;
+
+        return $this;
+    }
+
+    public function isVisible(?Model $record): bool
+    {
+        return $this->visible instanceof Closure ? (bool) ($this->visible)($record) : $this->visible;
+    }
+
+    /** Whether changing this field is recorded in the activity log's changed-fields list. */
+    public function recorded(bool $recorded = true): static
+    {
+        $this->recorded = $recorded;
+
+        return $this;
+    }
+
+    public function isRecorded(): bool
+    {
+        return $this->recorded;
     }
 
     /** Whether the form requires a value (when creating, or editing `$record`). */

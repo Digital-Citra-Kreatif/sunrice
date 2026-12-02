@@ -12,6 +12,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Sunrice\Admin\Actions\Resources\SaveRecord as SaveRecordAction;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Resources\Forms\Password;
+use Sunrice\Admin\Resources\Forms\Secret;
 
 #[Description('Create a record (no "id") or change one: "values" holds only the fields to set; the others keep their values. Validated like the screen; use get_record first for the fields. Passwords can\'t be set.')]
 final class SaveRecord extends ResourceTool
@@ -39,11 +40,14 @@ final class SaveRecord extends ResourceTool
             return Response::error('Send "values": an object of field name => value.');
         }
 
-        $fields = $resource->form()->fields($operation);
-        // Passwords are never set by an agent: people choose their own (a new user can be invited).
+        $fields = $resource->form()->fields($operation, $record->exists ? $record : null);
+        // Passwords and unrecorded verification secrets are never set by an agent: people choose or verify them on screen.
         foreach ($fields as $field) {
             if ($field instanceof Password && (array_key_exists($field->name, $values) || array_key_exists($field->name.'_confirmation', $values))) {
                 return Response::error("Passwords can't be set with AI access. Leave \"{$field->name}\" out: a person sets it on the screen, or a new user chooses their own from an invitation (when the form has \"invite\").");
+            }
+            if ($field instanceof Secret && ! $field->isRecorded() && array_key_exists($field->name, $values)) {
+                return Response::error("Secret \"{$field->name}\" can't be set with AI access.");
             }
         }
         $input = [...self::currentValues($fields, $record->exists ? $record : null), ...$values];

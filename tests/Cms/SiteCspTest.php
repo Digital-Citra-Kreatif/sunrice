@@ -98,6 +98,43 @@ it('allows the media disk, the assets\' origin and the captcha', function () {
     expect((string) Blade::render('{!! app(\Sunrice\Admin\Security\Captcha::class)->widget() !!}'))->toContain('nonce="'.SiteCsp::nonce().'" async defer');
 });
 
+it('renders again a page kept before the placeholders were per page, instead of serving it with a dead nonce', function () {
+    config(['sunrice-cms.site.csp.enabled' => true, 'sunrice-cms.cache.pages' => true, 'responsecache.debug.enabled' => true, 'app.debug' => true]);
+    app(ResponseCache::class)->clear();
+
+    $first = get('/blog/hello')->assertOk()->assertHeader('X-Cache-Status', 'MISS');
+    $key = (string) $first->headers->get(config('responsecache.debug.cache_key_header_name'));
+    $store = app('cache')->store(config('responsecache.cache.store'));
+    $kept = json_decode((string) $store->get($key), true, flags: JSON_THROW_ON_ERROR);
+    // As an earlier version kept it: the fixed placeholder, no placeholder header, no format mark.
+    $placeholder = $kept['headers']['x-sunrice-csp-placeholder'][0];
+    unset($kept['headers']['x-sunrice-csp-placeholder'], $kept['headers']['x-sunrice-page-cache']);
+    $kept['content'] = str_replace($placeholder, '__sunrice_csp_nonce__', $kept['content']);
+    foreach ($kept['headers'] as $name => $values) {
+        $kept['headers'][$name] = array_map(fn ($value) => is_string($value) ? str_replace($placeholder, '__sunrice_csp_nonce__', $value) : $value, $values);
+    }
+    $store->put($key, json_encode($kept, JSON_THROW_ON_ERROR), 600);
+
+    $again = get('/blog/hello')->assertOk()->assertHeader('X-Cache-Status', 'MISS');
+    $nonce = siteNonce($again);
+    expect($nonce)->not->toBe('')
+        ->and((string) $again->getContent())->toContain('<script nonce="'.$nonce.'">window.dataLayer')->not->toContain('__sunrice_csp_nonce__');
+
+    // Kept again in the new format: served from the cache with the next request's nonce, and no mark.
+    $hit = get('/blog/hello')->assertOk()->assertHeader('X-Cache-Status', 'HIT')->assertHeaderMissing('X-Sunrice-Page-Cache');
+    expect((string) $hit->getContent())->toContain('<script nonce="'.siteNonce($hit).'">window.dataLayer');
+});
+
+it('keeps a new page whose text happens to hold the old placeholder', function () {
+    config(['sunrice-cms.site.csp.enabled' => false, 'sunrice-cms.cache.pages' => true, 'responsecache.debug.enabled' => true]);
+    app(ResponseCache::class)->clear();
+    app(PublishEntry::class)->handle(app(CreateEntry::class)->handle(Collection::query()->where('handle', 'blog')->firstOrFail(), ['title' => '__sunrice_csp_nonce__ and __sunrice_honeypot_name__']));
+
+    get('/blog/sunrice-csp-nonce-and-sunrice-honeypot-name')->assertOk()->assertHeader('X-Cache-Status', 'MISS');
+    get('/blog/sunrice-csp-nonce-and-sunrice-honeypot-name')->assertOk()->assertHeader('X-Cache-Status', 'HIT')
+        ->assertSee('__sunrice_csp_nonce__ and __sunrice_honeypot_name__', false);
+});
+
 it('gives kept pages the nonce of the request that serves them', function () {
     config(['sunrice-cms.site.csp.enabled' => true, 'sunrice-cms.cache.pages' => true, 'responsecache.debug.enabled' => true]);
     expect(config('responsecache.replacers'))->toContain(CspNonceReplacer::class);

@@ -208,6 +208,7 @@ it('offers the whole order to Reorder, every page of it, as a lazy prop', functi
         ->where('manualOrder', false)->reloadOnly('order', fn (Assert $reload) => $reload->where('order', null)));
     get('/admin/cms/collections/news/entries?search=Entry')->assertInertia(fn (Assert $page) => $page
         ->reloadOnly('order', fn (Assert $reload) => $reload->where('order', null)));
+    actingAs(adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.update', 'cms.entries.delete'));
     get('/admin/cms/collections/news/entries?status=trashed')->assertInertia(fn (Assert $page) => $page
         ->reloadOnly('order', fn (Assert $reload) => $reload->where('order', null)));
 });

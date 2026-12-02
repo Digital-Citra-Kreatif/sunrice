@@ -21,6 +21,7 @@ use Inertia\Response;
 use Sunrice\Admin\Auth\PasswordPolicy;
 use Sunrice\Admin\Notifications\ResetPanelPassword;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
 
 /**
@@ -85,6 +86,7 @@ final class PasswordResetController
                     return;
                 }
                 $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
+                app(AccountGuard::class)->signOutEverywhere($user, record: false);
                 event(new PasswordReset($user));
                 $security->record('password reset', $user);
             },
