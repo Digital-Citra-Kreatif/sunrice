@@ -58,11 +58,7 @@ final readonly class SettingsFields
         $values = [];
         $secrets = [];
         foreach ($this->fields as $field) {
-            $value = $current[$field->name];
-            // Nothing saved yet: the field's default, when it has one (what applies until then).
-            if (($value === '' || $value === null) && $field->formValue(null) !== null) {
-                $value = $field->formValue(null);
-            }
+            $value = self::initialValue($field, $current[$field->name]);
             if ($field->keepsValueWhenEmpty()) {
                 $secrets[$field->name] = $value !== null && $value !== '';
                 $value = null;
@@ -71,6 +67,12 @@ final readonly class SettingsFields
         }
 
         return ['sections' => $this->form->toSections('edit'), 'values' => $values, 'secrets' => $secrets];
+    }
+
+    /** @internal */
+    public static function initialValue(Field $field, mixed $value): mixed
+    {
+        return $value === '' || $value === null ? ($field->formValue(null) ?? $value) : $value;
     }
 
     /**

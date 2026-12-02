@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { PageHeader } from '@/components/app/page-header';
@@ -35,6 +35,18 @@ export default function SettingsEdit(props: Props) {
 function SettingsForm({ section, sections, form: schema, values, secrets, cards = [] }: Props) {
     useBreadcrumbs([{ label: t('Settings'), href: adminUrl('settings') }, { label: section.label }]);
     const form = useForm<Record<string, FieldValue>>(values);
+    const formRef = React.useRef<HTMLFormElement>(null);
+    const target = new URL(usePage().url, 'https://sunrice.invalid').searchParams.get('field') ?? undefined;
+
+    React.useEffect(() => {
+        if (target === undefined) return;
+        const frame = requestAnimationFrame(() => {
+            const field = formRef.current?.querySelector<HTMLElement>('[data-field-target]');
+            field?.focus({ preventScroll: true });
+            field?.scrollIntoView({ block: 'center' });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [target]);
 
     // A saved secret may stay empty: say so instead of asking for it.
     const shown = React.useMemo(() => schema.map((s) => ({
@@ -69,7 +81,7 @@ function SettingsForm({ section, sections, form: schema, values, secrets, cards 
         <div className="flex flex-col gap-6 lg:flex-row">
             <Head title={t(':section settings', { section: section.label })} />
             <SettingsNav items={sections} current={section.key} />
-            <form onSubmit={submit} className="flex max-w-5xl min-w-0 flex-1 flex-col gap-6">
+            <form ref={formRef} onSubmit={submit} className="flex max-w-5xl min-w-0 flex-1 flex-col gap-6">
                 <PageHeader
                     title={section.label}
                     description={section.description}
@@ -87,7 +99,7 @@ function SettingsForm({ section, sections, form: schema, values, secrets, cards 
                         <p>{section.warning}</p>
                     </div>
                 )}
-                {editable && <FormSections sections={shown} data={form.data} errors={form.errors} storageKey={`sunrice:settings:${section.key}`} onChange={(name, value) => form.setData(name, value)} />}
+                {editable && <FormSections sections={shown} data={form.data} errors={form.errors} storageKey={`sunrice:settings:${section.key}`} revealField={target} onChange={(name, value) => form.setData(name, value)} />}
                 <InfoCards cards={cards} />
             </form>
         </div>

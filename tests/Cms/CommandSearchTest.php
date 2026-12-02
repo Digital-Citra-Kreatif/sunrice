@@ -26,6 +26,7 @@ it('offers the entry search to the command palette on every panel page, not only
 
     foreach (['/admin', '/admin/media'] as $page) {
         get($page)->assertOk()->assertInertia(fn (Assert $inertia) => $inertia->where('sunrice.commandSearches', [
+            ['id' => 'sunrice.settings', 'url' => route('sunrice.admin.settings.search'), 'minLength' => 2],
             ['id' => 'cms.entries', 'url' => route('sunrice.admin.cms.entries.search'), 'minLength' => 2],
         ]));
     }

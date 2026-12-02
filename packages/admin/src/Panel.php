@@ -1051,6 +1051,7 @@ final class Panel
             MailSettings::key() => new RegisteredSettings(MailSettings::class, 'sunrice.settings.mail'),
             ...$this->settings,
         ];
+        $this->commandSearch('sunrice.settings', fn (): string => route('sunrice.admin.settings.search'));
         $this->navigation(NavigationItem::make('activity')->label('Activity log')->url('activity')->icon('history')
             ->group('Administration')->sort(960)->permission('sunrice.activity.view'));
         $this->widgets(PanelWidgets::activity());

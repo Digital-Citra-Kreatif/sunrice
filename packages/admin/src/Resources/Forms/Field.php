@@ -32,6 +32,9 @@ abstract class Field implements Component
     /** @var string|(Closure(?Model): ?string)|null */
     protected string|Closure|null $help = null;
 
+    /** @var list<string> */
+    private array $searchAliases = [];
+
     protected ?string $placeholder = null;
 
     /** @var array{field: string|null, fallback: string|null}|null */
@@ -127,6 +130,35 @@ abstract class Field implements Component
         $this->help = $text;
 
         return $this;
+    }
+
+    /** Additional terms for this field in the Settings command palette. */
+    public function searchAliases(string ...$aliases): static
+    {
+        $this->searchAliases = array_values($aliases);
+
+        return $this;
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<string>
+     */
+    public function settingsSearchTerms(): array
+    {
+        // Closure help may need record data, saved settings or expensive lookups.
+        return [...$this->searchAliases, ...(is_string($this->help) ? [$this->help] : [])];
+    }
+
+    /**
+     * @internal
+     *
+     * @return array{field: string, value: string|int|bool|null, changed?: true}|null
+     */
+    public function visibilityCondition(): ?array
+    {
+        return $this->showWhen;
     }
 
     /**
