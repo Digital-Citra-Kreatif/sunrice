@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The admin command palette finds settings pages, form sections and visible fields by their labels, static help and search aliases. Field results open and scroll to the setting in the standard Settings editor. Developers can add terms with `Field::searchAliases()`.
+
 **Upgrading**: no migrations. Pages kept by the page cache before this version are rendered again the first time they're asked for (a log line each); with your own `responsecache.serializer`, clear the cache instead (`php artisan responsecache:clear`). Password changes now sign the person out everywhere else, and editing your own email address or password in Users needs your current password.
 
 **Security fixes** (from an audit of the panel and the CMS):

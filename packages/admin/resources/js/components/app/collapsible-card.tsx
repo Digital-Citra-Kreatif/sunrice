@@ -12,6 +12,8 @@ export interface CollapsibleCardProps {
     /** Remembers open or closed in this browser under this key. */
     storageKey?: string;
     defaultOpen?: boolean;
+    /** Starts open when a link points inside this card, even if it was folded before. */
+    reveal?: boolean;
     /** Opens the card, so a validation error inside is never hidden. */
     hasErrors?: boolean;
     /** Shown in the header, outside the toggle (a button, a badge). */
@@ -93,9 +95,9 @@ const read = (key?: string): boolean | null => {
  * inert and hidden from assistive technology.
  */
 export function CollapsibleCard({
-    title, description, summary, storageKey, defaultOpen = true, hasErrors = false, headerAction, titleClassName, contentClassName, className, children,
+    title, description, summary, storageKey, defaultOpen = true, reveal = false, hasErrors = false, headerAction, titleClassName, contentClassName, className, children,
 }: CollapsibleCardProps) {
-    const [open, setOpen] = React.useState(() => hasErrors || (read(storageKey) ?? defaultOpen));
+    const [open, setOpen] = React.useState(() => reveal || hasErrors || (read(storageKey) ?? defaultOpen));
     const contentId = React.useId();
     const group = React.useContext(CardGroup);
 

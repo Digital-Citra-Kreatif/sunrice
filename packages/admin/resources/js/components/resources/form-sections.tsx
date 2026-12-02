@@ -24,6 +24,8 @@ interface Props {
     sections: SectionInfo[];
     /** Remembers which titled sections are folded, under this key plus the title. */
     storageKey?: string;
+    /** A field linked from the command palette. Its section starts open. */
+    revealField?: string;
     data: Record<string, FieldValue>;
     /** The record's saved values, on an edit form: fields with warnWhenChanged() warn once theirs differ. */
     saved?: Record<string, FieldValue>;
@@ -52,7 +54,7 @@ export function FormSections(props: Props) {
     return <CollapsibleCardGroup className="gap-6">{sectionCards(props)}</CollapsibleCardGroup>;
 }
 
-function sectionCards({ sections, data, saved, errors, storageKey, onChange, bare = false }: Props) {
+function sectionCards({ sections, data, saved, errors, storageKey, revealField, onChange, bare = false }: Props) {
     return sections.map((section, index) => {
         // Fields whose condition isn't met are hidden (showWhen), a section of only those too.
         const fields = section.fields.filter((field) => isShownBy(field.showWhen as ShowWhen | null | undefined, data, saved));
@@ -66,7 +68,8 @@ function sectionCards({ sections, data, saved, errors, storageKey, onChange, bar
             const input = <FieldInput field={{ ...field, placeholder: livePlaceholder(field.placeholder, field.placeholderFrom as HelpValue | null | undefined, data) }} value={data[field.name] ?? null} invalid={!!error} data={data} onChange={(value) => onChange(field.name, value)} />;
 
             return (
-                <div key={field.name} className={cn('grid min-w-0 grid-cols-1 content-start gap-2', spans[Math.min(field.span, section.columns)])}>
+                <div key={field.name} className={cn('grid min-w-0 grid-cols-1 content-start gap-2', spans[Math.min(field.span, section.columns)])}
+                    data-field-target={revealField === field.name ? '' : undefined} tabIndex={revealField === field.name ? -1 : undefined}>
                     {field.type === 'toggle' ? (
                         <div className="flex items-center gap-3">
                             {input}
@@ -129,8 +132,9 @@ function sectionCards({ sections, data, saved, errors, storageKey, onChange, bar
         );
 
         // A titled section folds away (remembered), and opens on an error inside.
+        const reveal = revealField !== undefined && fields.some((field) => field.name === revealField);
         return section.title ? (
-            <CollapsibleCard key={index} title={section.title} description={section.description ?? undefined} summary={summaryOf(fields, data) || undefined} titleClassName="text-base"
+            <CollapsibleCard key={index} title={section.title} description={section.description ?? undefined} summary={summaryOf(fields, data) || undefined} titleClassName="text-base" reveal={reveal}
                 storageKey={storageKey ? `${storageKey}:${section.title}` : undefined} hasErrors={fields.some((field) => errors[field.name] !== undefined)}
                 headerAction={section.links ? <SectionLinks links={section.links} data={data} /> : undefined}>
                 {content}

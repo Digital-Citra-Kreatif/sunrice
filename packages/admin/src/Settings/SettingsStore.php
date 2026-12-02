@@ -158,7 +158,7 @@ final class SettingsStore
         };
     }
 
-    private static function isEncrypted(ReflectionProperty $property): bool
+    public static function isEncrypted(ReflectionProperty $property): bool
     {
         return $property->getAttributes(Encrypted::class) !== [];
     }

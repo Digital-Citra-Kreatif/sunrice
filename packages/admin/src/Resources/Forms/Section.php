@@ -79,6 +79,12 @@ final class Section implements Component
         return $this->schema;
     }
 
+    /** @internal */
+    public function getTitle(): string
+    {
+        return $this->title;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(?Model $record = null): array
     {

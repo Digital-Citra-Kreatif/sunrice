@@ -106,6 +106,7 @@ it('shares command palette searches on every page, with their URLs', function ()
 
     get('/admin')->assertInertia(fn (Assert $page) => $page->where('sunrice.commandSearches', [
         ['id' => 'shop.orders', 'url' => url('/admin/shop/search'), 'minLength' => 3],
+        ['id' => 'sunrice.settings', 'url' => route('sunrice.admin.settings.search'), 'minLength' => 2],
     ]));
     get('/admin/media')->assertInertia(fn (Assert $page) => $page->where('sunrice.commandSearches.0.id', 'shop.orders'));
 });

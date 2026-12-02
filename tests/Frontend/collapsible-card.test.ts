@@ -39,6 +39,20 @@ test('remembers a collapsed preference, but reveals validation errors', () => {
     assert.match(card({ storageKey: 'settings:general', hasErrors: true }), /aria-expanded="true"/);
 });
 
+test('opens a folded settings card and marks the field when linked directly', async () => {
+    const { FormSections } = await loadAdminModule<{ FormSections: ComponentType<any> }>('components/resources/form-sections.tsx');
+    (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => '0' } };
+    const props = {
+        sections: [{ title: 'Sign-in', columns: 1, fields: [{ name: 'loginCode', label: 'Sign in with a code sent by email', type: 'toggle' }] }],
+        data: { loginCode: true }, errors: {}, storageKey: 'settings:accounts', onChange: () => {},
+    };
+    assert.match(render(FormSections, props), /aria-expanded="false"/);
+    const linked = render(FormSections, { ...props, revealField: 'loginCode' });
+    assert.match(linked, /aria-expanded="true"/);
+    assert.match(linked, /data-field-target="" tabindex="-1"/);
+    assert.doesNotMatch(render(FormSections, { ...props, revealField: 'missing' }), /data-field-target/);
+});
+
 test('falls back to the default state when browser storage is blocked', () => {
     (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => { throw new Error('Storage blocked'); } } };
     assert.match(card({ storageKey: 'settings:general' }), /aria-expanded="true"/);

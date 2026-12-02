@@ -93,6 +93,12 @@ Saving a section's media pickers records the files they hold as used by it in th
 
 Saving a section fires `Sunrice\Admin\Events\SettingsSaved` with the section's key and the names of the settings that changed (no values: they may be secrets), whether the Settings page saved it or your code called `save()` (a seeder, a command): `save()` returns those names, and fires nothing when none changed. The `Sunrice\Admin\Actions\Settings\SaveSettings` action also records the change in the activity log; use it for your own screens.
 
+## Finding settings
+
+Cmd/Ctrl+K searches the Settings menu and the forms the signed-in user can open. Page names, form section titles, field labels, and plain-text help supplied as a string can match. Set additional terms with `->searchAliases('guest purchasing', 'checkout without an account')`. Use labels and aliases that describe the setting without including configuration values.
+
+The search follows section availability, field visibility and `showWhen()` on the form's initial values. Secret and encrypted fields are excluded. The standard Settings editor opens the relevant card and scrolls to the field.
+
 ## A settings page of your own
 
 When a form of fields isn't enough (a table of choices per record, a preview), a plugin or your app adds a page of its own among the sections with `settingsPage()`. It lives at `settings/{key}` like a section, is listed in the Settings menu after the section `$after` (else at the end) for users with `$permission`, and the sidebar's Settings item is current on it. The CMS's Settings → SEO is one:
@@ -127,5 +133,5 @@ Give the page's settings fields to AI agents with `fields:`, a closure returning
 $panel->settingsPage('seo', 'SEO', SeoController::class, 'cms.settings.site', after: 'site', fields: SaveSeoSettings::structuredData(...));
 ```
 
-Only settings fields: what a page saves elsewhere (the CMS's SEO fields per collection) isn't offered.
+The command palette also searches the form registered through `fields:` and links to the custom page. Custom controls such as the CMS's SEO fields per collection need their own [command palette search](panel.md#command-palette-searches) to offer individual results.
 

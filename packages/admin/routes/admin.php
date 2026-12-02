@@ -26,6 +26,7 @@ use Sunrice\Admin\Preferences\Preferences;
 Route::get('/', app(Panel::class)->getDashboard())->name('dashboard');
 
 Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
+Route::get('settings-search', [SettingsController::class, 'search'])->name('settings.search');
 // Settings → Branding's preview of the sidebar with the form's unsaved values.
 Route::get('branding/preview', BrandingPreviewController::class)->middleware('can:sunrice.settings.branding')->name('branding.preview');
 Route::post('settings/mail/test', [SettingsController::class, 'testMail'])->middleware('can:sunrice.settings.mail')->name('settings.mail.test');

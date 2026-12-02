@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Http\Controllers;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -17,6 +18,7 @@ use Sunrice\Admin\Resources\Tables\ActionFailed;
 use Sunrice\Admin\Settings\BrandingSettings;
 use Sunrice\Admin\Settings\RegisteredSettings;
 use Sunrice\Admin\Settings\SettingsFields;
+use Sunrice\Admin\Settings\SettingsSearch;
 use Sunrice\Admin\Support\Card;
 use Sunrice\Admin\Support\Say;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -37,6 +39,15 @@ final class SettingsController
         abort_if($first === null, 403);
 
         return redirect()->to(url($this->panel->getPath().'/'.$first['url']));
+    }
+
+    public function search(Request $request, SettingsSearch $search): JsonResponse
+    {
+        /** @var array{q?: string|null} $input */
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:200']]);
+
+        return response()->json(['items' => $search->find($this->user($request), $input['q'] ?? '')])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function edit(Request $request, string $section): Response
