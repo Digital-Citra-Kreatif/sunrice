@@ -81,6 +81,7 @@ final class PublishEntry
                 // The slug it was published with: kept (a draft's new one is checked).
                 $translation->slug,
                 [$translation->draft_data, $translation->data, $main?->draft_data],
+                $translation->entry->schema(),
             );
             $values['data'] = $translation->ownData($values['data']);
             $translation->fill([

@@ -67,7 +67,7 @@ final class LanguageValues
             $merged = $schema->withShared($merged, $complete);
         }
         // Links already stored are kept (Link::retaining()).
-        $rules = Link::retaining(fn (): array => $main === null ? $editable->rules($merged) : $editable->translationRules($merged), $stored, $main);
+        $rules = Link::retaining(fn (): array => $main === null ? $editable->rules($merged) : $editable->translationRules($merged), $schema, $stored, $main);
         Validator::make(['data' => $merged], $rules, [], EntryInput::attributes($editable, array_keys($rules), data: $merged))->validate();
         $data = $editable->normalize($merged);
 

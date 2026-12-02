@@ -53,7 +53,19 @@ it('still refuses SVGs that run code, and tells them from ones it merely can\'t 
     'a web font' => ['<style>@font-face{font-family:a;src:url(https://evil.test/f.woff)}</style>', SafeSvg::UNSUPPORTED],
     'url() split by a comment' => ['<style>a{fill:u/**/rl(https://evil.test)}</style>', SafeSvg::UNSUPPORTED],
     'an unclosed comment' => ['<style>a{} /* </style>', SafeSvg::UNSUPPORTED],
+    'url() between comment marks in strings' => ['<style>a{content:"/*"} rect{fill:url(https://evil.test/x)} b{content:"*/"}</style>', SafeSvg::UNSUPPORTED],
+    'the same in a style attribute' => ['<rect style="x:&quot;/*&quot;;fill:url(https://evil.test/x);y:&quot;*/&quot;"/>', SafeSvg::UNSUPPORTED],
+    'image-set()' => ['<style>a{background:image-set("https://evil.test/x" 1x)}</style>', SafeSvg::UNSUPPORTED],
+    '@import hidden from the check by elements in a style' => ['<style><inkscape:x>/*</inkscape:x>@import url(https://evil.test/x.css);<inkscape:x>*/</inkscape:x></style>', SafeSvg::DANGEROUS],
+    'an event handler on editor data' => ['<foreignObject><i:x onmouseover="alert(1)"/></foreignObject>', SafeSvg::DANGEROUS],
+    'a script link on editor data' => ['<i:x href="javascript:alert(1)"/>', SafeSvg::DANGEROUS],
 ]);
+
+it('takes Illustrator\'s namespace entities for an unusual export, not an attack, and a comment marker in a string for text', function () {
+    expect(SafeSvg::inspect('<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY ns_svg "http://www.w3.org/2000/svg"><!ENTITY ns_xlink "http://www.w3.org/1999/xlink">]><svg xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;"><rect/></svg>'))->toBe(SafeSvg::UNSUPPORTED)
+        ->and(SafeSvg::inspect('<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>'))->toBe(SafeSvg::DANGEROUS)
+        ->and(SafeSvg::inspect('<svg '.FOLLOW_UP_SVG.'><style>/* a */ path{fill:#000} b{content:"/* text */"}</style><path d="M0 0h1"/></svg>'))->toBe(SafeSvg::SAFE);
+});
 
 it('refuses an SVG it can\'t check with a plain message, and only one with active content as a security event', function () {
     Storage::fake('public');

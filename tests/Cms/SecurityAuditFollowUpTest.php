@@ -86,6 +86,20 @@ it('keeps links already saved in an entry when someone who can\'t see their targ
         ->toThrow(ValidationException::class, 'You do not have permission to link to that entry.');
 });
 
+it('keeps only what Link fields hold, not a link-shaped value planted elsewhere in the content', function () {
+    $t = linkTargets();
+    Blueprint::query()->where('handle', 'post')->firstOrFail()->update(['fields' => [
+        ['handle' => 'cta', 'type' => 'link', 'label' => 'CTA'],
+        ['handle' => 'extra', 'type' => 'group', 'label' => 'Extra', 'config' => ['fields' => [['handle' => 'note', 'type' => 'text', 'label' => 'Note']]]],
+    ]]);
+    actingAs(adminUser(Panel::ACCESS, 'cms.entries.blog.view', 'cms.entries.blog.create', 'cms.entries.blog.update'));
+    // A group keeps unknown keys: one shaped like a link to an entry they can't see.
+    $post = app(CreateEntry::class)->handle($t['blog'], ['title' => 'Plant', 'data' => ['extra' => ['note' => 'x', 'z' => ['type' => 'entry', 'entry_id' => $t['draft']]]]]);
+
+    expect(fn () => app(SaveDraft::class)->handle($post, ['data' => ['cta' => ['type' => 'entry', 'entry_id' => $t['draft']]]]))
+        ->toThrow(ValidationException::class, 'You do not have permission to link to that entry.');
+});
+
 it('keeps links already saved in a term\'s fields', function () {
     $t = linkTargets();
     Blueprint::query()->create(['handle' => 'topic', 'title' => 'Topic', 'fields' => [['handle' => 'cta', 'type' => 'link', 'label' => 'CTA']]]);

@@ -183,6 +183,10 @@ final class SafeSvg
         $decoded = html_entity_decode($svg, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $squashed = (string) preg_replace('/[\x00-\x20\x7F]+/', '', $decoded);
         $withoutDecl = (string) preg_replace('/^\s*(?:\xEF\xBB\xBF)?<\?xml\s[^?]*\?>/', '', $svg, 1);
+        // Illustrator's "preserve editing" exports declare their namespaces as entities (<!ENTITY ns_svg "http://…">): refused, but no attack.
+        $svg = (string) preg_replace('/<!ENTITY\s+ns_[A-Za-z0-9_]+\s+"https?:\/\/[^"<>%&]*">/', '', $svg);
+        $svg = (string) preg_replace('/<!DOCTYPE\s+svg\s+PUBLIC\s+"[^"]*"\s+"[^"]*"\s*\[\s*\]>/i', '', $svg);
+        $svg = (string) preg_replace('/&ns_[A-Za-z0-9_]+;/', 'http://ns.invalid/', $svg);
 
         return str_contains($withoutDecl, '<?')
             || preg_match('/<!(?:ENTITY|ELEMENT|ATTLIST)\b|<!DOCTYPE[^>]*\[/i', $svg) === 1
@@ -263,8 +267,16 @@ final class SafeSvg
 
     private static function allowedElement(DOMElement $element): bool
     {
-        // Editor data: never rendered or run. What's inside it is still walked.
+        // Editor data: never rendered or run. What's inside it is still walked, and its
+        // attributes are still kept from event handlers and script links (in case the
+        // SVG's source is ever put into an HTML page, where a foreignObject's is HTML).
         if (self::inertNamespace($element->namespaceURI)) {
+            foreach ($element->attributes as $attribute) {
+                if (str_starts_with(strtolower((string) $attribute->localName), 'on') || self::hasScriptScheme($attribute->value)) {
+                    return false;
+                }
+            }
+
             return true;
         }
         if (! self::allowedNamespace($element->namespaceURI, allowXlink: false)) {
@@ -274,8 +286,18 @@ final class SafeSvg
         if (! in_array($tag, self::ALLOWED_ELEMENTS, true)) {
             return false;
         }
-        if ($tag === 'style' && ! self::isSafeCss($element->textContent)) {
-            return false;
+        // A browser's stylesheet is the style element's own text: nothing else may be in it to hide text from this check.
+        if ($tag === 'style') {
+            $css = '';
+            foreach ($element->childNodes as $child) {
+                if (! $child instanceof DOMText) {
+                    return false;
+                }
+                $css .= $child->data;
+            }
+            if (! self::isSafeCss($css)) {
+                return false;
+            }
         }
         if (($tag === 'animate' || $tag === 'animatetransform') && ! self::safeAnimationTarget($tag, $element)) {
             return false;
@@ -371,6 +393,43 @@ final class SafeSvg
         return true;
     }
 
+    private static function hasScriptScheme(string $value): bool
+    {
+        $squashed = (string) preg_replace('/[\x00-\x20\x7F]+/', '', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        return preg_match('/(?:javascript|vbscript|livescript):/i', $squashed) === 1;
+    }
+
+    /** CSS without its comments, as a browser reads it: a comment never starts inside a string. Null for one that isn't closed. */
+    private static function withoutCssComments(string $css): ?string
+    {
+        $out = '';
+        $quote = null;
+        $length = strlen($css);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $css[$i];
+            if ($quote !== null) {
+                $out .= $char;
+                if ($char === $quote) {
+                    $quote = null;
+                }
+            } elseif ($char === '"' || $char === "'") {
+                $quote = $char;
+                $out .= $char;
+            } elseif ($char === '/' && ($css[$i + 1] ?? '') === '*') {
+                $end = strpos($css, '*/', $i + 2);
+                if ($end === false) {
+                    return null;
+                }
+                $i = $end + 1;
+            } else {
+                $out .= $char;
+            }
+        }
+
+        return $out;
+    }
+
     private static function inertNamespace(?string $namespace): bool
     {
         return $namespace !== null && (in_array($namespace, self::INERT_NAMESPACES, true) || str_starts_with($namespace, self::ADOBE_NAMESPACE_PREFIX));
@@ -405,8 +464,12 @@ final class SafeSvg
     private static function isSafeCss(string $css): bool
     {
         // Comments go first (a browser reads one as a break between tokens), so a keyword split by one is caught joined up.
-        $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
-        if (str_contains($css, '\\') || str_contains($css, '/*') || str_contains($css, '<') || str_contains($css, '&#')) {
+        $css = self::withoutCssComments($css);
+        if ($css === null || str_contains($css, '\\') || str_contains($css, '<') || str_contains($css, '&#')) {
+            return false;
+        }
+        // Functions that load an image without url().
+        if (preg_match('/(?:image-set|image|cross-fade|element|src)\s*\(/i', $css) === 1) {
             return false;
         }
         // Only at-rules that load nothing: @media, @keyframes.

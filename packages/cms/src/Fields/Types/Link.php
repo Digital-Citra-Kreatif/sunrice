@@ -72,19 +72,22 @@ final class Link extends FieldType
      * added), as a menu keeps its links, so an editor who can't see what
      * one points at can still save the rest of the content. A link that's
      * added or changed is checked. Rules built inside $callback see them.
+     * Only values where $schema has a Link field count (in groups, rows
+     * and blocks too), never a link-shaped value stored anywhere else.
      *
      * @template T
      *
      * @param  \Closure(): T  $callback
+     * @param  array<mixed>|null  ...$stored
      * @return T
      *
      * @internal
      */
-    public static function retaining(\Closure $callback, mixed ...$stored): mixed
+    public static function retaining(\Closure $callback, Schema $schema, ?array ...$stored): mixed
     {
         $kept = ['entries' => [], 'terms' => []];
         foreach ($stored as $data) {
-            self::collectTargets($data, $kept);
+            self::collectTargets($schema, $data ?? [], $kept);
         }
         self::$retained[] = $kept;
         try {
@@ -95,21 +98,42 @@ final class Link extends FieldType
     }
 
     /**
+     * @param  array<mixed>  $data
      * @param  array{entries: array<int, true>, terms: array<int, true>}  $kept
      */
-    private static function collectTargets(mixed $data, array &$kept): void
+    private static function collectTargets(Schema $schema, array $data, array &$kept, int $depth = 0): void
     {
-        if (! is_array($data)) {
+        if ($depth > 10) {
             return;
         }
-        if (($data['type'] ?? null) === self::ENTRY && is_numeric($data['entry_id'] ?? null)) {
-            $kept['entries'][(int) $data['entry_id']] = true;
-        }
-        if (($data['type'] ?? null) === self::TERM && is_numeric($data['term_id'] ?? null)) {
-            $kept['terms'][(int) $data['term_id']] = true;
-        }
-        foreach ($data as $value) {
-            self::collectTargets($value, $kept);
+        foreach ($schema->fields() as $field) {
+            $value = $data[$field->handle] ?? null;
+            if (! is_array($value)) {
+                continue;
+            }
+            $type = $schema->type($field);
+            if ($type instanceof self) {
+                if (($value['type'] ?? null) === self::ENTRY && is_numeric($value['entry_id'] ?? null)) {
+                    $kept['entries'][(int) $value['entry_id']] = true;
+                }
+                if (($value['type'] ?? null) === self::TERM && is_numeric($value['term_id'] ?? null)) {
+                    $kept['terms'][(int) $value['term_id']] = true;
+                }
+            } elseif ($type instanceof Group) {
+                self::collectTargets(Schema::children($field), $value, $kept, $depth + 1);
+            } elseif ($type instanceof Repeater) {
+                $rows = Schema::children($field);
+                foreach ($value as $row) {
+                    self::collectTargets($rows, is_array($row) ? $row : [], $kept, $depth + 1);
+                }
+            } elseif ($type instanceof Flexible) {
+                foreach ($value as $block) {
+                    $blockSchema = is_array($block) && is_string($block['type'] ?? null) ? $type->blockSchema($field, $block['type']) : null;
+                    if ($blockSchema !== null && is_array($block['values'] ?? null)) {
+                        self::collectTargets($blockSchema, $block['values'], $kept, $depth + 1);
+                    }
+                }
+            }
         }
     }
 
