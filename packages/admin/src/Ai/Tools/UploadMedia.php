@@ -84,11 +84,49 @@ final class UploadMedia extends Tool
         return $this->json(['uploaded' => true, ...ManageMedia::describe($media)]);
     }
 
+    /**
+     * Build HTTP client options that preserve cURL DNS pinning and enforce bounded downloads.
+     *
+     * @internal
+     *
+     * @return array<string, mixed>
+     */
+    public static function downloadOptions(string $host, int $port, string $ip, int $limit): array
+    {
+        $isIpv6 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+        $curl = [];
+        if ($ip !== trim($host, '[]') && defined('CURLOPT_RESOLVE')) {
+            $resolved = $isIpv6 ? "[{$ip}]" : $ip;
+            $curl[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$resolved}"];
+        }
+
+        // Do not set "stream" => true here: Guzzle routes streamed requests to StreamHandler, which ignores CURLOPT_RESOLVE.
+        return [
+            'allow_redirects' => false,
+            'decode_content' => false,
+            'force_ip_resolve' => $isIpv6 ? 'v6' : 'v4',
+            ...($curl === [] ? [] : ['curl' => $curl]),
+            'on_headers' => static function (ResponseInterface $headers) use ($limit): void {
+                if ((int) $headers->getHeaderLine('Content-Length') > $limit) {
+                    throw new \RuntimeException('too large');
+                }
+            },
+            'progress' => static function (int|float $downloadTotal, int|float $downloadedBytes) use ($limit): void {
+                if ($downloadTotal > $limit || $downloadedBytes > $limit) {
+                    throw new \RuntimeException('too large');
+                }
+            },
+        ];
+    }
+
     /** The file at a public address (not this server or its network), at most $limit bytes. */
     private static function download(string $url, int $limit): string|Response
     {
         $host = parse_url($url, PHP_URL_HOST);
-        $ip = is_string($host) ? PublicAddress::of($host) : null;
+        if (! is_string($host) || $host === '') {
+            return Response::error('Only files on public web addresses can be fetched.');
+        }
+        $ip = PublicAddress::of($host);
         if ($ip === null) {
             return Response::error('Only files on public web addresses can be fetched.');
         }
@@ -98,38 +136,13 @@ final class UploadMedia extends Tool
         if (! in_array($port, [80, 443], true)) {
             return Response::error('Only standard web ports (80 and 443) can be fetched.');
         }
-
-        $isIpv6 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
-        $curl = [];
-        if (defined('CURLOPT_IPRESOLVE')) {
-            if ($isIpv6 && defined('CURL_IPRESOLVE_V6')) {
-                $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V6;
-            } elseif (! $isIpv6 && defined('CURL_IPRESOLVE_V4')) {
-                $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
-            }
-        }
-        if ($ip !== trim((string) $host, '[]') && defined('CURLOPT_RESOLVE')) {
-            $resolved = $isIpv6 ? "[{$ip}]" : $ip;
-            $curl[CURLOPT_RESOLVE] = ["{$host}:{$port}:{$resolved}"];
+        if ($ip !== trim($host, '[]') && (! function_exists('curl_exec') || ! defined('CURLOPT_RESOLVE'))) {
+            return Response::error('Only files on public web addresses can be fetched.');
         }
 
         try {
-            // No redirects (they could lead inside), pin the checked address, and bound streamed reads.
-            $response = Http::timeout(30)->withOptions([
-                'allow_redirects' => false,
-                'stream' => true,
-                'curl' => $curl,
-                'on_headers' => function (ResponseInterface $headers) use ($limit): void {
-                    if ((int) $headers->getHeaderLine('Content-Length') > $limit) {
-                        throw new \RuntimeException('too large');
-                    }
-                },
-                'progress' => function (int|float $downloadTotal, int|float $downloadedBytes) use ($limit): void {
-                    if ($downloadTotal > $limit || $downloadedBytes > $limit) {
-                        throw new \RuntimeException('too large');
-                    }
-                },
-            ])->get($url);
+            // No redirects (they could lead inside), pin the checked address via cURL, and abort downloads exceeding $limit.
+            $response = Http::timeout(30)->withOptions(self::downloadOptions($host, $port, $ip, $limit))->get($url);
         } catch (Throwable) {
             return Response::error('The file could not be downloaded, or it is larger than the upload limit.');
         }

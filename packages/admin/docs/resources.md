@@ -162,6 +162,10 @@ Select::make('blueprint')->links([
 
 `->disabled()` shows a field without letting anyone change it (it's never validated or written); give it a closure to decide per record: `->disabled(fn (?Model $record) => $record?->locked)` (null when creating).
 
+`->visible(bool|Closure)` controls whether the field exists on the server at all for the record (`->visible(fn (?Model $record): bool => $record !== null)` — `$record` is null when creating). Unlike `->showWhen()`, which only hides a field in the browser while still accepting, validating, and saving its value, a field whose `->visible()` returns `false` is omitted from form sections, initial values, server validation, saving, and AI `get_record`/`save_record`.
+
+`->recorded(false)` leaves a field out of the activity log's changed-fields list (useful for transient verification inputs paired with a no-op `->saveUsing()`). On a `Secret` field, `->recorded(false)` also leaves it out of AI `get_record` and refuses it in AI `save_record`, like a `Password`.
+
 A field that isn't a column reads and writes with closures; `saveUsing` runs after the record is saved, in the same transaction:
 
 ```php
@@ -223,6 +227,8 @@ The editor's code (TipTap) loads when an editor first shows, never with the pane
 Fields may turn the validated value into what they store with `dehydrate()` (that's where `RichText` sanitises); it runs for resource forms, action dialogs and settings alike.
 
 Override `newRecord()` to prepare the record the create form fills (`$record->team_id = …`).
+
+Override `validateRecord(Model $record, array $input, string $operation): void` for record-level or cross-field validation shared by both HTTP form saves and AI `save_record` (`$operation` is `'create'` or `'edit'`). It runs after every enabled, visible field passes its own Laravel rules and before `dehydrate()`, filling attributes, or saving the record; throw `ValidationException::withMessages([...])` to refuse with inline field errors (for example, `UserResource` uses it with an unrecorded `Secret::make('current_password')` field to require the current password when editing one's own email or password).
 
 **Only fields in the form are written.** Anything else a request sends (an `id`, a timestamp, an attribute that isn't on the form) is ignored, so the model doesn't need `$fillable` for the panel.
 

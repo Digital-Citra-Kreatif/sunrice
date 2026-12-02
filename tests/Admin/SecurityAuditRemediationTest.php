@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Handler\CurlFactory;
+use GuzzleHttp\Handler\Proxy;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
+use GuzzleHttp\Psr7\Response as GuzzleResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -20,6 +25,7 @@ use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Actions\Settings\SaveSettings;
 use Sunrice\Admin\Actions\Settings\SendTestMail;
 use Sunrice\Admin\Ai\AiToken;
+use Sunrice\Admin\Ai\Tools\UploadMedia as AiUploadMedia;
 use Sunrice\Admin\Auth\WeakPasswordAtLogin;
 use Sunrice\Admin\Http\Middleware\HandleInertiaRequests;
 use Sunrice\Admin\Media\Media;
@@ -191,6 +197,46 @@ it('CMS-009: blocks private IPv6 literals/addresses, non-80/443 media URLs, and 
         ->and(mcpTool($token, 'upload_media', ['url' => 'http://[fc00::1]/logo.png']))->not->toBeArray();
 
     config(['sunrice-admin.media.max_upload_kb' => 1]);
+    $v4 = AiUploadMedia::downloadOptions('cdn.example.com', 443, '93.184.216.34', 1024);
+    $v6 = AiUploadMedia::downloadOptions('cdn.example.com', 443, '2001:4860:4860::8888', 1024);
+
+    expect(array_key_exists('stream', $v4))->toBeFalse()
+        ->and($v4['allow_redirects'])->toBeFalse()
+        ->and($v4['decode_content'])->toBeFalse()
+        ->and($v4['force_ip_resolve'])->toBe('v4')
+        ->and($v6['force_ip_resolve'])->toBe('v6')
+        ->and($v4['curl'][CURLOPT_RESOLVE] ?? null)->toBe(['cdn.example.com:443:93.184.216.34'])
+        ->and($v6['curl'][CURLOPT_RESOLVE] ?? null)->toBe(['cdn.example.com:443:[2001:4860:4860::8888]']);
+
+    $usedHandler = [];
+    $proxy = Proxy::wrapStreaming(
+        function ($request, array $options) use (&$usedHandler) {
+            $usedHandler[] = 'curl';
+
+            return Create::promiseFor(new GuzzleResponse(200));
+        },
+        function ($request, array $options) use (&$usedHandler) {
+            $usedHandler[] = 'stream';
+
+            return Create::promiseFor(new GuzzleResponse(200));
+        },
+    );
+    $proxy(new GuzzleRequest('GET', 'https://cdn.example.com/logo.png'), $v4);
+    $proxy(new GuzzleRequest('GET', 'https://cdn.example.com/logo.png'), $v6);
+    expect($usedHandler)->toBe(['curl', 'curl']);
+
+    $curlFactory = new CurlFactory(1);
+    foreach ([$v4, $v6] as $opts) {
+        $easy = $curlFactory->create(new GuzzleRequest('GET', 'https://cdn.example.com/logo.png'), $opts);
+        expect($easy->handle)->toBeInstanceOf(CurlHandle::class);
+        $curlFactory->release($easy);
+    }
+
+    $v4['on_headers'](new GuzzleResponse(200, ['Content-Length' => '1024']));
+    expect(fn () => $v4['on_headers'](new GuzzleResponse(200, ['Content-Length' => '1025'])))->toThrow(RuntimeException::class);
+    $v4['progress'](1024, 1024);
+    expect(fn () => $v4['progress'](0, 1025))->toThrow(RuntimeException::class);
+
     Http::fake([
         'https://93.184.216.34/big.png' => Http::response(str_repeat('A', 32768), 200, ['Content-Type' => 'image/png']),
     ]);
