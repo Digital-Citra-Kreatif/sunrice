@@ -288,6 +288,52 @@ it('CMS-007: batch-loads SaveMenu and Repeater Link validation targets in consta
     expect($schemaQueriesLarge)->toBe($schemaQueriesSmall)->toBeLessThanOrEqual(4);
 });
 
+it('CMS-007: preserves already-bound soft-deleted menu targets while rejecting newly bound trashed targets', function () {
+    usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
+    app(SyncPermissions::class)->handle();
+
+    $blog = Collection::query()->create(['handle' => 'blog', 'title' => 'Blog', 'route' => '/blog/{slug}']);
+    $topics = Taxonomy::query()->create(['handle' => 'topics', 'title' => 'Topics', 'route' => '/topics/{slug}']);
+
+    $keptEntry = app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($blog, ['title' => 'Kept Post']));
+    $extraTrashedEntry = app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($blog, ['title' => 'Other Trashed Post']));
+    $keptTerm = app(SaveTerm::class)->handle($topics, ['title' => 'Kept Topic']);
+    $extraTrashedTerm = app(SaveTerm::class)->handle($topics, ['title' => 'Other Trashed Topic']);
+
+    $editor = adminUser(Panel::ACCESS, 'cms.menus.view', 'cms.menus.update');
+    actingAs($editor);
+
+    $menu = Menu::query()->create(['handle' => 'soft-delete-menu', 'title' => 'Main']);
+    app(SaveMenu::class)->handle($menu, [
+        ['entry_id' => $keptEntry->entry_id, 'labels' => ['en' => 'Kept Post']],
+        ['term_id' => $keptTerm->id, 'labels' => ['en' => 'Kept Topic']],
+    ], user: $editor);
+
+    $keptEntry->entry->delete();
+    $extraTrashedEntry->entry->delete();
+    $keptTerm->delete();
+    $extraTrashedTerm->delete();
+
+    app(SaveMenu::class)->handle($menu->fresh() ?? $menu, [
+        ['entry_id' => $keptEntry->entry_id, 'labels' => ['en' => 'Kept Post']],
+        ['term_id' => $keptTerm->id, 'labels' => ['en' => 'Kept Topic']],
+        ['url' => '/contact', 'labels' => ['en' => 'Contact']],
+    ], user: $editor);
+
+    $saved = $menu->fresh()?->items()->orderBy('sort_order')->get();
+    expect($saved)->toHaveCount(3)
+        ->and($saved[0]->entry_id)->toBe($keptEntry->entry_id)
+        ->and($saved[1]->term_id)->toBe($keptTerm->id)
+        ->and($saved[2]->url)->toBe('/contact');
+
+    expect(fn () => app(SaveMenu::class)->handle($menu->fresh() ?? $menu, [
+        ['entry_id' => $extraTrashedEntry->entry_id, 'labels' => ['en' => 'Trashed Post']],
+    ], user: $editor))->toThrow(ValidationException::class)
+        ->and(fn () => app(SaveMenu::class)->handle($menu->fresh() ?? $menu, [
+            ['term_id' => $extraTrashedTerm->id, 'labels' => ['en' => 'Trashed Topic']],
+        ], user: $editor))->toThrow(ValidationException::class);
+});
+
 it('CMS-008: enforces scoped permissions on cms_list_terms, cms_save_blueprint, and cms_get_blueprint', function () {
     usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
     app(SyncPermissions::class)->handle();
