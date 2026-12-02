@@ -59,6 +59,61 @@ final class Link extends FieldType
     private static int $validationDepth = 0;
 
     /**
+     * The entry and term links already saved where Link fields are being
+     * validated (innermost last): see retaining().
+     *
+     * @var list<array{entries: array<int, true>, terms: array<int, true>}>
+     */
+    private static array $retained = [];
+
+    /**
+     * Runs $callback with the entry and term links already in $stored
+     * kept: they pass the permission check (it was made when they were
+     * added), as a menu keeps its links, so an editor who can't see what
+     * one points at can still save the rest of the content. A link that's
+     * added or changed is checked. Rules built inside $callback see them.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $callback
+     * @return T
+     *
+     * @internal
+     */
+    public static function retaining(\Closure $callback, mixed ...$stored): mixed
+    {
+        $kept = ['entries' => [], 'terms' => []];
+        foreach ($stored as $data) {
+            self::collectTargets($data, $kept);
+        }
+        self::$retained[] = $kept;
+        try {
+            return $callback();
+        } finally {
+            array_pop(self::$retained);
+        }
+    }
+
+    /**
+     * @param  array{entries: array<int, true>, terms: array<int, true>}  $kept
+     */
+    private static function collectTargets(mixed $data, array &$kept): void
+    {
+        if (! is_array($data)) {
+            return;
+        }
+        if (($data['type'] ?? null) === self::ENTRY && is_numeric($data['entry_id'] ?? null)) {
+            $kept['entries'][(int) $data['entry_id']] = true;
+        }
+        if (($data['type'] ?? null) === self::TERM && is_numeric($data['term_id'] ?? null)) {
+            $kept['terms'][(int) $data['term_id']] = true;
+        }
+        foreach ($data as $value) {
+            self::collectTargets($value, $kept);
+        }
+    }
+
+    /**
      * Begin sharing a single LinkValidationBatch across all Link fields built during a Schema::rules() pass.
      *
      * @internal
@@ -103,6 +158,7 @@ final class Link extends FieldType
         $actor = app()->bound(Panel::class) ? auth(app(Panel::class)->getGuard())->user() : null;
         $actor = $actor instanceof Authorizable ? $actor : null;
         $configured = $field->configStrings('collections');
+        $retained = self::$retained === [] ? ['entries' => [], 'terms' => []] : self::$retained[array_key_last(self::$retained)];
         $batch = self::$validationBatch ?? new LinkValidationBatch;
         if ($type === self::ENTRY && is_numeric($value['entry_id'] ?? null)) {
             $batch->queueEntry((int) $value['entry_id']);
@@ -114,7 +170,7 @@ final class Link extends FieldType
         return [
             "{$key}.type" => ['nullable', 'string', Rule::in(self::TYPES)],
             "{$key}.url" => $type === self::URL ? [$required, 'string', 'max:2048', SafeUrl::rule()] : ['nullable'],
-            "{$key}.entry_id" => $type === self::ENTRY ? [$required, 'integer', function (string $attribute, mixed $id, \Closure $fail) use ($actor, $configured, $batch): void {
+            "{$key}.entry_id" => $type === self::ENTRY ? [$required, 'integer', function (string $attribute, mixed $id, \Closure $fail) use ($actor, $configured, $batch, $retained): void {
                 if (! is_numeric($id)) {
                     return;
                 }
@@ -124,7 +180,8 @@ final class Link extends FieldType
 
                     return;
                 }
-                if ($actor === null) {
+                // Already saved there: checked when it was added.
+                if ($actor === null || isset($retained['entries'][$entry->id])) {
                     return;
                 }
                 if ($entry->collection->trashed()) {
@@ -132,11 +189,12 @@ final class Link extends FieldType
 
                     return;
                 }
-                if (! Access::entries($actor, 'view', $entry->collection) && ! (in_array($entry->collection->handle, $configured, true) && $entry->mainTranslation()?->isLive() === true)) {
+                // Anyone may link to a page visitors can see; an entry without one only those who may see its collection.
+                if (! Access::entries($actor, 'view', $entry->collection) && ! ($entry->collection->route !== null && $entry->mainTranslation()?->isLive() === true)) {
                     $fail(__('You do not have permission to link to that entry.'));
                 }
             }] : ['nullable'],
-            "{$key}.term_id" => $type === self::TERM ? [$required, 'integer', function (string $attribute, mixed $id, \Closure $fail) use ($actor, $batch): void {
+            "{$key}.term_id" => $type === self::TERM ? [$required, 'integer', function (string $attribute, mixed $id, \Closure $fail) use ($actor, $batch, $retained): void {
                 if (! is_numeric($id)) {
                     return;
                 }
@@ -146,10 +204,11 @@ final class Link extends FieldType
 
                     return;
                 }
-                if ($actor === null) {
+                if ($actor === null || isset($retained['terms'][$term->id])) {
                     return;
                 }
-                if ($term->taxonomy->trashed() || ! Access::terms($actor, 'view', $term->taxonomy)) {
+                // As for entries: a term with pages visitors can see is anyone's to link to.
+                if ($term->taxonomy->trashed() || (! Access::terms($actor, 'view', $term->taxonomy) && ! $term->taxonomy->hasTermPages())) {
                     $fail(__('You do not have permission to link to that term.'));
                 }
             }] : ['nullable'],

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+**Upgrading**: no migrations. Pages kept by the page cache before this version are rendered again the first time they're asked for (a log line each); with your own `responsecache.serializer`, clear the cache instead (`php artisan responsecache:clear`). Password changes now sign the person out everywhere else, and editing your own email address or password in Users needs your current password.
+
+**Security fixes** (from an audit of the panel and the CMS):
+
+- **Cached pages**: `CspNonceReplacer` and `HoneypotReplacer` mark where the nonce and the spam trap go with a random placeholder per kept page, carried in an internal header that's never served, so text on a page can't be turned into a valid nonce. `PageCacheSerializer` keeps pages with a format mark and renders again those kept by earlier versions.
+- **SVG uploads**: `SafeSvg` checks SVGs against an allowlist of static elements, attributes and CSS (no foreign namespaces but editor data, no processing instructions, no external `url()` or `@import`, no `data:` documents, `<use>` and `<image>` only local or an embedded raster image); `SafeSvg::inspect()` tells `DANGEROUS` (a security event) from `UNSUPPORTED` (a plain validation message). Illustrator, Inkscape, Sketch and Figma exports, SVG 1.1 DOCTYPEs, `@media` and `@keyframes`, and SMIL animations of shapes and transforms pass. SVG uploads are also checked for PHP code.
+- **Access**: menu links, Link fields and the entries list's titles are limited to what the person may see: a new link may point at an entry or term they may view, or at one with a page visitors see; links already saved are kept. Trashed entries, terms and comments (lists, exports, pickers, Used by, MCP) need the delete permission; with only `cms.entries.delete-own`, an author sees their own trashed entries. `ResourceController` checks that someone may use a resource before looking up a record (403, whether it exists or not), and the trash needs `delete`; bulk actions that match no record change nothing.
+- **MCP tools**: `read_docs` needs `sunrice.docs.view`; `delete_record` follows the resource's `deleteRecord()`; `cms_list_terms` and `cms_get_blueprint` show only what the person may view; `cms_save_blueprint` needs create or update as the case is, and fieldsets their own `cms.fieldsets.*`; `cms_render_page` needs `cms.entries.view`, `cms.blueprints.view` or `cms.settings.site`, renders signed out and says only "Rendering failed (500)." on an error; the entry tools name a collection the person can't view without its title. `/mcp` has a per-IP limit before the token is checked (`sunrice-admin.ai.preauth_requests_per_minute`, 120) and refuses malformed tokens without a query.
+- **Fetching URLs**: `PublicAddress` checks IPv6 (AAAA) records too; `upload_media` downloads only from ports 80 and 443, connects to the address it checked (cURL's `CURLOPT_RESOLVE`; without cURL a URL with a host name is refused) and stops at the upload size limit.
+- **Sessions and passwords**: resetting or changing a password (`PasswordResetController`, `UpdateAccount`, `ChooseStrongerPassword`, Users) signs the person out of their other sessions and revokes their AI tokens; editing your own email address or password in Users asks for your current password (a new `current_password` field, shown only then). `AccountGuard` and `WeakPasswordAtLogin` read the database when the cache fails and answer 503 when the database does; `TwoFactorLogin` checks the lockout and panel access again before checking or resending a code.
+- **Smaller fixes**: `SetSiteLocale` no longer makes protocol-relative redirects (`/en//evil.example`); `Action::urlFor()` ignores whitespace and control characters when checking a URL's scheme; `SendTestMail` doesn't show raw mailer errors; machine translation is limited per user (`sunrice-cms.translation.requests_per_minute`, 20) and one run per entry at a time; preferences keep at most 100 keys (`Preferences::MAX_KEYS`; `set()` throws past it) and are limited to 60 saves a minute; the CI workflows pin third-party actions to commits and declare their permissions.
+
+**New and changed APIs**:
+
+- `Field::visible(Closure(?Model $record): bool)` and `Field::recorded(bool)` (a field shown only for some records; one left out of activity and AI tools), `Resource::validateRecord()`, and `Form::fields($operation, $record)`. See [Resources](packages/admin/docs/resources.md).
+- `AppUrl::signedRoute()`: a signed URL on `APP_URL`, whatever host the request came in on; `CommentReplied`'s unsubscribe link uses it. See [Security](packages/admin/docs/security.md).
+- `SaveMenu::handle()` takes the person saving (`?Authorizable $user`) to check new links against.
+- `Access::trashedEntriesBy()`: whose trashed entries in a collection someone may see.
+
 - Read Sunrice settings before the database cache table exists so plugin routes can register
   during Composer package discovery and initial migrations.
 

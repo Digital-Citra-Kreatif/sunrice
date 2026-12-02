@@ -158,7 +158,7 @@ final class ResourceController
     public function edit(Request $request, string $record): Response|RedirectResponse
     {
         $resource = $this->resource($request);
-        $this->authorize($request, $resource, 'update');
+        $this->authorizeBeforeLookup($request, $resource, 'update');
         $model = $this->findOrById($resource, $record);
         if ($model === null) {
             abort(404);
@@ -175,7 +175,7 @@ final class ResourceController
     public function update(Request $request, string $record): RedirectResponse
     {
         $resource = $this->resource($request);
-        $this->authorize($request, $resource, 'update');
+        $this->authorizeBeforeLookup($request, $resource, 'update');
         $model = $this->find($resource, $record);
         $this->authorize($request, $resource, 'update', $model);
 
@@ -188,7 +188,7 @@ final class ResourceController
     public function destroy(Request $request, string $record): RedirectResponse
     {
         $resource = $this->resource($request);
-        $this->authorize($request, $resource, 'delete');
+        $this->authorizeBeforeLookup($request, $resource, 'delete');
         $model = $this->find($resource, $record);
         $this->authorize($request, $resource, 'delete', $model);
 
@@ -208,7 +208,7 @@ final class ResourceController
         $resource = $this->resource($request);
         $definition = $this->findAction($resource, $action, bulk: false);
         abort_if($definition->isUrl(), 404);
-        $this->authorize($request, $resource, $definition->getAbility());
+        $this->authorizeBeforeLookup($request, $resource, $definition->getAbility());
         $model = $this->find($resource, $record, $definition->isForTrashed());
         $user = $this->authorize($request, $resource, $definition->getAbility(), $model);
         abort_unless($definition->isVisibleFor($model) && $definition->allows($user, $model), 403);
@@ -290,7 +290,7 @@ final class ResourceController
     {
         $resource = $this->resource($request);
         abort_unless($resource->softDeletes(), 404);
-        $this->authorize($request, $resource, 'delete');
+        $this->authorizeBeforeLookup($request, $resource, 'delete');
         $model = $this->find($resource, $record, trashed: true);
         abort_unless(self::inTrash($model), 404);
         $this->authorize($request, $resource, 'delete', $model);
@@ -500,6 +500,19 @@ final class ResourceController
             }
         }
         abort(404);
+    }
+
+    /**
+     * Before a record is looked up: who can't use the resource at all
+     * learns nothing about its records (not even which exist). Viewing it
+     * is enough here (an ability without a record means the bulk one, a
+     * policy's updateAny/deleteAny, which a single record isn't held to);
+     * the record itself is checked once found.
+     */
+    private function authorizeBeforeLookup(Request $request, RegisteredResource $resource, string $ability): void
+    {
+        $user = $request->user();
+        abort_unless($user instanceof Authorizable && ($resource->allows($user, 'view') || $resource->allows($user, $ability)), 403);
     }
 
     private function authorize(Request $request, RegisteredResource $resource, string $ability, ?Model $record = null): Authorizable

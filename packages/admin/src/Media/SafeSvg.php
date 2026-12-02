@@ -21,7 +21,13 @@ use DOMText;
  * with the app's (and the admin's) origin.
  *
  * It refuses rather than cleans: nothing is silently changed, and logos
- * and icons exported from design tools pass.
+ * and icons exported from design tools pass (their editor data, such as
+ * Inkscape's and Illustrator's, is in namespaces browsers ignore).
+ *
+ * inspect() also says why a file is refused: one with active content
+ * (scripts, event handlers, javascript: links, entities) is DANGEROUS and
+ * worth a security event; one that only uses something the allowlist
+ * can't vouch for (an external image, a font) is UNSUPPORTED.
  *
  * @internal
  */
@@ -35,12 +41,56 @@ final class SafeSvg
 
     private const FRAGMENT_PATTERN = '/^#[A-Za-z_][A-Za-z0-9_.:-]*$/';
 
+    public const SAFE = 'safe';
+
+    public const UNSUPPORTED = 'unsupported';
+
+    public const DANGEROUS = 'dangerous';
+
+    /**
+     * Namespaces of editor data (Inkscape, Sodipodi, Illustrator, Sketch,
+     * Affinity, RDF/Creative Commons/Dublin Core metadata). Browsers neither
+     * render nor run elements and attributes in them, so they're allowed
+     * as they are; elements inside them are still checked.
+     */
+    private const INERT_NAMESPACES = [
+        'http://www.inkscape.org/namespaces/inkscape',
+        'http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd',
+        'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
+        'http://creativecommons.org/ns#',
+        'http://web.resource.org/cc/',
+        'http://purl.org/dc/elements/1.1/',
+        'http://purl.org/dc/terms/',
+        'http://www.bohemiancoding.com/sketch/ns',
+        'http://www.serif.com/',
+    ];
+
+    /** Illustrator's namespaces all start with this. */
+    private const ADOBE_NAMESPACE_PREFIX = 'http://ns.adobe.com/';
+
+    /** What <animate> may change: geometry and paint, never a link or a style. */
+    private const ANIMATABLE_ATTRIBUTES = [
+        'opacity', 'fill-opacity', 'stroke-opacity', 'stroke-width', 'stroke-dashoffset', 'stroke-dasharray',
+        'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'offset',
+        'stop-opacity', 'stop-color', 'fill', 'stroke', 'd', 'points', 'stddeviation', 'visibility', 'display',
+    ];
+
+    /** What <animateTransform> may change. */
+    private const TRANSFORM_ATTRIBUTES = ['transform', 'gradienttransform', 'patterntransform'];
+
+    /** At-rules allowed in a <style>: neither loads anything. */
+    private const ALLOWED_AT_RULES = ['media', 'keyframes', '-webkit-keyframes'];
+
+    /** Raster images an <image> may embed: none of them can run code. */
+    private const DATA_IMAGE_PATTERN = '/^data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+\/=\s]+$/';
+
     /** Static SVG elements permitted by the allowlist. */
     private const ALLOWED_ELEMENTS = [
         'svg', 'g', 'defs', 'symbol', 'use', 'a', 'switch', 'title', 'desc', 'metadata', 'view',
         'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect',
         'text', 'tspan', 'tref', 'textpath',
         'clippath', 'mask', 'marker', 'pattern', 'lineargradient', 'radialgradient', 'stop', 'solidcolor', 'style',
+        'image', 'animate', 'animatetransform', 'foreignobject',
         'filter', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite', 'feconvolvematrix',
         'fediffuselighting', 'fedisplacementmap', 'fedistantlight', 'fedropshadow', 'feflood',
         'fefunca', 'fefuncb', 'fefuncg', 'fefuncr', 'fegaussianblur', 'femerge', 'femergenode',
@@ -49,7 +99,7 @@ final class SafeSvg
 
     /** Elements allowed to carry a local #fragment href reference. */
     private const FRAGMENT_HREF_ELEMENTS = [
-        'use', 'lineargradient', 'radialgradient', 'pattern', 'textpath', 'filter',
+        'use', 'lineargradient', 'radialgradient', 'pattern', 'textpath', 'filter', 'image', 'animate', 'animatetransform',
     ];
 
     /** Attributes permitted by the allowlist (plus aria-*). */
@@ -77,6 +127,9 @@ final class SafeSvg
         'diffuseconstant', 'azimuth', 'elevation', 'pointsatx', 'pointsaty', 'pointsatz', 'limitingconeangle',
         'basefrequency', 'numoctaves', 'seed', 'stitchtiles', 'flood-color', 'flood-opacity', 'lighting-color',
         'slope', 'intercept', 'amplitude', 'exponent', 'tablevalues', 'scale', 'xchannelselector', 'ychannelselector',
+        'enable-background', 'clip', 'systemlanguage', 'requiredfeatures', 'requiredextensions',
+        'attributename', 'attributetype', 'from', 'to', 'by', 'dur', 'begin', 'end', 'repeatcount', 'repeatdur',
+        'calcmode', 'keytimes', 'keysplines', 'additive', 'accumulate', 'restart', 'min', 'max',
     ];
 
     /**
@@ -106,6 +159,42 @@ final class SafeSvg
 
     public static function isSafe(string $svg): bool
     {
+        return self::inspect($svg) === self::SAFE;
+    }
+
+    /**
+     * SAFE, UNSUPPORTED (refused, but nothing in it runs code) or
+     * DANGEROUS (it has active content).
+     *
+     * @return self::SAFE|self::UNSUPPORTED|self::DANGEROUS
+     */
+    public static function inspect(string $svg): string
+    {
+        if (self::passesAllowlist($svg)) {
+            return self::SAFE;
+        }
+
+        return self::looksActive($svg) ? self::DANGEROUS : self::UNSUPPORTED;
+    }
+
+    /** Signs of content that runs code or reads files, for telling an attack from an unusual export. */
+    private static function looksActive(string $svg): bool
+    {
+        $decoded = html_entity_decode($svg, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $squashed = (string) preg_replace('/[\x00-\x20\x7F]+/', '', $decoded);
+        $withoutDecl = (string) preg_replace('/^\s*(?:\xEF\xBB\xBF)?<\?xml\s[^?]*\?>/', '', $svg, 1);
+
+        return str_contains($withoutDecl, '<?')
+            || preg_match('/<!(?:ENTITY|ELEMENT|ATTLIST)\b|<!DOCTYPE[^>]*\[/i', $svg) === 1
+            || preg_match('/<(?:[\w.-]+:)?(?:script|foreignobject|iframe|embed|object|handler|listener|set)\b/i', $decoded) === 1
+            || preg_match('/[\s"\'\/]on[a-z]+\s*=/i', $decoded) === 1
+            || preg_match('/(?:javascript|vbscript|livescript):|data:(?:text\/html|application\/xhtml|image\/svg)|-moz-binding|behavior:|expression\(|@import/i', $squashed) === 1
+            || preg_match('/attributename\s*=\s*["\']?\s*(?:[\w.-]+:)?(?:href|style)\b/i', $decoded) === 1
+            || str_contains($svg, 'http://www.w3.org/1999/xhtml');
+    }
+
+    private static function passesAllowlist(string $svg): bool
+    {
         if (preg_match('/<!(?:ENTITY|ELEMENT|ATTLIST)\b|<!DOCTYPE[^>]*\[/i', $svg) === 1) {
             return false;
         }
@@ -132,7 +221,7 @@ final class SafeSvg
         if (! $loaded || ! $dom->documentElement instanceof DOMElement) {
             return false;
         }
-        if ($dom->doctype !== null && $dom->doctype->internalSubset !== '') {
+        if ($dom->doctype !== null && ! self::emptySubset($dom->doctype)) {
             return false;
         }
         if (strtolower((string) $dom->documentElement->localName) !== 'svg' || ! self::allowedNamespace($dom->documentElement->namespaceURI, allowXlink: false)) {
@@ -149,7 +238,7 @@ final class SafeSvg
                 return false;
             }
             if ($child instanceof DOMDocumentType) {
-                if ($child->internalSubset !== '') {
+                if (! self::emptySubset($child)) {
                     return false;
                 }
 
@@ -166,8 +255,18 @@ final class SafeSvg
         return true;
     }
 
+    /** libxml reports no internal subset as null, an empty one ("<!DOCTYPE svg []>") as "". */
+    private static function emptySubset(DOMDocumentType $doctype): bool
+    {
+        return $doctype->internalSubset === null || $doctype->internalSubset === '';
+    }
+
     private static function allowedElement(DOMElement $element): bool
     {
+        // Editor data: never rendered or run. What's inside it is still walked.
+        if (self::inertNamespace($element->namespaceURI)) {
+            return true;
+        }
         if (! self::allowedNamespace($element->namespaceURI, allowXlink: false)) {
             return false;
         }
@@ -176,6 +275,13 @@ final class SafeSvg
             return false;
         }
         if ($tag === 'style' && ! self::isSafeCss($element->textContent)) {
+            return false;
+        }
+        if (($tag === 'animate' || $tag === 'animatetransform') && ! self::safeAnimationTarget($tag, $element)) {
+            return false;
+        }
+        // Illustrator's "preserve editing" data sits in a <foreignObject>: allowed only when everything in it is editor data.
+        if ($tag === 'foreignobject' && ! self::holdsOnlyEditorData($element)) {
             return false;
         }
 
@@ -188,14 +294,42 @@ final class SafeSvg
         return true;
     }
 
+    private static function holdsOnlyEditorData(DOMElement $element): bool
+    {
+        foreach ($element->childNodes as $child) {
+            if ($child instanceof DOMText || $child instanceof DOMComment) {
+                continue;
+            }
+            if (! $child instanceof DOMElement || ! self::inertNamespace($child->namespaceURI) || ! self::holdsOnlyEditorData($child)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function safeAnimationTarget(string $tag, DOMElement $element): bool
+    {
+        $target = strtolower(trim($element->getAttribute('attributeName')));
+
+        return in_array($target, $tag === 'animatetransform' ? self::TRANSFORM_ATTRIBUTES : self::ANIMATABLE_ATTRIBUTES, true);
+    }
+
     private static function allowedAttribute(string $tag, DOMAttr $attribute): bool
     {
+        if (self::inertNamespace($attribute->namespaceURI)) {
+            return true;
+        }
         if (! self::allowedNamespace($attribute->namespaceURI, allowXlink: true)) {
             return false;
         }
         $name = strtolower((string) $attribute->localName);
         if ($name === '' || str_starts_with($name, 'on')) {
             return false;
+        }
+        // data-* attributes (Illustrator's data-name) are inert.
+        if (preg_match('/^data-[a-z0-9_.-]+$/', $name) === 1) {
+            return true;
         }
         if (! in_array($name, self::ALLOWED_ATTRIBUTES, true) && preg_match('/^aria-[a-z0-9-]+$/', $name) !== 1) {
             return false;
@@ -206,14 +340,20 @@ final class SafeSvg
             if ($tag === 'a') {
                 return self::isSafeLinkHref($value);
             }
+            if ($tag === 'image' && preg_match(self::DATA_IMAGE_PATTERN, trim($value)) === 1) {
+                return true;
+            }
             if (in_array($tag, self::FRAGMENT_HREF_ELEMENTS, true)) {
                 return preg_match(self::FRAGMENT_PATTERN, trim($value)) === 1;
             }
 
             return false;
         }
-        if ($name === 'values') {
-            return $tag === 'fecolormatrix' && preg_match('/^[\s,\d.+-]+$/', $value) === 1;
+        if ($name === 'values' && $tag === 'fecolormatrix') {
+            return preg_match('/^[\s,\d.+-]+$/', $value) === 1;
+        }
+        if ($name === 'values' && $tag !== 'animate' && $tag !== 'animatetransform') {
+            return false;
         }
         if ($name === 'style') {
             return self::isSafeCss($value);
@@ -229,6 +369,11 @@ final class SafeSvg
         }
 
         return true;
+    }
+
+    private static function inertNamespace(?string $namespace): bool
+    {
+        return $namespace !== null && (in_array($namespace, self::INERT_NAMESPACES, true) || str_starts_with($namespace, self::ADOBE_NAMESPACE_PREFIX));
     }
 
     private static function allowedNamespace(?string $namespace, bool $allowXlink): bool
@@ -259,8 +404,21 @@ final class SafeSvg
 
     private static function isSafeCss(string $css): bool
     {
-        if (str_contains($css, '\\') || str_contains($css, '@') || str_contains($css, '/*') || str_contains($css, '<') || str_contains($css, '>') || str_contains($css, '&#')) {
+        // Comments go first (a browser reads one as a break between tokens), so a keyword split by one is caught joined up.
+        $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
+        if (str_contains($css, '\\') || str_contains($css, '/*') || str_contains($css, '<') || str_contains($css, '&#')) {
             return false;
+        }
+        // Only at-rules that load nothing: @media, @keyframes.
+        $at = preg_match_all('/@/', $css);
+        $named = preg_match_all('/@([A-Za-z-]+)/', $css, $rules);
+        if ($at !== $named) {
+            return false;
+        }
+        foreach ($rules[1] as $rule) {
+            if (! in_array(strtolower($rule), self::ALLOWED_AT_RULES, true)) {
+                return false;
+            }
         }
         if (preg_match('/(?:javascript|vbscript|expression|behavior|-moz-binding|data\s*:)/i', $css) === 1) {
             return false;

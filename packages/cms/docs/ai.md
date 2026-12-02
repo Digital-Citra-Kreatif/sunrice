@@ -4,7 +4,7 @@ With the CMS, AI agents connected to the panel ([AI access](../../admin/docs/ai.
 
 | Tool | Permission | |
 | --- | --- | --- |
-| `cms_list_entries` | `cms.entries.view` (`cms.entries.delete` for trashed) | The collections; or a collection's entries (search, trash, pages) with their status in each language and which translations are outdated (`outdated_languages`). |
+| `cms_list_entries` | `cms.entries.view` (`cms.entries.delete` for trashed; with only `cms.entries.delete-own`, their own trashed entries) | The collections; or a collection's entries (search, trash, pages) with their status in each language and which translations are outdated (`outdated_languages`). |
 | `cms_get_entry` | `cms.entries.view` (`cms.entries.delete` for trashed) | An entry in a language: status (and `outdated` when the main language changed since it was translated), fields, and the draft's title, slug, data and SEO; the taxonomies its collection has whose terms the person may see, as the editor's Taxonomies card (`taxonomies`: handle, title, `single`), and the entry's terms by taxonomy handle (`terms`, as the editor shows them, and `live_terms`; each term's id, slug and title). With a collection instead of an id: a new entry's fields and taxonomies. |
 | `cms_save_entry` | `cms.entries.create` / `.update` | Create an entry, or change a draft in a language; only what's sent changes. `"terms"` sets the entry's terms by taxonomy handle (term ids or slugs, `[]` for none; `SaveEntryTerms`), not for translators. `"publish": true` publishes too (`cms.entries.publish`), terms included. |
 | `cms_publish_entry` | `cms.entries.publish` | Publish a draft now, or schedule it. |

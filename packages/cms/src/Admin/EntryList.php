@@ -106,6 +106,9 @@ final class EntryList
     /** @var list<string>|null */
     private ?array $fieldTaxonomies = null;
 
+    /** Whose trashed entries are listed: null for everyone's, an author id, false for none. */
+    private int|string|false|null $trashedBy = false;
+
     public function __construct(private readonly Collection $collection, Request $request, private readonly ?Authenticatable $user, Preferences $preferences)
     {
         $this->fields = $this->fieldColumns();
@@ -113,7 +116,9 @@ final class EntryList
 
         $search = $request->query('search');
         $this->search = is_string($search) ? mb_substr(trim($search), 0, 200) : '';
-        $canTrash = $this->user instanceof Authorizable && Access::entries($this->user, 'delete', $collection);
+        // Whose trashed entries they may see (Access::trashedEntriesBy()): any, their own, or none.
+        $this->trashedBy = $this->user instanceof Authorizable ? Access::trashedEntriesBy($this->user, $collection) : false;
+        $canTrash = $this->trashedBy !== false;
         $status = $request->query('status');
         // "trash" too, as people type it.
         $status = $status === 'trash' ? 'trashed' : $status;
@@ -159,6 +164,9 @@ final class EntryList
             ->where('locale', $this->locale)
             ->whereHas('entry', function (Builder $entry): void {
                 $this->status === 'trashed' ? $entry->onlyTrashed() : $entry->withoutTrashed();
+                if ($this->status === 'trashed' && $this->trashedBy !== null && $this->trashedBy !== false) {
+                    $entry->where('author_id', $this->trashedBy);
+                }
                 if ($this->author !== null) {
                     $entry->where('author_id', $this->author);
                 }

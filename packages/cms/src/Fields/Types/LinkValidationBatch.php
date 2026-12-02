@@ -70,14 +70,14 @@ final class LinkValidationBatch
         if ($this->terms === null) {
             $this->terms = [];
             $ids = array_values($this->termIds + [$id => $id]);
-            foreach (Term::query()->with('taxonomy')->whereKey($ids)->get() as $term) {
+            foreach (Term::query()->with('taxonomy.collections')->whereKey($ids)->get() as $term) {
                 $this->terms[$term->id] = $term;
             }
             foreach ($ids as $queued) {
                 $this->terms[$queued] ??= null;
             }
         } elseif (! array_key_exists($id, $this->terms)) {
-            $this->terms[$id] = Term::query()->with('taxonomy')->find($id);
+            $this->terms[$id] = Term::query()->with('taxonomy.collections')->find($id);
         }
 
         return $this->terms[$id];

@@ -114,7 +114,12 @@ final class EntryController
             // The whole order for Reorder, every page's entries: asked for when Reorder is pressed (router.reload({ only: ['order'] })).
             'order' => Inertia::optional(fn (): ?array => Access::entries($request->user(), 'update', $collection) ? $list->fullOrder() : null),
             // Outside the trash, how many are in it, for an empty list to say so.
-            'trashedCount' => fn (): int => ! Access::entries($request->user(), 'delete', $collection) || $list->state()['status'] === 'trashed' ? 0 : Entry::onlyTrashed()->where('collection_id', $collection->id)->count(),
+            // Only those they may see there (Access::trashedEntriesBy()): their own, when they may delete only theirs.
+            'trashedCount' => function () use ($request, $collection, $list): int {
+                $by = Access::trashedEntriesBy($request->user(), $collection);
+
+                return $by === false || $list->state()['status'] === 'trashed' ? 0 : Entry::onlyTrashed()->where('collection_id', $collection->id)->when($by !== null, fn ($query) => $query->where('author_id', $by))->count();
+            },
             'perPageOptions' => EntryList::PER_PAGE,
             'preferencesKey' => EntryList::preferenceKey($collection),
             'can' => self::can($request, $collection),

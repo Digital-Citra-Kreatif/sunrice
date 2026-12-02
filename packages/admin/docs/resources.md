@@ -71,6 +71,7 @@ The names come from the model: `label()` ("Products", the page title and the per
 ## Who may do what
 
 - If the model has a **policy**, it decides: `viewAny` and `view`, `create`, `update`, `delete` (and `updateAny`/`deleteAny`, if present, to offer bulk actions).
+- Before a record is looked up for its edit page, a save, a delete or a row action, the user must be allowed to view the resource or to do that ability without a record: someone who can't use the resource gets 403 whether the record exists or not. The record itself is then checked with the policy's per-record method (`update`, `delete` …); `updateAny`/`deleteAny` only decide bulk actions and whether the trash shows.
 - Otherwise the resource's **permissions** decide: `<prefix>.view`, `.create`, `.update`, `.delete`.
 - **Export** needs `view` and `<prefix>.export`, registered automatically for a resource whose table is `->exportable()` (with or without a policy; a policy with an `export($user)` method decides instead). The prefix is the registering plugin's id and the resource's key (`shop.products.view`), or just the key when your app registers it (`products.view`). `sunrice:sync-permissions` creates them.
 

@@ -70,6 +70,7 @@ final class SaveDraft
                 $translation->id,
                 $translation->isMain(),
                 $translation->draft_slug,
+                [$translation->draft_data, $translation->data, $main?->draft_data],
             );
             if (array_key_exists(Seo::KEY, $input)) {
                 $values['data'][Seo::KEY] = Seo::validate($input[Seo::KEY]);
