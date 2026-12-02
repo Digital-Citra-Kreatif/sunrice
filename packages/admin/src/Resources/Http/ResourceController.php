@@ -384,7 +384,7 @@ final class ResourceController
         $sections = $resource->form()->toSections($operation, $record);
 
         $values = [];
-        foreach ($resource->form()->fields($operation) as $field) {
+        foreach ($resource->form()->fields($operation, $record) as $field) {
             $values[$field->name] = $field->formValue($record);
         }
 

@@ -22,7 +22,7 @@ Exactly what its user can, and no more: every tool checks the user's permissions
 
 - Changes show in the [activity log](activity.md) under the user, with the source **AI agent** and the token's name.
 - A token works only while its owner may open the panel (`sunrice.access`) and connect agents, and isn't locked. **Sign out everywhere** and **Lock account** on Users [revoke the account's tokens](security.md#when-an-account-may-be-in-the-wrong-hands) (`tokens revoked`), so agents stop with the sessions; expired and revoked tokens stop too.
-- Each token may make `ai.requests_per_minute` (120) requests a minute.
+- Each token may make `ai.requests_per_minute` (120) requests a minute; unauthenticated requests to `/mcp` are also rate-limited by IP (`ai.preauth_requests_per_minute`, 120 a minute).
 - Security events: `token created`, `token revoked`, `tokens revoked`, and `token used from new IP` (a copied token?); the first and last also send [alerts](security.md#email-alerts).
 
 ### An agent on the server itself
@@ -43,15 +43,15 @@ It works as the user whose email is in `sunrice-admin.ai.local_user` (`SUNRICE_A
 | `list_records` | A resource's list, as its screen shows it: search, filters, sort, pages. |
 | `get_record` | A record's fields (type, label, required, options) and values, and the actions it may run; without an id, the create form. Passwords and secrets are never shown, and password fields are left out. |
 | `save_record` | Create a record, or change one: only the fields sent change. Validated exactly like the screen. Passwords can't be set: a new user is invited to choose their own. |
-| `delete_record` | Delete a record (agents are told to ask first). |
+| `delete_record` | Delete a record using the resource's `deleteRecord()` and policies (agents are told to ask first). |
 | `run_action` | Run a resource's row or bulk action on records. |
 | `get_settings`, `update_settings` | Read a settings section (secrets show only whether they're set) and change some of its settings, checked as the Settings page checks them and logged. A settings page that gives its fields (`Panel::settingsPage(fields:)`, like the CMS's `seo`) is a section of its key here too, behind the page's permission. |
 | `list_media` | Files and folders of the media library, with ids for media fields. |
-| `upload_media` | Add a file from a public URL or base64 content, with a title, alt text and folder. Every check of an upload in the panel (`UploadMedia`: size, allowed types, no scripts, safe SVGs); URLs on this server, its network or any non-public range are refused ([`PublicAddress`](security.md#fetching-urls-people-give)), the checked address is the one connected to, and redirects aren't followed. Needs `sunrice.media.upload`. |
+| `upload_media` | Add a file from a public URL or base64 content, with a title, alt text and folder. Every check of an upload in the panel (`UploadMedia`: size, allowed types, no scripts, safe SVGs); URLs on non-standard ports (outside `80`/`443`), on this server, its network or any non-public range are refused ([`PublicAddress`](security.md#fetching-urls-people-give)), the checked address is the one connected to, redirects aren't followed, and downloads stream with a bounded size limit. Needs `sunrice.media.upload`. |
 | `update_media` | Change a file's title, alt text or caption (`sunrice.media.update`). |
 | `manage_media` | Folders (list, create, rename, delete), move files, trash and restore (`sunrice.media.delete`; trashing takes the file offline, so its links stop working and its `url` and `thumbnail` are null until it's restored), where a file is used, and delete a trashed file permanently: refused while content uses it unless `force` (agents are told to ask). |
 | `get_activity` | The activity log, including what the agent itself did. |
-| `read_docs` | The developer docs: the panel's (its package's `docs` folder), and those plugins register with `$panel->docs()` (the CMS: its `docs` folder). Pages are `section/page` (`panel/resources`); nothing outside those directories can be read. |
+| `read_docs` | The developer docs: the panel's (its package's `docs` folder), and those plugins register with `$panel->docs()` (the CMS: its `docs` folder). Pages are `section/page` (`panel/resources`); nothing outside those directories can be read. Needs `sunrice.docs.view`. |
 | `read_error_log` | Recent errors from the Laravel log (the last 2 MB of the three newest `*.log` files), grouped with a count and first and last time, the exception, file and line, the top of the trace, and passwords, tokens and keys masked. Needs `sunrice.ai.error-log` ("Let AI agents read the error log"); config `ai.error_log` turns it off, `ai.log_path` points elsewhere. |
 | `run_command` | One of the artisan commands in `ai.commands`, with options checked against the command (and the list, when given); the output comes back, and an activity line records the command and its option names. Needs `sunrice.ai.run-commands`. |
 
@@ -108,7 +108,7 @@ The section's key is the title's slug; a page's title is its first heading. A di
 
 ## Settings
 
-`config/sunrice-admin.php` → `ai`: `enabled`, `path` (`mcp`), `requests_per_minute`, `local_user` (the stdio agent's user, by email), `error_log` (`true`) and `log_path` (`storage/logs`) for `read_error_log`, and `commands`, the allow-list for `run_command`: a name takes any of the command's own options, `name => ['--days']` only those:
+`config/sunrice-admin.php` → `ai`: `enabled`, `path` (`mcp`), `requests_per_minute`, `preauth_requests_per_minute`, `local_user` (the stdio agent's user, by email), `error_log` (`true`) and `log_path` (`storage/logs`) for `read_error_log`, and `commands`, the allow-list for `run_command`: a name takes any of the command's own options, `name => ['--days']` only those:
 
 ```php
 'commands' => [

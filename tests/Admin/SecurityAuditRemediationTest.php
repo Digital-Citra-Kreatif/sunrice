@@ -139,6 +139,37 @@ it('CMS-008: gates read_docs behind sunrice.docs.view and enforces policy/resour
     expect(mcpTool($token, 'read_docs'))->toHaveKey('sections');
 });
 
+it('CMS-011: hides current_password for peer admins on edit form and excludes unrecorded secrets from AI tools', function () {
+    usePanel();
+    app(SyncPermissions::class)->handle();
+
+    $target = adminUser(Panel::ACCESS);
+    $super = adminUser()->assignRole(SyncPermissions::superAdminRole());
+
+    actingAs($super);
+    get("/admin/users/{$target->id}/edit")->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->missing('values.current_password')
+        ->where('sections', fn ($sections): bool => ! collect($sections)
+            ->flatMap(fn ($section) => $section['fields'] ?? [])
+            ->pluck('name')
+            ->contains('current_password')));
+
+    $aiAdmin = adminUser(Panel::ACCESS, 'sunrice.ai.connect', 'sunrice.users.view', 'sunrice.users.update');
+    [, $token] = AiToken::issue((string) $aiAdmin->id, 'AdminBot');
+
+    $fetchedSelf = mcpTool($token, 'get_record', ['resource' => 'users', 'id' => (string) $aiAdmin->id]);
+    expect($fetchedSelf)->toHaveKey('values')
+        ->and($fetchedSelf['values'])->not->toHaveKey('current_password')
+        ->and(array_column($fetchedSelf['fields'] ?? [], 'name'))->not->toContain('current_password');
+
+    $saveSelfResult = mcpTool($token, 'save_record', [
+        'resource' => 'users',
+        'id' => (string) $aiAdmin->id,
+        'values' => ['name' => 'Updated', 'current_password' => 'anything'],
+    ]);
+    expect($saveSelfResult)->toBeString();
+});
+
 it('CMS-009: blocks private IPv6 literals/addresses, non-80/443 media URLs, and oversized streaming responses', function () {
     usePanel();
 
@@ -271,6 +302,12 @@ it('CMS-011: revokes sessions and AI tokens on password reset/change and require
 
     // 2) Self-edit via UserResource requires current_password for password or email changes.
     post('/admin/login', ['email' => 'rina@example.com', 'password' => $next])->assertRedirect('/admin');
+    get("/admin/users/{$rina->id}/edit")->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('values.current_password', null)
+        ->where('sections', fn ($sections): bool => collect($sections)
+            ->flatMap(fn ($section) => $section['fields'] ?? [])
+            ->pluck('name')
+            ->contains('current_password')));
     put("/admin/users/{$rina->id}", ['name' => 'Rina', 'email' => 'rina@example.com', 'password' => $next2, 'password_confirmation' => $next2, 'roles' => $rina->roles->pluck('name')->all()])
         ->assertSessionHasErrors('current_password');
     put("/admin/users/{$rina->id}", ['name' => 'Rina', 'email' => 'rina2@example.com', 'roles' => $rina->roles->pluck('name')->all()])

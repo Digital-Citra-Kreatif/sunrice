@@ -28,6 +28,7 @@ use Sunrice\Admin\Resources\Forms\CheckboxList;
 use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Forms\Password;
+use Sunrice\Admin\Resources\Forms\Secret;
 use Sunrice\Admin\Resources\Forms\Section;
 use Sunrice\Admin\Resources\Forms\Select;
 use Sunrice\Admin\Resources\Forms\TextInput;
@@ -132,6 +133,15 @@ class UserResource extends Resource
                             app(AccountGuard::class)->signOutEverywhere($user, record: false);
                         }
                     }),
+                Secret::make('current_password')
+                    ->label('Current password')
+                    ->onlyOnEdit()
+                    ->span(2)
+                    ->maxLength(255)
+                    ->visible(fn (?Model $user): bool => $user !== null && static::isCurrentUser($user))
+                    ->recorded(false)
+                    ->help('Needed to change your email address or password.')
+                    ->saveUsing(static function (): void {}),
             ]),
             Section::make('Roles')->description('What this person can do in the panel.')->schema([
                 static::rolesField(),

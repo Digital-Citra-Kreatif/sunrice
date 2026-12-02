@@ -31,11 +31,11 @@ final class Form
     }
 
     /**
-     * The fields on the create or edit form.
+     * The fields on the create or edit form (for `$record` when given).
      *
      * @return list<Field>
      */
-    public function fields(string $operation): array
+    public function fields(string $operation, ?Model $record = null): array
     {
         $fields = [];
         foreach ($this->schema as $component) {
@@ -43,7 +43,7 @@ final class Form
                 continue;
             }
             foreach ($component->fields() as $field) {
-                if ($field->shownOn($operation)) {
+                if ($field->shownOn($operation) && $field->isVisible($record)) {
                     $fields[] = $field;
                 }
             }
@@ -66,7 +66,7 @@ final class Form
             if (! $component->shownOn($operation)) {
                 continue;
             }
-            $fields = array_values(array_filter($component->fields(), fn (Field $field) => $field->shownOn($operation)));
+            $fields = array_values(array_filter($component->fields(), fn (Field $field) => $field->shownOn($operation) && $field->isVisible($record)));
             if ($component instanceof Section) {
                 $sections[] = [...$component->toArray($record), 'fields' => array_map(fn (Field $field) => $field->toArray($record), $fields)];
             } else {

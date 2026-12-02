@@ -6,7 +6,6 @@ namespace Sunrice\Cms\Fields\Types;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Exists;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\RichTextLinkAttributes;
 use Sunrice\Cms\Fields\Field;
@@ -55,6 +54,38 @@ final class Link extends FieldType
     /** Where each kind keeps what it points at. */
     private const TARGETS = [self::ENTRY => 'entry_id', self::TERM => 'term_id', self::LISTING => 'collection_id'];
 
+    private static ?LinkValidationBatch $validationBatch = null;
+
+    private static int $validationDepth = 0;
+
+    /**
+     * Begin sharing a single LinkValidationBatch across all Link fields built during a Schema::rules() pass.
+     *
+     * @internal
+     */
+    public static function beginValidation(): void
+    {
+        if (self::$validationDepth === 0) {
+            self::$validationBatch = new LinkValidationBatch;
+        }
+        self::$validationDepth++;
+    }
+
+    /**
+     * End the active Schema::rules() batching scope while keeping the captured batch alive for validator closures.
+     *
+     * @internal
+     */
+    public static function endValidation(): void
+    {
+        if (self::$validationDepth > 0) {
+            self::$validationDepth--;
+        }
+        if (self::$validationDepth === 0) {
+            self::$validationBatch = null;
+        }
+    }
+
     public function type(): string
     {
         return 'link';
@@ -72,16 +103,31 @@ final class Link extends FieldType
         $actor = app()->bound(Panel::class) ? auth(app(Panel::class)->getGuard())->user() : null;
         $actor = $actor instanceof Authorizable ? $actor : null;
         $configured = $field->configStrings('collections');
+        $batch = self::$validationBatch ?? new LinkValidationBatch;
+        if ($type === self::ENTRY && is_numeric($value['entry_id'] ?? null)) {
+            $batch->queueEntry((int) $value['entry_id']);
+        }
+        if ($type === self::TERM && is_numeric($value['term_id'] ?? null)) {
+            $batch->queueTerm((int) $value['term_id']);
+        }
 
         return [
             "{$key}.type" => ['nullable', 'string', Rule::in(self::TYPES)],
             "{$key}.url" => $type === self::URL ? [$required, 'string', 'max:2048', SafeUrl::rule()] : ['nullable'],
-            "{$key}.entry_id" => $type === self::ENTRY ? [$required, 'integer', $this->exists($field), function (string $attribute, mixed $id, \Closure $fail) use ($actor, $configured): void {
-                if ($actor === null || ! is_numeric($id)) {
+            "{$key}.entry_id" => $type === self::ENTRY ? [$required, 'integer', function (string $attribute, mixed $id, \Closure $fail) use ($actor, $configured, $batch): void {
+                if (! is_numeric($id)) {
                     return;
                 }
-                $entry = Entry::query()->with(['collection', 'translations'])->find((int) $id);
-                if ($entry === null || $entry->collection->trashed()) {
+                $entry = $batch->entry((int) $id);
+                if ($entry === null || ($configured !== [] && ! in_array($entry->collection->handle, $configured, true))) {
+                    $fail(__('The selected entry is invalid.'));
+
+                    return;
+                }
+                if ($actor === null) {
+                    return;
+                }
+                if ($entry->collection->trashed()) {
                     $fail(__('The selected entry is invalid.'));
 
                     return;
@@ -90,12 +136,20 @@ final class Link extends FieldType
                     $fail(__('You do not have permission to link to that entry.'));
                 }
             }] : ['nullable'],
-            "{$key}.term_id" => $type === self::TERM ? [$required, 'integer', Rule::exists((new Term)->getTable(), 'id')->whereNull('deleted_at'), function (string $attribute, mixed $id, \Closure $fail) use ($actor): void {
-                if ($actor === null || ! is_numeric($id)) {
+            "{$key}.term_id" => $type === self::TERM ? [$required, 'integer', function (string $attribute, mixed $id, \Closure $fail) use ($actor, $batch): void {
+                if (! is_numeric($id)) {
                     return;
                 }
-                $term = Term::query()->with('taxonomy')->find((int) $id);
-                if ($term === null || $term->taxonomy->trashed() || ! Access::terms($actor, 'view', $term->taxonomy)) {
+                $term = $batch->term((int) $id);
+                if ($term === null) {
+                    $fail(__('The selected term is invalid.'));
+
+                    return;
+                }
+                if ($actor === null) {
+                    return;
+                }
+                if ($term->taxonomy->trashed() || ! Access::terms($actor, 'view', $term->taxonomy)) {
                     $fail(__('You do not have permission to link to that term.'));
                 }
             }] : ['nullable'],
@@ -222,17 +276,5 @@ final class Link extends FieldType
     public function toAdmin(Field $field, Schema $schema): array
     {
         return ['collections' => $field->configStrings('collections')] + parent::toAdmin($field, $schema);
-    }
-
-    private function exists(Field $field): Exists
-    {
-        $rule = Rule::exists((new Entry)->getTable(), 'id')->whereNull('deleted_at');
-        $handles = $field->configStrings('collections');
-        if ($handles !== []) {
-            $ids = Collection::query()->whereIn('handle', $handles)->pluck('id')->all();
-            $rule->whereIn('collection_id', $ids === [] ? [0] : $ids);
-        }
-
-        return $rule;
     }
 }

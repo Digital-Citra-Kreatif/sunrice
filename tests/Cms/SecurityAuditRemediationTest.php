@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
@@ -213,6 +214,78 @@ it('CMS-007: scopes SaveMenu, MenuController, Link fields, and EntryList against
     expect($csv)->not->toContain('Top Secret Draft')
         // Taxonomy configured on the collection's own field is resolved, unrelated secret entry title stays masked.
         ->toContain('Classified Term');
+});
+
+it('CMS-007: batch-loads SaveMenu and Repeater Link validation targets in constant queries', function () {
+    usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
+    app(SyncPermissions::class)->handle();
+
+    $blog = Collection::query()->create(['handle' => 'blog', 'title' => 'Blog', 'route' => '/blog/{slug}']);
+    $topics = Taxonomy::query()->create(['handle' => 'topics', 'title' => 'Topics', 'route' => '/topics/{slug}']);
+    $entries = [];
+    $terms = [];
+    for ($i = 1; $i <= 5; $i++) {
+        $entries[] = app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($blog, ['title' => "Post {$i}"]));
+        $terms[] = app(SaveTerm::class)->handle($topics, ['title' => "Topic {$i}"]);
+    }
+
+    $user = adminUser(Panel::ACCESS, 'cms.menus.view', 'cms.menus.update', 'cms.entries.blog.view', 'cms.terms.topics.view');
+    actingAs($user);
+
+    $menu = Menu::query()->create(['handle' => 'batch-menu', 'title' => 'Batch Menu']);
+    $countMenuTargetQueries = function (array $items) use ($menu): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(SaveMenu::class)->handle($menu, $items);
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+
+        return count(array_filter($queries, fn (string $sql): bool => str_starts_with(strtolower(ltrim($sql)), 'select')
+            && (str_contains($sql, 'sunrice_entries') || str_contains($sql, 'sunrice_terms'))));
+    };
+
+    $oneItemSet = [
+        ['entry_id' => $entries[0]->entry_id, 'labels' => ['en' => 'E1']],
+        ['term_id' => $terms[0]->id, 'labels' => ['en' => 'T1']],
+    ];
+    $manyItemSet = [];
+    foreach ($entries as $i => $entry) {
+        $manyItemSet[] = ['entry_id' => $entry->entry_id, 'labels' => ['en' => 'E'.($i + 1)]];
+        $manyItemSet[] = ['term_id' => $terms[$i]->id, 'labels' => ['en' => 'T'.($i + 1)]];
+    }
+
+    $menuQueriesSmall = $countMenuTargetQueries($oneItemSet);
+    $menuQueriesLarge = $countMenuTargetQueries($manyItemSet);
+    expect($menuQueriesLarge)->toBe($menuQueriesSmall)->toBeLessThanOrEqual(4);
+
+    $repeaterSchema = Schema::make([
+        new Field('links', 'repeater', 'Links', fields: [new Field('item', 'link', 'Item')]),
+    ]);
+    $countSchemaTargetQueries = function (array $rows) use ($repeaterSchema): int {
+        $data = ['links' => $rows];
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Validator::make(['data' => $data], $repeaterSchema->rules($data))->validate();
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+
+        return count(array_filter($queries, fn (string $sql): bool => str_starts_with(strtolower(ltrim($sql)), 'select')
+            && (str_contains($sql, 'sunrice_entries') || str_contains($sql, 'sunrice_terms'))));
+    };
+
+    $smallRows = [
+        ['item' => ['type' => 'entry', 'entry_id' => $entries[0]->entry_id]],
+        ['item' => ['type' => 'term', 'term_id' => $terms[0]->id]],
+    ];
+    $largeRows = [];
+    foreach ($entries as $i => $entry) {
+        $largeRows[] = ['item' => ['type' => 'entry', 'entry_id' => $entry->entry_id]];
+        $largeRows[] = ['item' => ['type' => 'term', 'term_id' => $terms[$i]->id]];
+    }
+
+    $schemaQueriesSmall = $countSchemaTargetQueries($smallRows);
+    $schemaQueriesLarge = $countSchemaTargetQueries($largeRows);
+    expect($schemaQueriesLarge)->toBe($schemaQueriesSmall)->toBeLessThanOrEqual(4);
 });
 
 it('CMS-008: enforces scoped permissions on cms_list_terms, cms_save_blueprint, and cms_get_blueprint', function () {

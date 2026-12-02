@@ -61,12 +61,25 @@ final class SaveMenu
         $count = 0;
         $existingEntries = [];
         $existingTerms = [];
+        /** @var array<int, Entry> $entriesById */
+        $entriesById = [];
+        /** @var array<int, Term> $termsById */
+        $termsById = [];
+        $entryIds = [];
+        $termIds = [];
+        self::collectTargetIds($items, 1, $entryIds, $termIds);
+        foreach ($entryIds === [] ? [] : Entry::query()->with(['collection', 'translations'])->whereKey(array_values($entryIds))->get() as $entry) {
+            $entriesById[$entry->id] = $entry;
+        }
+        foreach ($termIds === [] ? [] : Term::query()->with('taxonomy.collections')->whereKey(array_values($termIds))->get() as $term) {
+            $termsById[$term->id] = $term;
+        }
         if ($user !== null) {
             $menu->loadMissing('items');
             $existingEntries = array_values(array_unique(array_filter($menu->items->pluck('entry_id')->all(), is_int(...))));
             $existingTerms = array_values(array_unique(array_filter($menu->items->pluck('term_id')->all(), is_int(...))));
         }
-        $this->rules($items, 'items', 1, $rules, $count, $user, $existingEntries, $existingTerms);
+        $this->rules($items, 'items', 1, $rules, $count, $user, $existingEntries, $existingTerms, $entriesById, $termsById);
         $validator = Validator::make(['items' => $items], $rules);
         $validator->after(function (ValidatorInstance $validator) use ($count): void {
             if ($count > self::MAX_ITEMS) {
@@ -98,8 +111,10 @@ final class SaveMenu
      * @param  array<string, list<mixed>>  $rules
      * @param  list<int>  $existingEntries
      * @param  list<int>  $existingTerms
+     * @param  array<int, Entry>  $entriesById
+     * @param  array<int, Term>  $termsById
      */
-    private function rules(array $items, string $path, int $depth, array &$rules, int &$count, ?Authorizable $user = null, array $existingEntries = [], array $existingTerms = []): void
+    private function rules(array $items, string $path, int $depth, array &$rules, int &$count, ?Authorizable $user = null, array $existingEntries = [], array $existingTerms = [], array $entriesById = [], array $termsById = []): void
     {
         foreach ($items as $index => $item) {
             $count++;
@@ -108,13 +123,21 @@ final class SaveMenu
             // One target: an entry, a term's page (with a collection: its page there), a listing page, a taxonomy's index page (with a collection: its index there) or an address.
             $targets = ["{$key}.entry_id", "{$key}.term_id", "{$key}.taxonomy_id", "{$key}.collection_id", "{$key}.url"];
             $others = fn (string $target, string ...$also): string => 'prohibits:'.implode(',', array_diff($targets, [$target, ...$also]));
-            $rules["{$key}.entry_id"] = ['required_without_all:'.implode(',', array_diff($targets, ["{$key}.entry_id"])), 'nullable', $others("{$key}.entry_id"), 'integer', Rule::exists((new Entry)->getTable(), 'id')->whereNull('deleted_at'),
-                function (string $attribute, mixed $value, \Closure $fail) use ($user, $existingEntries): void {
-                    if ($user === null || ! is_numeric($value)) {
+            $rules["{$key}.entry_id"] = ['required_without_all:'.implode(',', array_diff($targets, ["{$key}.entry_id"])), 'nullable', $others("{$key}.entry_id"), 'integer',
+                function (string $attribute, mixed $value, \Closure $fail) use ($user, $existingEntries, $entriesById): void {
+                    if (! is_numeric($value)) {
                         return;
                     }
-                    $entry = Entry::query()->with(['collection', 'translations'])->find((int) $value);
-                    if ($entry === null || $entry->collection->trashed()) {
+                    $entry = $entriesById[(int) $value] ?? null;
+                    if ($entry === null) {
+                        $fail(__('The selected entry is invalid.'));
+
+                        return;
+                    }
+                    if ($user === null) {
+                        return;
+                    }
+                    if ($entry->collection->trashed()) {
                         $fail(__('The selected entry is invalid.'));
 
                         return;
@@ -123,13 +146,21 @@ final class SaveMenu
                         $fail(__('You do not have permission to link to that entry.'));
                     }
                 }];
-            $rules["{$key}.term_id"] = ['nullable', $others("{$key}.term_id", "{$key}.collection_id"), 'integer', Rule::exists((new Term)->getTable(), 'id')->whereNull('deleted_at'),
-                function (string $attribute, mixed $value, \Closure $fail) use ($user, $existingTerms): void {
-                    if ($user === null || ! is_numeric($value)) {
+            $rules["{$key}.term_id"] = ['nullable', $others("{$key}.term_id", "{$key}.collection_id"), 'integer',
+                function (string $attribute, mixed $value, \Closure $fail) use ($user, $existingTerms, $termsById): void {
+                    if (! is_numeric($value)) {
                         return;
                     }
-                    $term = Term::query()->with('taxonomy.collections')->find((int) $value);
-                    if ($term === null || $term->taxonomy->trashed()) {
+                    $term = $termsById[(int) $value] ?? null;
+                    if ($term === null) {
+                        $fail(__('The selected term is invalid.'));
+
+                        return;
+                    }
+                    if ($user === null) {
+                        return;
+                    }
+                    if ($term->taxonomy->trashed()) {
                         $fail(__('The selected term is invalid.'));
 
                         return;
@@ -148,9 +179,9 @@ final class SaveMenu
                     }
                 }];
             $rules["{$key}.collection_id"] = ['nullable', $others("{$key}.collection_id", "{$key}.term_id", "{$key}.taxonomy_id"), 'integer', Rule::exists((new Collection)->getTable(), 'id')->whereNull('deleted_at'),
-                function (string $attribute, mixed $value, \Closure $fail) use ($item): void {
+                function (string $attribute, mixed $value, \Closure $fail) use ($item, $termsById): void {
                     // A term's page in a collection: only where its taxonomy's terms have pages.
-                    $term = is_array($item) && is_numeric($item['term_id'] ?? null) ? Term::query()->find((int) $item['term_id']) : null;
+                    $term = is_array($item) && is_numeric($item['term_id'] ?? null) ? ($termsById[(int) $item['term_id']] ?? null) : null;
                     if ($term !== null && is_numeric($value) && ! $term->taxonomy->collections()->wherePivot('term_pages', true)->whereKey((int) $value)->exists()) {
                         $fail(__('Its terms have no pages in that collection.'));
                     }
@@ -173,7 +204,35 @@ final class SaveMenu
             $rules["{$key}.children"] = $depth >= self::MAX_DEPTH ? ['prohibited'] : ['nullable', 'array', 'list'];
             $children = is_array($item) && is_array($item['children'] ?? null) ? $item['children'] : [];
             if ($depth < self::MAX_DEPTH && $children !== []) {
-                $this->rules($children, "{$key}.children", $depth + 1, $rules, $count, $user, $existingEntries, $existingTerms);
+                $this->rules($children, "{$key}.children", $depth + 1, $rules, $count, $user, $existingEntries, $existingTerms, $entriesById, $termsById);
+            }
+        }
+    }
+
+    /**
+     * Collect unique positive entry and term IDs across the menu tree for batch authorization lookup.
+     *
+     * @param  array<mixed>  $items
+     * @param  array<int, int>  $entryIds
+     * @param  array<int, int>  $termIds
+     */
+    private static function collectTargetIds(array $items, int $depth, array &$entryIds, array &$termIds): void
+    {
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            if (is_numeric($item['entry_id'] ?? null) && (int) $item['entry_id'] > 0) {
+                $id = (int) $item['entry_id'];
+                $entryIds[$id] = $id;
+            }
+            if (is_numeric($item['term_id'] ?? null) && (int) $item['term_id'] > 0) {
+                $id = (int) $item['term_id'];
+                $termIds[$id] = $id;
+            }
+            $children = is_array($item['children'] ?? null) ? $item['children'] : [];
+            if ($depth < self::MAX_DEPTH && $children !== []) {
+                self::collectTargetIds($children, $depth + 1, $entryIds, $termIds);
             }
         }
     }
