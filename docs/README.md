@@ -47,6 +47,7 @@ Developer documentation for `sunrice/admin` (the panel), `sunrice/cms` (the CMS,
 | [Forms](../packages/cms/docs/forms.md) | Forms, submissions, the form component. |
 | [Comments](../packages/cms/docs/comments.md) | Comments, moderation, Settings → Comments. |
 | [The site](../packages/cms/docs/site.md) | URLs, templates, SEO, site code, layout helpers, redirects, listing pages, querying entries, components, search, previews. |
+| [Site search](../packages/cms/docs/search.md) | Matching, synonyms, Did you mean, the search page, the search box with live results and the results components. |
 | [Helpers and the `Cms` facade](../packages/cms/docs/helpers.md) | `Cms::…`, the `cms_*` functions, `@bodyClass`, the `EntryQuery` reference. |
 | [Caching and scheduled publishing](../packages/cms/docs/caching.md) | The site's cache, the whole-page cache, Settings → Cache and clearing the caches, scheduled publishing. |
 | [Events and hooks](../packages/cms/docs/events.md) | Every content event (before a save: change or refuse it; after it: notify), who did it, imports and AI agents, listening and queued listeners, examples, and every other hook. |

@@ -202,7 +202,7 @@ it('lets only the collection\'s editors pick a template, under the site\'s prefi
     }
     // A site may keep them to some prefixes.
     config(['sunrice-cms.site.template_prefixes' => ['cms.', 'pages.']]);
-    put("/admin/cms/entries/{$hello->entry_id}/settings", ['template' => 'landing'])->assertSessionHasErrors(['template' => 'Use a view under cms., pages., not under layouts, partials, components, blocks, errors, vendor, emails, mail, auth nor named layout, search, comment-unsubscribe, like cms.landing.']);
+    put("/admin/cms/entries/{$hello->entry_id}/settings", ['template' => 'landing'])->assertSessionHasErrors(['template' => 'Use a view under cms., pages., not under layouts, partials, components, blocks, errors, vendor, emails, mail, auth nor named layout, search, search-suggestions, comment-unsubscribe, like cms.landing.']);
     put("/admin/cms/entries/{$hello->entry_id}/settings", ['template' => 'pages.landing'])->assertSessionHasNoErrors();
     expect($hello->entry->fresh()?->template)->toBe('pages.landing');
     // Under the prefixes too: no layout, partial, mail or "_" view.
@@ -246,7 +246,7 @@ it('refuses as a page\'s template the views that are no page: blocks, and the se
             foreach (['cms.blocks.hero', 'pages.blocks.hero', 'cms.search', 'cms.comment-unsubscribe', 'pages.search'] as $view) {
                 put("/admin/cms/entries/{$hello->entry_id}/settings", ['template' => $view])->assertSessionHasErrors('template');
                 expect(SaveEntrySettings::allowed($view))->toBeFalse()
-                    ->and(fn () => SaveEntrySettings::template($view))->toThrow(ValidationException::class, 'nor named layout, search, comment-unsubscribe');
+                    ->and(fn () => SaveEntrySettings::template($view))->toThrow(ValidationException::class, 'nor named layout, search, search-suggestions, comment-unsubscribe');
             }
             put("/admin/cms/entries/{$hello->entry_id}/settings", ['template' => 'cms.landing'])->assertSessionHasNoErrors();
             // The Template choice leaves them out.
