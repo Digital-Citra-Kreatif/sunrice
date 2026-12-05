@@ -128,10 +128,10 @@ it('shows the search page, never indexed, and limits searches', function () {
         ->assertHeader('X-Robots-Tag', 'noindex, follow')
         ->assertSee('<meta name="robots" content="noindex">', false)
         ->assertSee('1 result for “coffee”', false)
-        ->assertSee('<a href="'.url('/blog/coffee-guide').'">Coffee guide</a>', false)
+        ->assertSee('<a href="'.url('/blog/coffee-guide').'"><mark>Coffee</mark> guide</a>', false)
         ->assertSee('value="coffee"', false)
         ->assertSee('class="page-search', false);
-    get('/search?q=<script>')->assertOk()->assertDontSee('<script>', false);
+    get('/search?q=<img src=x onerror=alert(1)>')->assertOk()->assertDontSee('<img src=x', false)->assertSee('&lt;img src=x', false);
     get('/search?q=coffee&page=5')->assertNotFound();
     get('/search?q=coffee')->assertOk()->assertHeaderMissing('X-Cache-Status'); // ?q=: never served from the cache nor kept
     get('/search?q=x')->assertStatus(429);

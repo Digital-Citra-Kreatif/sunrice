@@ -6,12 +6,6 @@
         <h1>{{ __('site.errors.not_found') }}</h1>
         <p>{{ __('site.errors.not_found_text') }}</p>
     </header>
-    <x-sunrice-cms::search>
-        <form class="search-form" method="get" action="{{ $component->action }}" role="search">
-            <label for="search-404" class="visually-hidden">{{ __('site.search.label') }}</label>
-            <input id="search-404" type="search" name="{{ $component->name }}" required>
-            <button type="submit">{{ __('site.search.button') }}</button>
-        </form>
-    </x-sunrice-cms::search>
+    <x-sunrice-cms::search-box id="search-404" value="" :label="__('site.search.label')" :placeholder="__('site.search.label')" :button="__('site.search.button')" />
     <p><a href="{{ url(app()->getLocale() === \Sunrice\Cms\Support\Locales::default() ? '/' : '/'.app()->getLocale()) }}">{{ __('site.errors.home') }}</a></p>
 @endsection

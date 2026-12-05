@@ -259,7 +259,7 @@ it('finds pages shown in the main language in the search in another, at that lan
     sitePost($this->blog, 'Coffee beans');
     commitForFullText();
 
-    get('/id/search?q=coffee')->assertOk()->assertSee('<a href="'.url('/id/blog/coffee-beans').'">Coffee beans</a>', false);
+    get('/id/search?q=coffee')->assertOk()->assertSee('<a href="'.url('/id/blog/coffee-beans').'"><mark>Coffee</mark> beans</a>', false);
 
     config(['sunrice-cms.site.fallback' => false]);
     get('/id/search?q=beans')->assertOk()->assertDontSee(url('/id/blog/coffee-beans'))->assertDontSee(url('/blog/coffee-beans'));

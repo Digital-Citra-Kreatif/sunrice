@@ -119,7 +119,7 @@ it('refuses as a term\'s template the views that are no page: blocks, and the se
         config(['sunrice-cms.site.template_prefixes' => $prefixes]);
         foreach (['cms.blocks.hero', 'pages.blocks.hero', 'cms.search', 'cms.comment-unsubscribe'] as $view) {
             put("/admin/cms/terms/{$this->news->id}/content", ['template' => $view])->assertSessionHasErrors('template');
-            expect(fn () => app(SaveTermContent::class)->handle($this->news->fresh(), ['template' => $view]))->toThrow(ValidationException::class, 'nor named layout, search, comment-unsubscribe')
+            expect(fn () => app(SaveTermContent::class)->handle($this->news->fresh(), ['template' => $view]))->toThrow(ValidationException::class, 'nor named layout, search, search-suggestions, comment-unsubscribe')
                 ->and(fn () => SaveEntrySettings::template($view, 'cms.topic'))->toThrow(ValidationException::class);
         }
         put("/admin/cms/terms/{$this->news->id}/content", ['template' => 'cms.topic'])->assertSessionHasNoErrors();
