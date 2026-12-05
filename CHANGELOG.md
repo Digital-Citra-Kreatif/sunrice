@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.4 (2026-12-05)
+
+- **SEO hooks for plugins** (a shop's products and categories get SEO of their own in every layout that prints `<x-sunrice-cms::seo />`). New `@api`: `Cms::seoUsing(Closure(array $tags, ?Page): array)` changes a page's tags (title, description, `og:type`, robots, image …) and adds `meta` properties (`product:price:amount` …) printed after the Open Graph tags; `Cms::structuredDataUsing(Closure(array $graph, ?Page, array $tags): array)` changes the JSON-LD graph; `Cms::sitemapImagesUsing(Closure(list<int> $entryIds): array)` adds `<image:image>` entries to entry pages in the sitemap (asked once per chunk of 500 entries); `Cms::sitemapUrlsUsing(Closure(): iterable)` adds a plugin's own pages. See [SEO from plugins](packages/cms/docs/site.md#seo-from-plugins).
+- The share image's size and alt text are printed with it (`og:image:width`, `og:image:height`, `og:image:alt`, `twitter:image:alt`), when the media file has them.
+- `Seo` tags gain `own_description` (false when the description is the site's fallback), `image_width`, `image_height`, `image_alt` and `meta`; `Seo::extend($tags, $page)` applies the hooks. `StructuredData::graph()` takes the page's tags as a fourth argument, so the page node's description and image match the printed ones.
+- The sitemap declares the `image` namespace (`xmlns:image`).
+
+**Upgrading**: no migrations. Code that builds its own `SeoTags` arrays for `<x-sunrice-cms::seo>` isn't affected (the component makes them).
+
 ## 0.8.3 (2026-12-05)
 
 - **Login codes and security alerts work on hosts with the Swoole extension.** `TwoFactorLogin` and `SecurityAlerts` called Laravel's global `defer()` helper with `always: true`. Laravel declares its global helpers only when no function of that name exists, and Swoole (loaded for PHP CLI and PHP-FPM on many hosts) declares its own global `defer(callable)`, which won wherever the extension was on, whatever the Laravel version. Every two-factor sign-in (the emailed code), resent code and security alert (new sign-in addresses, permission changes, dangerous uploads, password and AI-access events) then failed with `Unknown named parameter $always`. Both now import `Illuminate\Support\defer`, the namespaced function the global helper wraps (in `illuminate/support` since Laravel 11), so they behave the same with or without Swoole. A new arch test (`tests/Arch/GlobalHelpersTest.php`) fails on any bare `defer()` call in the packages.
