@@ -20,6 +20,8 @@ use Sunrice\Admin\Support\AppUrl;
 use Sunrice\Admin\Users\PermissionRank;
 use Throwable;
 
+use function Illuminate\Support\defer;
+
 /**
  * Turns security events and unusual activity into email alerts (config
  * `sunrice-admin.security.alerts`): an account locked after wrong

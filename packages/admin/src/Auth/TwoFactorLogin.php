@@ -18,6 +18,8 @@ use Sunrice\Admin\Security\SecurityLog;
 use Sunrice\Admin\Security\SecuritySettings;
 use Throwable;
 
+use function Illuminate\Support\defer;
+
 /**
  * Two-factor login by email: after the right password the user isn't
  * signed in yet. A 6-digit code is emailed, and the pending login waits in

@@ -17,6 +17,7 @@ use Sunrice\Admin\Notifications\LoginCode;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\SecuritySettings;
 
+use function Illuminate\Support\defer;
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\artisan;
 use function Pest\Laravel\assertAuthenticatedAs;
