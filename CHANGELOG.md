@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.6 (2026-12-05)
+
+- **A page kept for http:// is never served on https://.** The whole-page cache told kept pages apart by host, path, language and query, not by scheme. On a server that also answered plain `http://` without redirecting, the first visitor (or bot) on `http://` got a page whose CSS, JS, image and page links were all `http://`, and it was kept and served to every `https://` visitor: the browser blocked the mixed content and the page showed unstyled (seen on a Commerce store's staging). Now `PageCacheHasher` adds the request's scheme to the key, and pages are neither served from the cache nor kept for a request on another scheme than `APP_URL`'s (new `@api` `PageCache::otherScheme(Request)`: `http://` on an `https://` site); such requests are rendered every time. The preload already requests pages on `APP_URL`. See [http:// and https://](packages/cms/docs/caching.md#whole-pages).
+
+**Upgrading**: no migrations, no API changes. Kept pages start over (the keys changed); preload them again if you preload. Behind a proxy that ends TLS, make sure Laravel trusts it (`trustProxies`), or every request reads as `http://` and no page is kept. Still redirect `http://` to `https://` on the server.
+
 ## 0.8.5 (2026-12-05)
 
 - **A plugin can claim the address of a taxonomy's pages**, so a term has one page instead of a shared page plus a copy in every collection (a store's `/products/category/sofas` also answered at `/products/product-categories/sofas`, self-canonical and in the sitemap). New `@api` `Cms::taxonomyUrlUsing(Closure(Taxonomy $taxonomy, ?TermTranslation $term, string $locale): ?string)`: the address returned (a term null: the taxonomy's index pages) is what `$term->url()`, `Term::url()`, `$taxonomy->indexUrl()`, menus, breadcrumbs, canonicals and hreflang links give, the sitemap (and the cache preload) lists it once, and the CMS's own term and index pages at another address 301 to it, keeping the query string but `page` and `draft`. Inside a hook `Site::termUrl()`/`indexUrl()` give the CMS's own addresses. Taxonomies no hook claims are unchanged. See [Addresses a plugin claims](packages/cms/docs/taxonomies.md#addresses-a-plugin-claims).

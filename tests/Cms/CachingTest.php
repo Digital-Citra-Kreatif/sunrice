@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -632,4 +633,30 @@ it('keeps only the parameters kept pages are told apart by in the language switc
     // Without the page cache, the query string as it is.
     config(['sunrice-cms.cache.pages' => false]);
     get('/blog?utm_source=mail')->assertSee('/id/blog?utm_source=mail');
+});
+
+it('never serves a page kept for http:// on https://, nor keeps pages off APP_URL\'s scheme', function () {
+    config(['sunrice-cms.cache.pages' => true, 'responsecache.debug.enabled' => true, 'app.url' => 'https://localhost']);
+    cachedPost('Hello');
+
+    // A server answering plain http:// without redirecting: rendered (links on http://), never kept nor served from the cache.
+    expect(get('http://localhost/blog/hello')->assertOk()->assertHeaderMissing('X-Cache-Status')->getContent())->toContain('http://localhost/');
+    get('http://localhost/blog/hello')->assertOk()->assertHeaderMissing('X-Cache-Status');
+    expect(PageCache::otherScheme(Request::create('http://localhost/blog/hello')))->toBeTrue()
+        ->and(PageCache::otherScheme(Request::create('https://localhost/blog/hello')))->toBeFalse();
+
+    // The https:// page is its own, kept and served with https:// links only.
+    $miss = get('https://localhost/blog/hello')->assertOk()->assertHeader('X-Cache-Status', 'MISS');
+    $hit = get('https://localhost/blog/hello')->assertOk()->assertHeader('X-Cache-Status', 'HIT');
+    expect($miss->getContent())->not->toContain('http://localhost')
+        ->and($hit->getContent())->toContain('https://localhost/')->not->toContain('http://localhost');
+
+    // Without a scheme in APP_URL, both are kept, each apart: the scheme is part of what tells kept pages apart.
+    config(['app.url' => 'localhost']);
+    app(SiteCache::class)->changed('test');
+    expect(get('http://localhost/blog/hello')->assertHeader('X-Cache-Status', 'MISS')->getContent())->toContain('http://localhost/');
+    get('http://localhost/blog/hello')->assertHeader('X-Cache-Status', 'HIT');
+    expect(get('https://localhost/blog/hello')->assertHeader('X-Cache-Status', 'MISS')->getContent())->not->toContain('http://localhost');
+    expect(app(PageCacheHasher::class)->getHashFor(Request::create('http://localhost/blog/hello')))
+        ->not->toBe(app(PageCacheHasher::class)->getHashFor(Request::create('https://localhost/blog/hello')));
 });
