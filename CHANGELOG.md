@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.3 (2026-12-05)
+
+- **Login codes and security alerts work on hosts with the Swoole extension.** `TwoFactorLogin` and `SecurityAlerts` called Laravel's global `defer()` helper with `always: true`. Laravel declares its global helpers only when no function of that name exists, and Swoole (loaded for PHP CLI and PHP-FPM on many hosts) declares its own global `defer(callable)`, which won wherever the extension was on, whatever the Laravel version. Every two-factor sign-in (the emailed code), resent code and security alert (new sign-in addresses, permission changes, dangerous uploads, password and AI-access events) then failed with `Unknown named parameter $always`. Both now import `Illuminate\Support\defer`, the namespaced function the global helper wraps (in `illuminate/support` since Laravel 11), so they behave the same with or without Swoole. A new arch test (`tests/Arch/GlobalHelpersTest.php`) fails on any bare `defer()` call in the packages.
+- `SyncEntryTerms::scheduled()` passes the revision's terms to `Ids::of()` from a local, so Larastan (`level: max`) is clean again; no change in behaviour.
+- Tested with Laravel 13.0.0 (the lowest `illuminate/*` `^13.0` allows) and 13.45.0, with and without Swoole; the `illuminate/*` requirements are unchanged.
+
+**Upgrading**: no migrations, no API changes.
+
 ## 0.8.2 (2026-12-05)
 
 - **Site search finds what visitors mean, shows results as they type, and helps when nothing matches.** Before, a search matched what was typed as one phrase (on MySQL in natural language mode), so "tea green" didn't find "Green tea" and most two-word searches found nothing; the search page listed bare titles. Now (see [Site search](packages/cms/docs/search.md)):
