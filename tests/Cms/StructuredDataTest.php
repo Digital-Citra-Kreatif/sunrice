@@ -201,7 +201,7 @@ it('edits the profiles elsewhere as a list of https addresses, kept one per line
 it('keeps structured data off Settings → Site, and its fields out of what Site saves', function () {
     \Pest\Laravel\actingAs(adminUser(Panel::ACCESS, 'cms.settings.site'));
     \Pest\Laravel\get('/admin/settings/site')->assertInertia(fn ($page) => $page
-        ->where('section.description', 'The homepage, and the site\'s name, description, icon and logo.')
+        ->where('section.description', 'The homepage, and the site\'s name, description, icon, logo and WhatsApp number.')
         ->where('form', fn ($sections): bool => collect($sections)->pluck('title')->doesntContain('Structured data')
             && collect($sections)->flatMap(fn ($section) => $section['fields'])->pluck('name')->intersect(['structuredData', 'publisher', 'sameAs'])->isEmpty()));
     \Pest\Laravel\put('/admin/settings/site', ['name' => 'Acme', 'publisherName' => 'Ignored'])->assertSessionHasNoErrors();
