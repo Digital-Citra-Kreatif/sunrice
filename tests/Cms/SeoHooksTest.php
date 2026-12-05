@@ -125,3 +125,15 @@ it('lists plugins\' images and pages in the sitemap', function () {
     // Well-formed XML.
     expect(simplexml_load_string($xml))->not->toBeFalse();
 });
+
+it('leaves out of the sitemap and the preload the entry pages a plugin asks', function () {
+    $hello = hookPost('Hello');
+    hookPost('Other');
+    Cms::sitemapEntriesUsing(fn ($query) => $query->where('entry_id', '!=', $hello->entry_id));
+
+    $xml = (string) (new Sitemap(app(SiteCache::class)))->part(1);
+    expect($xml)->toContain('<loc>'.url('/blog/other').'</loc>')->not->toContain(url('/blog/hello'))
+        ->and(array_column(iterator_to_array(app(Sitemap::class)->pages(), false), 'url'))->toContain(url('/blog/other'))->not->toContain(url('/blog/hello'));
+    // The page itself is still served.
+    get('/blog/hello')->assertOk();
+});

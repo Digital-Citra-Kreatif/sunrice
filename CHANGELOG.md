@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.5 (2026-12-05)
+
+- **A plugin can claim the address of a taxonomy's pages**, so a term has one page instead of a shared page plus a copy in every collection (a store's `/products/category/sofas` also answered at `/products/product-categories/sofas`, self-canonical and in the sitemap). New `@api` `Cms::taxonomyUrlUsing(Closure(Taxonomy $taxonomy, ?TermTranslation $term, string $locale): ?string)`: the address returned (a term null: the taxonomy's index pages) is what `$term->url()`, `Term::url()`, `$taxonomy->indexUrl()`, menus, breadcrumbs, canonicals and hreflang links give, the sitemap (and the cache preload) lists it once, and the CMS's own term and index pages at another address 301 to it, keeping the query string but `page` and `draft`. Inside a hook `Site::termUrl()`/`indexUrl()` give the CMS's own addresses. Taxonomies no hook claims are unchanged. See [Addresses a plugin claims](packages/cms/docs/taxonomies.md#addresses-a-plugin-claims).
+- **A plugin can leave entry pages out of the sitemap** (a store's sold-out products it marks noindex): new `@api` `Cms::sitemapEntriesUsing(Closure(Builder $query): mixed)` narrows the query of the live entry translations the sitemap and the cache preload list.
+- The sitemap lists each address once: a plugin's page (`Cms::sitemapUrlsUsing()`) that is also a listing, term or index page isn't repeated.
+
+**Upgrading**: no migrations, no changes for sites without such a plugin.
+
 ## 0.8.4 (2026-12-05)
 
 - **SEO hooks for plugins** (a shop's products and categories get SEO of their own in every layout that prints `<x-sunrice-cms::seo />`). New `@api`: `Cms::seoUsing(Closure(array $tags, ?Page): array)` changes a page's tags (title, description, `og:type`, robots, image …) and adds `meta` properties (`product:price:amount` …) printed after the Open Graph tags; `Cms::structuredDataUsing(Closure(array $graph, ?Page, array $tags): array)` changes the JSON-LD graph; `Cms::sitemapImagesUsing(Closure(list<int> $entryIds): array)` adds `<image:image>` entries to entry pages in the sitemap (asked once per chunk of 500 entries); `Cms::sitemapUrlsUsing(Closure(): iterable)` adds a plugin's own pages. See [SEO from plugins](packages/cms/docs/site.md#seo-from-plugins).
