@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.8 (2026-12-06)
+
 - **`sunrice:assets` no longer deletes other packages' files.** It used to delete each published folder and copy the build again, which took along anything else published there (Sunrice Commerce's storefront theme lived under `public/vendor/commerce/` beside its admin bundle, and stores went unstyled after a deploy) and left a window with no files at all. Now it copies file by file, each written beside its place and renamed over it (atomic), skips unchanged files, compresses only what it wrote, and removes only files it published itself that the new build dropped, listed in the folder's `.sunrice-assets.json`. On the first run after upgrading there is no list yet, so nothing is removed (old hashed chunks may stay once).
 - **Octane / Swoole: a read-only AI token stays read-only.** The Gate's "before" check resolved `TokenScope` through the provider's boot-time container (`$this->app`): under Octane that is not the request's container, so the check read a scope the token middleware never set, and a read-only token could write. Providers now resolve through `app()` (an Arch test forbids `$this->app->make()`), and `SecurityAlerts` (built by the event dispatcher in the worker's long-lived container) looks up the security log when it runs instead of keeping one.
 
