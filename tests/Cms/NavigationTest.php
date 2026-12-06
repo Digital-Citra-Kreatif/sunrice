@@ -93,7 +93,7 @@ it('edits entries and terms under their collection and taxonomy, and redirects t
     get("/admin/cms/collections/pages/entries/{$entry}/edit")->assertForbidden();
 });
 
-it('shows collection and taxonomy titles as written, whatever the panel\'s language', function () {
+it('shows collection and taxonomy titles in the panel\'s language where a translation exists (0.8.9), else as written', function () {
     Collection::query()->create(['handle' => 'pages_x', 'title' => 'Pages']);
     $dir = sys_get_temp_dir().'/sunrice-lang-'.uniqid();
     mkdir($dir);
@@ -104,7 +104,7 @@ it('shows collection and taxonomy titles as written, whatever the panel\'s langu
     actingAs($user);
 
     get('/admin')->assertInertia(fn (AssertableInertia $page) => $page->where('navigation', fn ($groups) => collect($groups)->contains(fn ($group) => $group['group'] === 'Konten'
-        && collect($group['items'])->contains('label', 'Pages'))));
+        && collect($group['items'])->contains('label', 'Halaman'))));
 });
 
 it('leaves out of Content and Taxonomies what a plugin lists in its own group', function () {
