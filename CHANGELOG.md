@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.8.9 (2026-12-06)
+
+- **Blueprints written in English read in Indonesian in the editor.** A staff user on Bahasa Indonesia saw a product's fields in English ("Display options and video", "Specifications", "Show available specifications", "Related products", "Tambah specification"…) because field definitions were sent to the editor as written. `Schema::toAdmin()` now says each field's label, instructions, hints, placeholder, option labels, a repeater's `item_label` and flexible blocks' labels through the JSON translations (the panel's language), like the panel's own words; words without a translation stay as written, so a blueprint written in Indonesian is unchanged. A repeater whose label was translated names its rows with it ("Tambah spesifikasi", "Spesifikasi 1"): the editor's English plural-to-singular is only used for untranslated labels, and the editor now honours a definition's `item_label`.
+- **Collection and taxonomy titles in the sidebar** are said in the panel's language where a translation exists ("Pages" → "Halaman"); other titles stay as written.
+- Indonesian: "Dashboard" reads "Dasbor", and "Accounts" (Sunrice Account's menu item) "Akun".
+
+**Upgrading**: no migrations, no API changes. Run `php artisan sunrice:assets` for the new admin bundle.
+
 ## 0.8.8 (2026-12-06)
 
 - **`sunrice:assets` no longer deletes other packages' files.** It used to delete each published folder and copy the build again, which took along anything else published there (Sunrice Commerce's storefront theme lived under `public/vendor/commerce/` beside its admin bundle, and stores went unstyled after a deploy) and left a window with no files at all. Now it copies file by file, each written beside its place and renamed over it (atomic), skips unchanged files, compresses only what it wrote, and removes only files it published itself that the new build dropped, listed in the folder's `.sunrice-assets.json`. On the first run after upgrading there is no list yet, so nothing is removed (old hashed chunks may stay once).
