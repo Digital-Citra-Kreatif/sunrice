@@ -40,7 +40,7 @@ abstract class PanelProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $panel = $this->app->make(Panel::class);
+        $panel = app()->make(Panel::class);
         $panel->boot();
 
         if (! $this->app->routesAreCached()) {

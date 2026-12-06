@@ -45,6 +45,24 @@ final class Precompress
     }
 
     /**
+     * Compresses these files (the scripts and stylesheets among them).
+     *
+     * @param  list<string>  $paths
+     * @return int how many copies were written
+     */
+    public static function files(array $paths): int
+    {
+        $written = 0;
+        foreach ($paths as $path) {
+            if (is_file($path) && preg_match(self::COMPRESSIBLE, basename($path)) === 1) {
+                $written += self::file($path);
+            }
+        }
+
+        return $written;
+    }
+
+    /**
      * The folders the panel's and the plugin bundles' assets are published to.
      *
      * @return list<string>
