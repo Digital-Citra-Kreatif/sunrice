@@ -142,9 +142,11 @@ it('publishes the panel\'s and every plugin bundle\'s assets, and compresses the
     file_put_contents($this->dist.'/admin.js', str_repeat('shop();', 100));
     mkdir($this->dist.'/chunks');
     file_put_contents($this->dist.'/chunks/Orders-abc.js', str_repeat('orders();', 100));
-    // An old file in the published folder goes: it's replaced by the build.
+    // A file an earlier run published (listed) that the build dropped goes; one it didn't publish stays.
     mkdir($this->public.'/vendor/shop', recursive: true);
     file_put_contents($this->public.'/vendor/shop/gone.js', 'old();');
+    file_put_contents($this->public.'/vendor/shop/theirs.js', 'theirs();');
+    file_put_contents($this->public.'/vendor/shop/.sunrice-assets.json', json_encode(['admin.js', 'gone.js']));
     usePanel(fn (Panel $panel) => $panel->bundle(shopBundle($this->dist, $this->public))
         ->bundle(PluginBundle::make('crm')->module('/vendor/crm/admin.js')->pages('Crm/')));
 
@@ -156,6 +158,7 @@ it('publishes the panel\'s and every plugin bundle\'s assets, and compresses the
     expect(is_file($this->public.'/vendor/sunrice-admin/manifest.json'))->toBeTrue()
         ->and(file_get_contents($this->public.'/vendor/shop/chunks/Orders-abc.js'))->toBe(str_repeat('orders();', 100))
         ->and(is_file($this->public.'/vendor/shop/gone.js'))->toBeFalse()
+        ->and(file_get_contents($this->public.'/vendor/shop/theirs.js'))->toBe('theirs();')
         ->and(gzdecode((string) file_get_contents($this->public.'/vendor/shop/admin.js.gz')))->toBe(str_repeat('shop();', 100))
         ->and(glob($this->public.'/vendor/sunrice-admin/assets/app-*.js.gz'))->not->toBe([]);
 });

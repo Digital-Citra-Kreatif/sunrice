@@ -75,7 +75,7 @@ final class AdminServiceProvider extends ServiceProvider
         // Gate is resolved) and the super admin's, so nothing grants first.
         $this->callAfterResolving(GateContract::class, function (GateContract $gate): void {
             $gate->before(function (mixed $user, string $ability): ?bool {
-                $scope = $this->app->make(TokenScope::class);
+                $scope = app()->make(TokenScope::class);
 
                 return $scope->refuses($ability) ? false : null;
             });
@@ -173,7 +173,7 @@ final class AdminServiceProvider extends ServiceProvider
 
         // Login limits reached are security events.
         Event::listen(LoginThrottled::class, function (LoginThrottled $event): void {
-            $security = $this->app->make(SecurityLog::class);
+            $security = app()->make(SecurityLog::class);
             $minutes = (int) ceil($event->seconds / 60);
             $account = $security->findAccount($event->email);
             $security->record(
@@ -191,7 +191,7 @@ final class AdminServiceProvider extends ServiceProvider
         Event::listen([MigrationsEnded::class, NoPendingMigrations::class], function (): void {
             $table = config('permission.table_names.permissions');
             if ($this->app->bound(Panel::class) && is_string($table) && Schema::hasTable($table)) {
-                $this->app->make(SyncPermissions::class)->handle();
+                app()->make(SyncPermissions::class)->handle();
             }
         });
 
@@ -206,7 +206,7 @@ final class AdminServiceProvider extends ServiceProvider
         // The panel's words in other languages (lang/{code}.json, English text as keys; PanelLocale).
         $this->loadJsonTranslationsFrom(dirname(__DIR__).'/lang');
         View::composer('sunrice-admin::app', function (ViewInstance $view): void {
-            $view->with('sunricePanel', $this->app->make(Panel::class));
+            $view->with('sunricePanel', app()->make(Panel::class));
         });
 
         // Old activity log lines go daily (when the app runs the scheduler).

@@ -337,3 +337,44 @@ it('gives a success toast the button flashed with it, as an Undo', function () {
     session()->flash('success_action', ['label' => 'Undo']);
     get('/admin')->assertInertia(fn (Assert $page) => $page->where('flash.action', null));
 });
+
+it('publishes only its own files: another package\'s files beside them stay, builds it dropped go, nothing half-written', function () {
+    $public = sys_get_temp_dir().'/sunrice-public-'.uniqid();
+    $dist = sys_get_temp_dir().'/sunrice-dist-'.uniqid();
+    mkdir($dist.'/chunks', 0777, true);
+    file_put_contents($dist.'/admin.js', 'one();');
+    file_put_contents($dist.'/chunks/Orders-aaa.js', 'orders();');
+    // Another package published its storefront theme into the same vendor folder (Sunrice Commerce: theme/).
+    mkdir($public.'/vendor/shop/theme', 0777, true);
+    file_put_contents($public.'/vendor/shop/theme/shop.css', 'body{}');
+    file_put_contents($public.'/vendor/shop/theme/shop.css.gz', 'old-gz');
+    file_put_contents($public.'/vendor/shop/robots-note.txt', 'mine');
+    app()->usePublicPath($public);
+    usePanel(fn (Panel $panel) => $panel->bundle(PluginBundle::make('shop')->module('/vendor/shop/admin.js')->pages('Shop/')->publishedFrom($dist, $public.'/vendor/shop')));
+
+    artisan('sunrice:assets')->assertSuccessful();
+    expect(file_get_contents($public.'/vendor/shop/admin.js'))->toBe('one();')
+        ->and(is_file($public.'/vendor/shop/chunks/Orders-aaa.js'))->toBeTrue()
+        ->and(file_get_contents($public.'/vendor/shop/theme/shop.css'))->toBe('body{}')
+        ->and(file_get_contents($public.'/vendor/shop/theme/shop.css.gz'))->toBe('old-gz')
+        ->and(file_get_contents($public.'/vendor/shop/robots-note.txt'))->toBe('mine');
+
+    // The next build renames its chunk: the old one (and its compressed copy) goes, the other package's files stay.
+    unlink($dist.'/chunks/Orders-aaa.js');
+    file_put_contents($dist.'/chunks/Orders-bbb.js', 'orders2();');
+    file_put_contents($dist.'/admin.js', 'two();');
+    artisan('sunrice:assets')->assertSuccessful();
+    $left = array_map(fn (SplFileInfo $f) => $f->getRelativePathname(), (new Filesystem)->allFiles($public.'/vendor/shop', true));
+    sort($left);
+    expect(file_get_contents($public.'/vendor/shop/admin.js'))->toBe('two();')
+        ->and(is_file($public.'/vendor/shop/chunks/Orders-aaa.js'))->toBeFalse()
+        ->and(is_file($public.'/vendor/shop/chunks/Orders-aaa.js.gz'))->toBeFalse()
+        ->and(is_file($public.'/vendor/shop/chunks/Orders-bbb.js'))->toBeTrue()
+        ->and(file_get_contents($public.'/vendor/shop/theme/shop.css'))->toBe('body{}')
+        ->and(file_get_contents($public.'/vendor/shop/robots-note.txt'))->toBe('mine')
+        // No temporary files left behind (each file is written beside its place, then renamed over it).
+        ->and(array_values(array_filter($left, fn (string $f) => str_ends_with($f, '.tmp'))))->toBe([]);
+
+    (new Filesystem)->deleteDirectory($public);
+    (new Filesystem)->deleteDirectory($dist);
+});

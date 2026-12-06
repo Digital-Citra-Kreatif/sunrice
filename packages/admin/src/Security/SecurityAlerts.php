@@ -50,7 +50,9 @@ final class SecurityAlerts
     /** Activity log actions that take things away (the `mass_deletes` rule). */
     public const DESTRUCTIVE_ACTIONS = ['deleted', 'trashed', 'unpublished', 'purged'];
 
-    public function __construct(private SecurityLog $log, private PermissionRank $rank, private Panel $panel) {}
+    // Octane: the event dispatcher builds this in the worker's long-lived container; the security log (it
+    // writes through the request's activity log) is looked up when an alert runs, never kept.
+    public function __construct(private PermissionRank $rank, private Panel $panel) {}
 
     public static function enabled(): bool
     {
@@ -326,7 +328,7 @@ final class SecurityAlerts
                 }
             }
         }, always: true);
-        $this->log->record('alert sent', null, $headline, ['note' => "{$rule} to ".count($recipients).' '.(count($recipients) === 1 ? 'person' : 'people')]);
+        app(SecurityLog::class)->record('alert sent', null, $headline, ['note' => "{$rule} to ".count($recipients).' '.(count($recipients) === 1 ? 'person' : 'people')]);
     }
 
     /** @return list<string> super admins, users with the configured roles (config and Settings → Security), and the configured emails */
