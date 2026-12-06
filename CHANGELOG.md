@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.7 (2026-12-06)
+
+- **Opening a record with rich text no longer shows "You have unsaved edits".** The rich text editor writes the saved HTML back its own way: TipTap's trailing node adds an empty paragraph after a list (or image) that ends the text, appended to the first transaction, even one that only sets up the image or link menu. That clean-up reached the form as a change, so most entries and resources whose text ended in a list opened dirty: the status bar said there were unsaved edits and leaving asked to discard them. Now only a transaction that changes the text itself is reported (not one whose appended transactions did, nor `setEditable()`'s), and the editor's first normalised HTML is the field's baseline (new `lib/rich-text-baseline.ts`): an edit that brings the text back to it reports the saved value, so undoing every edit is clean again. Typing, toolbar buttons, paste and undo still mark the form dirty and the leave-page question still asks.
+
+**Upgrading**: no migrations, no API changes. Run `php artisan sunrice:assets` for the new admin bundle.
+
 ## 0.8.6 (2026-12-05)
 
 - **A page kept for http:// is never served on https://.** The whole-page cache told kept pages apart by host, path, language and query, not by scheme. On a server that also answered plain `http://` without redirecting, the first visitor (or bot) on `http://` got a page whose CSS, JS, image and page links were all `http://`, and it was kept and served to every `https://` visitor: the browser blocked the mixed content and the page showed unstyled (seen on a Commerce store's staging). Now `PageCacheHasher` adds the request's scheme to the key, and pages are neither served from the cache nor kept for a request on another scheme than `APP_URL`'s (new `@api` `PageCache::otherScheme(Request)`: `http://` on an `https://` site); such requests are rendered every time. The preload already requests pages on `APP_URL`. See [http:// and https://](packages/cms/docs/caching.md#whole-pages).
