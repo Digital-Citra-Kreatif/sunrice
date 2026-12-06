@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { SharedProps } from '@/types';
 import { cn } from '@/lib/utils';
 import { IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageStylesOf, isStyleClass, parseImageClass, toggleStyle, type ImageAlignment, type ImageStyle, type ImageWidth } from '@/lib/image-presets';
+import { richTextBaseline } from '@/lib/rich-text-baseline';
 import type { RichTextEditorProps } from './rich-text';
 import { t } from '@/lib/i18n';
 
@@ -155,6 +156,8 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
     const [dialog, setDialog] = React.useState<'image' | null>(null);
     const linkSources = usePage<SharedProps>().props.sunrice?.richTextLinks ?? [];
     const linkMenu = React.useRef<LinkMenuHandle | null>(null);
+    // The value it opened with (the editor reads `value` once, too).
+    const [baseline] = React.useState(() => richTextBaseline(value));
     const editor = useEditor({
         extensions: [
             StarterKit.configure({ heading: { levels: [2, 3, 4] },
@@ -177,7 +180,14 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
                 ...(invalid ? { 'aria-invalid': 'true' } : {}),
             },
         },
-        onUpdate: ({ editor: e }) => onChange(e.isEmpty ? null : e.getHTML()),
+        // Its own clean-ups of the saved HTML (lib/rich-text-baseline.ts) aren't edits: only a
+        // transaction that changes the text itself is, not one whose appended ones did (the trailing node).
+        onCreate: ({ editor: e }) => baseline.normalised(e.isEmpty ? null : e.getHTML()),
+        onUpdate: ({ editor: e, transaction }) => {
+            const html = e.isEmpty ? null : e.getHTML();
+            if (transaction.docChanged) onChange(baseline.edit(html));
+            else baseline.normalised(html);
+        },
     });
 
     return (
