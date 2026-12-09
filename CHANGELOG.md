@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.11 (2026-12-09)
+
 - **List search boxes clear properly.** On Media, Resources, Activity, Entries and Comments, clicking the × in the search box emptied the box but the list stayed filtered. Now one shared search box (`SearchInput`, also in `@imajiner/admin-sdk/ui` for plugins) draws a single × of its own (the browser's is hidden); the ×, Esc or deleting the text reloads the full list at once, without the `search` parameter, back on page 1 and keeping the other filters. Typing still searches after a pause (now 400 ms) and Enter searches at once; leaving the box with a search pending runs it.
 
 **Upgrading**: no migrations, no API changes. Run `php artisan sunrice:assets` for the new admin bundle.
