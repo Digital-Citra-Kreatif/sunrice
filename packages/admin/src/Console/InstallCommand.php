@@ -11,6 +11,7 @@ use Sunrice\Admin\Actions\Install\AddPanelPlugins;
 use Sunrice\Admin\Actions\Install\CreatePanelProvider;
 use Sunrice\Admin\Media\MediaHtaccess;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Support\Paths;
 
 /**
  * `php artisan sunrice:install`: everything a new app needs, safe to run
@@ -168,9 +169,7 @@ final class InstallCommand extends Command
 
     private function relative(string $file): string
     {
-        $base = rtrim(base_path(), '/\\').DIRECTORY_SEPARATOR;
-
-        return str_starts_with($file, $base) ? substr($file, strlen($base)) : $file;
+        return Paths::under($file, base_path()) ?? $file;
     }
 
     /** The user model of the panel this command sets up (on the default "web" guard), with HasRoles. */

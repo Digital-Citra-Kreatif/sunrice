@@ -9,6 +9,7 @@ use Illuminate\Filesystem\Filesystem;
 use Sunrice\Admin\Assets\AdminAssets;
 use Sunrice\Admin\Assets\Precompress;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Support\Paths;
 
 /**
  * sunrice:assets — copies the panel's built JavaScript and CSS to
@@ -80,7 +81,7 @@ final class PublishAssetsCommand extends Command
 
             return null;
         }
-        if ($realSource !== false && $realTarget !== false && str_starts_with($realSource.'/', $realTarget.'/')) {
+        if ($realSource !== false && $realTarget !== false && Paths::inside($realSource, $realTarget)) {
             $this->components->error("{$name}: {$shown} holds the package's build ({$source}), so it wasn't replaced. Publish it to a folder of its own.");
 
             return null;
@@ -145,8 +146,8 @@ final class PublishAssetsCommand extends Command
 
     private static function shown(string $path): string
     {
-        $public = rtrim(public_path(), '/').'/';
+        $inside = Paths::under($path, public_path());
 
-        return str_starts_with($path, $public) ? 'public/'.substr($path, strlen($public)) : $path;
+        return $inside === null ? $path : rtrim('public/'.$inside, '/');
     }
 }

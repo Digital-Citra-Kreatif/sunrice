@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Assets;
 
 use InvalidArgumentException;
+use Sunrice\Admin\Support\Paths;
 
 /**
  * A plugin's admin JavaScript: an ES module, built with
@@ -147,14 +148,11 @@ final class PluginBundle
      */
     public function publishedFrom(string $source, string $published, ?string $url = null): self
     {
-        $this->source = rtrim($source, '/');
-        $this->published = rtrim($published, '/');
+        $this->source = Paths::windows() ? Paths::normalize($source) : rtrim($source, '/');
+        $this->published = Paths::windows() ? Paths::normalize($published) : rtrim($published, '/');
         $this->publishedUrl = $url === null ? null : rtrim($url, '/');
         if ($url === null) {
-            $public = rtrim(public_path(), '/').'/';
-            if (str_starts_with($this->published.'/', $public)) {
-                $this->publishedUrl = substr($this->published, strlen($public));
-            }
+            $this->publishedUrl = Paths::under($this->published, public_path());
         }
 
         return $this;

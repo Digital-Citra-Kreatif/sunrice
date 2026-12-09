@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.12 (2026-12-09)
+
+- **Windows: `sunrice:install` / `sunrice:assets` no longer fail with "outside public/" (mixed path separators).** `PluginBundle::publishedFrom()` compared `public\vendor/sunrice-cms` with `public/` as plain text, so on Windows a folder inside `public/` counted as outside it. One small helper, `Sunrice\Admin\Support\Paths`, now does every "is this path inside that folder" check (`publishedFrom()`, `sunrice:assets`' guard against replacing the build's own folder and the paths it prints, `sunrice:install`'s file names): on Windows it reads `\` as `/`, collapses duplicate slashes, resolves `.` and `..` without the path having to exist, ignores case and keeps the drive letter; a folder counts only on a whole-name boundary (`public-old/` isn't inside `public/`). Linux paths behave as before. A project's own workaround (an `Application` subclass normalising separators) can be deleted.
+
 ## 0.8.11 (2026-12-09)
 
 - **List search boxes clear properly.** On Media, Resources, Activity, Entries and Comments, clicking the × in the search box emptied the box but the list stayed filtered. Now one shared search box (`SearchInput`, also in `@imajiner/admin-sdk/ui` for plugins) draws a single × of its own (the browser's is hidden); the ×, Esc or deleting the text reloads the full list at once, without the `search` parameter, back on page 1 and keeping the other filters. Typing still searches after a pause (now 400 ms) and Enter searches at once; leaving the box with a search pending runs it.
