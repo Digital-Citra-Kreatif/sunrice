@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.10 (2026-12-09)
+
+- **A field's helper text sits right under its input.** In the entry editor a text with a limit showed its counter ("0 / 255") under the input and its helper text a line further down, 28px from the input and only 24px from the next field's label, so it read as the next field's ("Empty: the title." under Meta title). Now the helper text and the counter share one row 4px under the input: the helper text at the left (wrapping under itself), the counter at the right; with only one of them it sits alone, in its place. The field's error and the "Not translatable" hint are in that row too, under the helper text. Helper texts are 13px with a 1.4 line height (a group's, under its label, too, and as close to it). The counter now describes the input as well (`aria-describedby`), so a screen reader hears the limit.
+- **Panel forms (Settings, resources):** a field's help is 4px under its input instead of 12px, at the same size; its help now describes the input (`aria-describedby`).
+
+**Upgrading**: no migrations, no API changes. Run `php artisan sunrice:assets` for the new admin bundle.
+
 ## 0.8.9 (2026-12-06)
 
 - **Blueprints written in English read in Indonesian in the editor.** A staff user on Bahasa Indonesia saw a product's fields in English ("Display options and video", "Specifications", "Show available specifications", "Related products", "Tambah specification"…) because field definitions were sent to the editor as written. `Schema::toAdmin()` now says each field's label, instructions, hints, placeholder, option labels, a repeater's `item_label` and flexible blocks' labels through the JSON translations (the panel's language), like the panel's own words; words without a translation stay as written, so a blueprint written in Indonesian is unchanged. A repeater whose label was translated names its rows with it ("Tambah spesifikasi", "Spesifikasi 1"): the editor's English plural-to-singular is only used for untranslated labels, and the editor now honours a definition's `item_label`.

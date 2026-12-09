@@ -18,26 +18,28 @@ export function FieldHelp({ field, data }: { field: FieldInfo; data: Record<stri
     const developer = field.developerHelp as { text: string; example: string | null; code?: string | null } | undefined;
     const details = field.helpDetails as { summary: string; text: string } | undefined;
     const links = visibleLinks(field.links as FormLink[] | undefined, data);
+    if (!field.help && !developer && !details && links.length === 0) return null;
 
+    // Close under its input (-mt-1 in the field's gap-2: 4px), small and muted, so it reads as that field's and not the next one's.
     return (
-        <>
-            {field.help && <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">{liveHelp(field.help, field.helpValues as Record<string, HelpValue> | undefined, data)}</p>}
+        <div className="-mt-1 grid min-w-0 gap-1 text-[0.8125rem] leading-[1.4] text-muted-foreground">
+            {field.help && <p id={`field-${field.name}-help`} className="whitespace-pre-line">{liveHelp(field.help, field.helpValues as Record<string, HelpValue> | undefined, data)}</p>}
             {/* With code to copy, a "For developers" disclosure; else one line. */}
             {developer?.code && <DeveloperHelp text={developerText(developer.text, data[field.name], developer.example)} code={developer.code} />}
             {developer && !developer.code && (
-                <p className="text-sm text-muted-foreground">
+                <p>
                     <span className="font-medium">{t('For developers:')}</span>{' '}
                     <WithCode text={developerText(developer.text, data[field.name], developer.example)} />
                 </p>
             )}
             {details && (
-                <details className="text-sm text-muted-foreground">
+                <details>
                     <summary className="w-fit cursor-pointer rounded-sm select-none underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{details.summary}</summary>
                     <p className="mt-1.5 whitespace-pre-line"><WithCode text={details.text} /></p>
                 </details>
             )}
             {links.length > 0 && <FormLinks links={links} />}
-        </>
+        </div>
     );
 }
 
