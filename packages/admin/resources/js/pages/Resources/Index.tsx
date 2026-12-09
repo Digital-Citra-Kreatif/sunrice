@@ -1,10 +1,11 @@
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { PageHeader } from '@/components/app/page-header';
 import { TrashHint } from '@/components/app/trash-hint';
 import { TrashBanner, TrashTitle } from '@/components/app/trash-view';
+import { SearchInput } from '@/components/app/search-input';
 import { Cell } from '@/components/resources/cell';
 import { forTargets, useConfirm } from '@/components/resources/confirm';
 import { DateRangeFilter } from '@/components/resources/date-range-filter';
@@ -59,7 +60,6 @@ const ALL = '__all';
 export default function ResourceIndex({ resource, columns: allColumns, filters, rowActions, bulkActions, can, query, rows, perPageOptions, preferences: initialPreferences, links = [], trashedCount = 0 }: Props) {
     useBreadcrumbs([{ label: resource.label }]);
     const [confirm, confirmDialog] = useConfirm();
-    const [search, setSearch] = React.useState(query.search);
     const [selected, setSelected] = React.useState<(string | number)[]>([]);
     const base = adminUrl(resource.path);
     const loading = useListLoading(base);
@@ -83,14 +83,6 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
             per_page: params.per_page,
         }, { preserveState: true, preserveScroll: true, replace: true });
     };
-
-    // Search as you type, after a short pause.
-    React.useEffect(() => {
-        if (search === query.search) return;
-        const timer = window.setTimeout(() => visit({ search }), 300);
-        return () => window.clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const sortBy = (column: string) => {
         visit({ sort: query.sort === column ? `-${column}` : column });
@@ -158,10 +150,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
             {trashed && <TrashBanner items={resource.label.toLowerCase()} onBack={() => visit({ status: '' })} />}
 
             <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full max-w-xs">
-                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input className="pl-9" placeholder={t('Search…')} aria-label={t('Search')} value={search} onChange={(e) => setSearch(e.target.value)} />
-                </div>
+                <SearchInput value={query.search} onSearch={(search) => visit({ search })} aria-label={t('Search')} placeholder={t('Search…')} />
                 {filters.map((filter) => filter.type === 'date_range' ? (
                     <DateRangeFilter key={filter.name} filter={filter} value={query.filters[filter.name]} onChange={(value) => {
                         const next = { ...query.filters };

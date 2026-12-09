@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **List search boxes clear properly.** On Media, Resources, Activity, Entries and Comments, clicking the × in the search box emptied the box but the list stayed filtered. Now one shared search box (`SearchInput`, also in `@imajiner/admin-sdk/ui` for plugins) draws a single × of its own (the browser's is hidden); the ×, Esc or deleting the text reloads the full list at once, without the `search` parameter, back on page 1 and keeping the other filters. Typing still searches after a pause (now 400 ms) and Enter searches at once; leaving the box with a search pending runs it.
+
+**Upgrading**: no migrations, no API changes. Run `php artisan sunrice:assets` for the new admin bundle.
+
 ## 0.8.10 (2026-12-09)
 
 - **A field's helper text sits right under its input.** In the entry editor a text with a limit showed its counter ("0 / 255") under the input and its helper text a line further down, 28px from the input and only 24px from the next field's label, so it read as the next field's ("Empty: the title." under Meta title). Now the helper text and the counter share one row 4px under the input: the helper text at the left (wrapping under itself), the counter at the right; with only one of them it sits alone, in its place. The field's error and the "Not translatable" hint are in that row too, under the helper text. Helper texts are 13px with a 1.4 line height (a group's, under its label, too, and as close to it). The counter now describes the input as well (`aria-describedby`), so a screen reader hears the limit.

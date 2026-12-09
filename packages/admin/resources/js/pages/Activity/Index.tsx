@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, Columns3, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns3, Trash2, X } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { DatePicker } from '@/components/app/date-picker';
 import { PageHeader } from '@/components/app/page-header';
+import { SearchInput } from '@/components/app/search-input';
 import { useConfirm } from '@/components/resources/confirm';
 import type { FieldInfo } from '@/components/resources/types';
 import { Badge } from '@/components/ui/badge';
@@ -91,7 +92,6 @@ function sourceLabel(source: string): string {
 /** Who changed what, newest first. */
 export default function ActivityIndex({ query, types, actions, people = [], sources, perPageOptions, defaultPerPage, prune, rows, preferences: initialPreferences }: Props) {
     useBreadcrumbs([{ label: t('Activity log') }]);
-    const [search, setSearch] = React.useState(query.search);
     const [confirm, confirmDialog] = useConfirm();
     const base = adminUrl('activity');
     const { preferences, setColumns } = useTablePreferences(initialPreferences?.key ?? 'table.activity', initialPreferences ?? null);
@@ -129,11 +129,8 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
             />
 
             <div className="flex flex-wrap items-center gap-2">
-                <form className="relative w-full sm:w-64" onSubmit={(e) => { e.preventDefault(); visit({ search }); }}>
-                    <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input type="search" aria-label={t('Search the activity log')} placeholder={t('Search names, actions or IP…')} className="pl-8" value={search}
-                        onChange={(e) => { setSearch(e.target.value); if (e.target.value === '' && query.search) visit({ search: '' }); }} />
-                </form>
+                <SearchInput className="sm:w-64" value={query.search} onSearch={(search) => visit({ search })}
+                    aria-label={t('Search the activity log')} placeholder={t('Search names, actions or IP…')} />
                 <Select value={query.source ?? ALL} onValueChange={(value) => visit({ source: value === ALL ? null : value })}>
                     <SelectTrigger aria-label={t('Source')} className="w-36"><SelectValue /></SelectTrigger>
                     <SelectContent>

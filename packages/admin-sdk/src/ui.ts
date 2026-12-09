@@ -147,6 +147,12 @@ export const FormSections = m.FormSections as ComponentType<{
     bare?: boolean;
 }>;
 export const Input = m.Input as AnyComponent;
+/**
+ * A list's search box: typing searches after a pause, Enter at once, and emptying the box (its ×,
+ * Esc, deleting the text) shows the full list straight away. `value` is the search the list shows
+ * now; `onSearch(search)` runs the visit.
+ */
+export const SearchInput = m.SearchInput as ComponentType<{ value: string | null | undefined; onSearch: (search: string) => void; placeholder?: string; 'aria-label'?: string; className?: string }>;
 export interface KeptEdit { id: number; by: string | null; taken_by: string | null; at: string | null }
 /** "Ana's unsaved changes were kept" notices, with Load and Discard (see useEditLock). */
 export const KeptEditsNotice = m.KeptEditsNotice as ComponentType<{ kept: KeptEdit[]; onLoad: (id: number) => void; onDiscard: (id: number) => void; disabled?: boolean }>;
