@@ -54,12 +54,14 @@ const NONE = '__none';
 export function FieldInput({ field, value, onChange, invalid, data }: FieldProps) {
     const id = `field-${field.name}`;
     const disabled = field.disabled === true;
-    const common = { id, disabled, 'aria-invalid': invalid, required: field.required, placeholder: field.placeholder ?? undefined };
+    // Its help text under it (FieldHelp) describes it.
+    const help = field.help ? `${id}-help` : undefined;
+    const common = { id, disabled, 'aria-invalid': invalid, 'aria-describedby': help, required: field.required, placeholder: field.placeholder ?? undefined };
 
     switch (field.type) {
         case 'password':
             // The rules' checklist under it (form-sections) describes it.
-            return <Input {...common} type="password" autoComplete="new-password" aria-describedby={isPasswordRules(field.passwordRules) ? `${id}-rules` : undefined}
+            return <Input {...common} type="password" autoComplete="new-password" aria-describedby={[isPasswordRules(field.passwordRules) && `${id}-rules`, help].filter(Boolean).join(' ') || undefined}
                 value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
         case 'media':
             return <MediaPickerInput id={id} disabled={disabled} invalid={invalid} multiple={field.multiple === true}
@@ -305,7 +307,7 @@ function CheckboxList({ id, options, value, disabled, onChange }: {
 
 /** A #rrggbb colour: a picker and the code, with a sample of the text that goes on it. Empty means none. */
 function ColorInput({ common, value, onChange }: {
-    common: { id: string; disabled: boolean; 'aria-invalid': boolean; required?: boolean; placeholder?: string };
+    common: { id: string; disabled: boolean; 'aria-invalid': boolean; 'aria-describedby'?: string; required?: boolean; placeholder?: string };
     value: string;
     onChange: (value: string) => void;
 }) {

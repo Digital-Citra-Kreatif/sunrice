@@ -6,7 +6,7 @@ import { loadCmsModule, render } from './support/render.ts';
 
 type Presentation = { MainLanguage: Context<string | null> };
 
-const hint = /<p id="([^"]+)-shared" class="cms:text-sm cms:text-muted-foreground">Not translatable: edit it in English\.<\/p>/g;
+const hint = /<p id="([^"]+)-shared" class="cms:text-\[0\.8125rem\] cms:leading-\[1\.4\] cms:text-muted-foreground">Not translatable: edit it in English\.<\/p>/g;
 
 async function inEnglish(component: ComponentType<any>, props: object): Promise<string> {
     const { MainLanguage } = await loadCmsModule<Presentation>('components/FieldPresentation.tsx');
