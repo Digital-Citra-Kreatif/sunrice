@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Media;
 
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
+use PrinsFrank\PdfParser\PdfParser;
 use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
 use XMLReader;
@@ -14,10 +16,14 @@ use ZipArchive;
  * The text in a file, a page at a time, for AI agents (read_media):
  * plain text, Markdown, JSON, HTML and XML as they are; CSV and each
  * Excel sheet (.xlsx) as CSV rows; a Word document's (.docx) text; a PDF's
- * text when the server has pdftotext. No extra packages: Office files are
- * zipped XML.
+ * text. Office files are zipped XML. PDFs go through poppler's pdftotext
+ * when the server has it and may run it (better layout), else through a
+ * PHP parser (prinsfrank/pdfparser), within the PDF_* limits: so PDFs read
+ * on hosts whose PHP disables proc_open (RunCloud and most shared hosting).
  *
- * @internal
+ * Used by read_media and by plugins (sunrice/ai-assistant attachments).
+ *
+ * @api
  */
 final class FileText
 {
@@ -34,8 +40,24 @@ final class FileText
     /** A zipped part bigger than this when unpacked isn't read (zip bombs). */
     private const MAX_PART = 64 * 1024 * 1024;
 
-    /** Overridable in tests; null finds it on the PATH. */
+    private const NO_TEXT = 'The PDF has no text to read (it may be scanned images).';
+
+    private const DAMAGED = 'The PDF could not be read (damaged or protected).';
+
+    /** The PHP PDF parser reads files up to this size (it holds the file in memory). */
+    public const PDF_MAX_BYTES = 20 * 1024 * 1024;
+
+    /** The PHP PDF parser reads at most this many pages. */
+    public const PDF_MAX_PAGES = 300;
+
+    /** The PHP PDF parser stops after this many seconds (pages read so far are kept). */
+    public const PDF_SECONDS = 20;
+
+    /** Overridable in tests; null finds it on the PATH, '' means "not installed". */
     public static ?string $pdftotext = null;
+
+    /** Overridable in tests; null asks PHP whether proc_open may run (disable_functions). */
+    public static ?bool $processes = null;
 
     public static function readable(string $extension): bool
     {
@@ -301,24 +323,93 @@ final class FileText
 
     private static function pdf(string $path): string
     {
-        $binary = self::$pdftotext ?? (new ExecutableFinder)->find('pdftotext');
-        if ($binary === null || $binary === '') {
-            throw new FileTextUnavailable('This server can\'t read PDF text: pdftotext (poppler-utils) isn\'t installed. Ask the user to paste the text or send it as .docx or .txt.');
-        }
-        try {
-            $result = Process::timeout(60)->run([$binary, '-enc', 'UTF-8', '-layout', $path, '-']);
-        } catch (Throwable) {
-            throw new FileTextUnavailable('Reading the PDF took too long.');
-        }
-        if (! $result->successful()) {
-            throw new FileTextUnavailable('The PDF could not be read (damaged or protected).');
-        }
-        $text = trim($result->output());
-        if ($text === '') {
-            throw new FileTextUnavailable('The PDF has no text to read (it may be scanned images).');
+        $binary = self::processesAllowed() ? (self::$pdftotext ?? (new ExecutableFinder)->find('pdftotext')) : null;
+        if ($binary !== null && $binary !== '') {
+            try {
+                $result = Process::timeout(60)->run([$binary, '-enc', 'UTF-8', '-layout', $path, '-']);
+                if ($result->successful()) {
+                    $text = trim($result->output());
+                    if ($text === '') {
+                        throw new FileTextUnavailable(self::NO_TEXT);
+                    }
+
+                    return $text;
+                }
+            } catch (ProcessTimedOutException) {
+                throw new FileTextUnavailable('Reading the PDF took too long.');
+            } catch (FileTextUnavailable $e) {
+                throw $e;
+            } catch (Throwable) {
+                // pdftotext couldn't start (proc_open blocked, binary gone): read it in PHP.
+            }
         }
 
-        return $text;
+        return self::pdfInPhp($path);
+    }
+
+    /** The PDF's text through the PHP parser, page by page within the PDF_* limits. */
+    private static function pdfInPhp(string $path): string
+    {
+        $size = @filesize($path);
+        if ($size === false) {
+            throw new FileTextUnavailable('The file could not be opened.');
+        }
+        if ($size > self::PDF_MAX_BYTES) {
+            throw new FileTextUnavailable('The PDF is too large to read on this server (over '.intdiv(self::PDF_MAX_BYTES, 1024 * 1024).' MB). Ask the user to paste the text or send a smaller file.');
+        }
+        $deadline = microtime(true) + self::PDF_SECONDS;
+        $memoryLimit = self::memoryLimit();
+        $parts = [];
+        $note = null;
+        try {
+            $document = (new PdfParser)->parseFile($path);
+            if ($document->getEncryptDictionary() !== null) {
+                throw new FileTextUnavailable(self::DAMAGED);
+            }
+            $count = $document->getNumberOfPages();
+            for ($number = 1; $number <= min($count, self::PDF_MAX_PAGES); $number++) {
+                if (microtime(true) > $deadline || ($memoryLimit !== null && memory_get_usage() > $memoryLimit * 0.8)) {
+                    if ($parts === []) {
+                        throw new FileTextUnavailable('Reading the PDF took too long.');
+                    }
+                    $note = '[Only the first '.($number - 1).' of '.$count.' pages could be read here.]';
+                    break;
+                }
+                $parts[] = trim($document->getPage($number)?->getText() ?? '');
+            }
+            if ($note === null && $count > self::PDF_MAX_PAGES) {
+                $note = '[Only the first '.self::PDF_MAX_PAGES.' of '.$count.' pages were read.]';
+            }
+        } catch (FileTextUnavailable $e) {
+            throw $e;
+        } catch (Throwable) {
+            throw new FileTextUnavailable(self::DAMAGED);
+        }
+        $text = trim(implode("\n\n", array_filter($parts, fn (string $part): bool => $part !== '')));
+        if ($text === '') {
+            throw new FileTextUnavailable(self::NO_TEXT);
+        }
+
+        return $note === null ? $text : $text."\n\n".$note;
+    }
+
+    /** Whether this PHP may start processes: proc_open isn't in disable_functions. */
+    private static function processesAllowed(): bool
+    {
+        if (self::$processes !== null) {
+            return self::$processes;
+        }
+        $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+
+        return function_exists('proc_open') && ! in_array('proc_open', $disabled, true);
+    }
+
+    /** PHP's memory_limit in bytes; null when unlimited. */
+    private static function memoryLimit(): ?int
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        return $limit > 0 ? $limit : null;
     }
 
     private static function zip(string $path): ZipArchive

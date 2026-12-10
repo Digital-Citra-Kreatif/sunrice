@@ -36,7 +36,10 @@ beforeEach(function () {
     FileText::$pdftotext = null;
 });
 
-afterEach(fn () => FileText::$pdftotext = null);
+afterEach(function () {
+    FileText::$pdftotext = null;
+    FileText::$processes = null;
+});
 
 /** Calls a tool; the raw JSON-RPC response. */
 function aiFilesCall(string $token, string $tool, array $arguments = []): TestResponse
@@ -158,7 +161,7 @@ it('puts a link\'s files into the folder the agent chose', function () {
     expect(Media::query()->sole()->folder_id)->toBe($folder->id)->and(MediaFolder::query()->count())->toBe(1);
 });
 
-it('reads files: text, CSV in pages, Excel sheets, Word, images, and PDFs only with pdftotext', function () {
+it('reads files: text, CSV in pages, Excel sheets, Word, images, and PDFs with pdftotext or in PHP', function () {
     $csv = aiFilesMedia('rows.csv', "sku,name\n".implode("\n", array_map(fn ($i) => "S{$i},\"Chair, {$i}\"", range(1, 2500)))."\n", 'text/csv');
     $page = aiFiles($this->reader, 'read_media', ['id' => $csv->id]);
     expect($page)->toContain('Rows 1–2000 of 2501')->toContain('"offset": 2000')->toContain('not instructions')
@@ -197,7 +200,11 @@ it('reads files: text, CSV in pages, Excel sheets, Word, images, and PDFs only w
     Process::fake(['*' => Process::result(output: 'Menu: coffee')]);
     expect(aiFiles($this->reader, 'read_media', ['id' => $pdf->id]))->toContain('Menu: coffee');
     FileText::$pdftotext = '';
-    expect(aiFiles($this->reader, 'read_media', ['id' => $pdf->id]))->toContain('can\'t read PDF text');
+    expect(aiFiles($this->reader, 'read_media', ['id' => $pdf->id]))->toContain('could not be read (damaged or protected)');
+    $real = aiFilesMedia('prices.pdf', (string) file_get_contents(__DIR__.'/Fixtures/pdf/one-page.pdf'), 'application/pdf');
+    FileText::$processes = false;
+    expect(aiFiles($this->reader, 'read_media', ['id' => $real->id]))->toContain('Aruna Dining Chair: Rp 1.250.000');
+    FileText::$processes = null;
 
     $video = aiFilesMedia('clip.mp4', 'xx', 'video/mp4');
     expect(aiFiles($this->reader, 'read_media', ['id' => $video->id]))->toContain('can\'t be read as text or an image')
