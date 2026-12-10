@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.8.13 (2026-12-10)
+## 0.8.14 (2026-12-10)
 
 - **AI agents can take many files of any type, and read them.** A chat app shows the model the files a user attaches but can't hand their bytes to a remote MCP tool, and base64 in tool arguments only works for tiny files. Now:
   - `upload_media` takes up to 20 files per call in `files: [{url | content_base64, filename, title, alt}]` with an optional `folder_id`, each checked on its own and answered with its media id or the reason it was refused (the single-file arguments still work).
@@ -10,6 +10,8 @@
   - `read_media` (read-only, `sunrice.media.view`) returns an image as MCP image content (at most 1568 px), text/CSV/Markdown/JSON/HTML/XML as text, every `xlsx` sheet as CSV rows and a `docx`'s text (read with `ZipArchive` + XML, no new packages), and a PDF's text through `pdftotext` when installed (otherwise it says the server can't). Pages of 2,000 rows or ~200 KB with `offset`; file text is framed as data, not instructions.
   - `POST /mcp/upload`: multipart `files[]` (up to 20) with the same Bearer token as `/mcp`, for agents with a shell; write tokens only, the panel's upload checks, the `/mcp` rate limits, media ids in the answer. The AI access page and the guide show a `curl` example.
   - `PanelServer::INSTRUCTIONS` tells agents how to get files from the user and to read them with `read_media`. `sunrice/admin` now requires `illuminate/process`.
+
+**Upgrading**: run `php artisan migrate` (new table `sunrice_ai_uploads`) and `php artisan sunrice:assets` (admin JS changed).
 
 ## 0.8.13 (2026-12-10)
 
