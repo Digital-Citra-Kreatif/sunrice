@@ -30,6 +30,16 @@ An assistant never deletes anything permanently. When you ask it to delete somet
 
 Before an assistant changes code — a page template, or code in the settings such as the scripts added to every page — it keeps a copy of the old version in `storage/app/ai-backups/` on the server: one folder per change, named after the time, the tool and a short code (`20261210-152233-cms_write_template-k3x9qa`). The assistant tells you the folder. To undo a change, ask it to restore that backup: it puts the old version back and first keeps a copy of the current one, so the undo can be undone too. Backups are never deleted automatically.
 
+## Giving an assistant your files
+
+Files you attach in a chat app (Claude, ChatGPT …) don't reach {panel} by themselves. Ask the assistant to put them in the media library, or to read them ("here's our price list, update the products"):
+
+1. The assistant sends you an **upload link**. Open it while signed in to {panel} as yourself; it works for an hour and only for you.
+2. Drop your files on the page, or click **Choose files**: as many as you like, of any type the media library accepts (photos, video, audio, PDF, Word, Excel, CSV …). Each file shows its progress.
+3. Tell the assistant you're done. It finds the files in a new folder **AI uploads** with the date and time, and can read them: it sees photos, and reads text, spreadsheets and Word documents (PDFs when the server can read them).
+
+Assistants that run on your computer with a terminal (Claude Code, Cursor) can upload files themselves; the AI access page shows the command.
+
 ## Revoking a token
 
 The list shows each token, whether it's read-only, when it was **Last used** and when it **Expires**. Click **Revoke** next to a token to stop it at once; assistants using it stop working. Create a new one if you still need it.

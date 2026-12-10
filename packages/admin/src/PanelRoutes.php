@@ -7,6 +7,7 @@ namespace Sunrice\Admin;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 use Sunrice\Admin\Ai\PanelServer;
+use Sunrice\Admin\Http\Controllers\AiFileUploadController;
 use Sunrice\Admin\Http\Controllers\Auth\LoginController;
 use Sunrice\Admin\Http\Controllers\BrandingIconController;
 use Sunrice\Admin\Http\Controllers\MissingPageController;
@@ -94,6 +95,10 @@ final class PanelRoutes
             Mcp::web(is_string($path) ? $path : 'mcp', PanelServer::class)
                 ->middleware(['throttle:sunrice-ai-preauth', AuthenticateAiToken::class, 'throttle:sunrice-ai'])
                 ->name('sunrice.ai.mcp');
+            // Files straight from an agent with a shell: multipart "files[]", the same token.
+            Route::post((is_string($path) ? $path : 'mcp').'/upload', AiFileUploadController::class)
+                ->middleware(['throttle:sunrice-ai-preauth', AuthenticateAiToken::class, 'throttle:sunrice-ai'])
+                ->name('sunrice.ai.upload');
         }
 
         // The lettermark browser icon: the sign-in page shows it too, so no sign-in; no

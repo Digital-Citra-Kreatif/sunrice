@@ -60,6 +60,7 @@ export default function AiIndex({ endpoint, tokens, created, risks = { superAdmi
     const token = created?.token ?? 'YOUR_TOKEN';
     const server = sunrice.branding.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'panel';
     const claudeCode = `claude mcp add --transport http ${server} ${endpoint} --header "Authorization: Bearer ${token}"`;
+    const curl = `curl -H "Authorization: Bearer ${token}" -F "files[]=@photo.jpg" -F "files[]=@prices.xlsx" ${endpoint.replace(/\/+$/, '')}/upload`;
     const json = JSON.stringify({ mcpServers: { [server]: { type: 'http', url: endpoint, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
 
     return (
@@ -85,6 +86,10 @@ export default function AiIndex({ endpoint, tokens, created, risks = { superAdmi
                     <CodeBlock label={t('Server URL')} code={endpoint} onCopy={copy} />
                     <CodeBlock label="Claude Code" code={claudeCode} onCopy={copy} />
                     <CodeBlock label={t('Claude Desktop, Cursor, VS Code … (JSON config)')} code={json} onCopy={copy} />
+                    <CodeBlock label={t('Upload files from a terminal (agents with a shell: up to 20 files per request)')} code={curl} onCopy={copy} />
+                    <p className="text-xs text-muted-foreground">
+                        {t('In a chat app, the agent asks for an upload link instead: you open it in the panel and drop your files there.')}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                         {t('Read-only tokens can look but not change anything; they still read everything you can see, personal data included (people\'s names and emails, messages sent through forms).')}
                     </p>

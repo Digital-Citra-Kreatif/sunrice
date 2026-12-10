@@ -14,6 +14,11 @@ return [
     // sign-in page, until someone does on this browser).
     'locale' => env('SUNRICE_ADMIN_LOCALE', 'en'),
 
+    // The store's time zone, for names the panel makes with a date (like
+    // the "AI uploads 2026-12-10 14:05" folder). Unset: the app's
+    // (Sunrice Commerce sites read COMMERCE_TIMEZONE).
+    'timezone' => env('SUNRICE_TIMEZONE', env('COMMERCE_TIMEZONE')),
+
     // The role whose users may do everything (Gate::before). Created by
     // `php artisan sunrice:sync-permissions`; give it with `sunrice:make-admin`.
     'super_admin_role' => 'super-admin',
