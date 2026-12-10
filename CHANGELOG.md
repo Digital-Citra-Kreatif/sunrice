@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.13 (2026-12-10)
+
 - **AI agents can take many files of any type, and read them.** A chat app shows the model the files a user attaches but can't hand their bytes to a remote MCP tool, and base64 in tool arguments only works for tiny files. Now:
   - `upload_media` takes up to 20 files per call in `files: [{url | content_base64, filename, title, alt}]` with an optional `folder_id`, each checked on its own and answered with its media id or the reason it was refused (the single-file arguments still work).
   - `request_upload` (a write tool, not for read-only tokens) makes an upload link valid 60 minutes, only for the token's user signed in to the panel: a new **Upload files** page (`/admin/ai/upload/{batch}`, the Media page's upload queue with progress per file) takes any number of files the media library allows into a new folder "AI uploads {date time}" or the `folder_id` given. Called again with `batch`, it lists what arrived. Uploads through the link are logged as the agent's. New table `sunrice_ai_uploads` (run `php artisan migrate`); new config `sunrice-admin.timezone` (`SUNRICE_TIMEZONE`, else `COMMERCE_TIMEZONE`, else the app's) for the folder's date.
