@@ -914,5 +914,21 @@
     "sponsored: a paid link, an advert or a sponsorship.": "sponsored: tautan berbayar, iklan, atau sponsor.",
     "ugc: a link in what visitors wrote, such as comments.": "ugc: tautan dalam tulisan pengunjung, seperti komentar.",
     "Links that open in a new tab always do so safely (noopener noreferrer).": "Tautan yang dibuka di tab baru selalu dibuka dengan aman (noopener noreferrer).",
-    "Link text": "Teks tautan"
+    "Link text": "Teks tautan",
+    "Upload files": "Unggah file",
+    "Upload files for your AI agent": "Unggah file untuk agen AI Anda",
+    "“:agent” asked for files. Drop them here, any number and any type the media library accepts; then tell the agent in your chat that you are done.": "“:agent” meminta file. Taruh di sini, berapa pun jumlahnya dan jenis apa pun yang diterima pustaka media; lalu beri tahu agen di obrolan Anda bahwa sudah selesai.",
+    "Your AI agent asked for files. Drop them here, any number and any type the media library accepts; then tell the agent in your chat that you are done.": "Agen AI Anda meminta file. Taruh di sini, berapa pun jumlahnya dan jenis apa pun yang diterima pustaka media; lalu beri tahu agen di obrolan Anda bahwa sudah selesai.",
+    "This upload link has expired. Ask the AI agent for a new one.": "Tautan unggah ini sudah kedaluwarsa. Minta tautan baru ke agen AI.",
+    "Drop files here": "Taruh file di sini",
+    "Images, video, audio and documents (PDF, Word, Excel, CSV …), up to :size each.": "Gambar, video, audio, dan dokumen (PDF, Word, Excel, CSV …), masing-masing hingga :size.",
+    "The link works until :time.": "Tautan berlaku sampai :time.",
+    "A new folder “AI uploads” with the date and time": "Folder baru “AI uploads” dengan tanggal dan jam",
+    "Uploading…": "Mengunggah…",
+    "Sent to the agent": "Terkirim ke agen",
+    "Nothing yet.": "Belum ada.",
+    ":count files. The agent sees them when you tell it you are done.": ":count file. Agen melihatnya setelah Anda bilang sudah selesai.",
+    "Upload files from a terminal (agents with a shell: up to 20 files per request)": "Unggah file dari terminal (agen dengan shell: hingga 20 file per permintaan)",
+    "In a chat app, the agent asks for an upload link instead: you open it in the panel and drop your files there.": "Di aplikasi obrolan, agen meminta tautan unggah: Anda membukanya di panel dan menaruh file di sana.",
+    "This upload link is for another user: sign in as the user the AI agent works for.": "Tautan unggah ini untuk pengguna lain: masuk sebagai pengguna yang dilayani agen AI."
 }

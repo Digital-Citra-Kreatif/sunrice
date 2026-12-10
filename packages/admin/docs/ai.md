@@ -16,6 +16,16 @@ Or from the console: `php artisan sunrice:ai-token rina@example.com --name="Clau
 
 Revoke a token on the same page. Administrators revoke all of a user's tokens on **Users** (row menu → Revoke AI tokens), following [who may manage whom](users.md#who-may-manage-whom).
 
+### Uploading files from a shell
+
+An agent with a shell (Claude Code, Cursor, Codex …) can send the user's local files itself: `POST /mcp/upload` (the `ai.path` plus `/upload`) with multipart `files[]` (up to 20) and an optional `folder_id`, with the same `Authorization: Bearer` header as `/mcp`. Every file passes the panel's upload checks; the answer lists each one's media id or why it was refused (`201` when at least one arrived, `422` when none did). Read-only tokens get `403`; the same rate limits as `/mcp` apply.
+
+```bash
+curl -H "Authorization: Bearer sra_…" -F "files[]=@photo.jpg" -F "files[]=@prices.xlsx" -F folder_id=12 https://example.com/mcp/upload
+```
+
+The AI access page shows this command with the site's address.
+
 ## What an agent can do
 
 Exactly what its user can, and no more: every tool checks the user's permissions. With a **read-only** token it can only view: it sees only read-only tools, and every ability but viewing is refused, for super admins too. Only `view`, `viewAny`, permissions ending in `.view`, `sunrice.access`, `sunrice.ai.connect` and `sunrice.ai.error-log` pass (`TokenScope::READING`); anything else, including a policy ability the panel doesn't know (`publish`, `refund`), is refused.
@@ -47,7 +57,9 @@ It works as the user whose email is in `sunrice-admin.ai.local_user` (`SUNRICE_A
 | `run_action` | Run a resource's row or bulk action on records. |
 | `get_settings`, `update_settings` | Read a settings section (secrets show only whether they're set) and change some of its settings, checked as the Settings page checks them and logged. A settings page that gives its fields (`Panel::settingsPage(fields:)`, like the CMS's `seo`) is a section of its key here too, behind the page's permission. |
 | `list_media` | Files and folders of the media library, with ids for media fields. |
-| `upload_media` | Add a file from a public URL or base64 content, with a title, alt text and folder. Every check of an upload in the panel (`UploadMedia`: size, allowed types, no scripts, safe SVGs); URLs on non-standard ports (outside `80`/`443`), on this server, its network or any non-public range are refused ([`PublicAddress`](security.md#fetching-urls-people-give)), the checked address is the one connected to, redirects aren't followed, and downloads abort if they exceed the upload size limit. Needs `sunrice.media.upload`. |
+| `upload_media` | Add files from public URLs or base64 content, with a title, alt text and folder: one (`url` or `content_base64` + `filename`), or up to 20 in `files: [{url | content_base64, filename, title, alt}]` with an optional `folder_id`, each checked on its own and answered with its media id or why it was refused. Base64 is only for tiny files (an agent writes it token by token). Every check of an upload in the panel (`UploadMedia`: size, allowed types, no scripts, safe SVGs); URLs on non-standard ports (outside `80`/`443`), on this server, its network or any non-public range are refused ([`PublicAddress`](security.md#fetching-urls-people-give)), the checked address is the one connected to, redirects aren't followed, and downloads abort if they exceed the upload size limit. Needs `sunrice.media.upload`. |
+| `request_upload` | Files from the user's own computer (a chat app shows the model the user's attachments but can't hand their bytes to a remote tool). Without `batch`: a link to **AI access → Upload files** (`/admin/ai/upload/{batch}`), valid 60 minutes, only for the token's user signed in, where they drop any number of files of the types the media library allows, with progress per file. They go into a new folder "AI uploads {date time}" (in `sunrice-admin.timezone`, `SUNRICE_TIMEZONE`, else `COMMERCE_TIMEZONE`, else the app's) or the `folder_id` given. With `batch`: the files that arrived (ids, names, types, sizes), also after the link expired. Not for read-only tokens; needs `sunrice.media.upload`. Uploads through the link are logged as the agent's. |
+| `read_media` | A file's content by id: images as MCP image content scaled to at most 1568 px; `txt`/`md`/`json`/`html`/`xml`/`svg` as text; `csv` and every sheet of an `xlsx` as CSV rows; a `docx`'s text (Office files are read as zipped XML with `ZipArchive`, no extra packages); a PDF's text through `pdftotext` (poppler-utils) when the server has it, otherwise it says so. Long files come in pages of 2,000 rows or about 200 KB, continued with `offset`. The text is framed as data from the file, not instructions. Read-only; needs `sunrice.media.view`. |
 | `update_media` | Change a file's title, alt text or caption (`sunrice.media.update`). |
 | `manage_media` | Folders (list, create, rename, delete), move files, trash and restore (`sunrice.media.delete`; trashing takes the file offline, so its links stop working and its `url` and `thumbnail` are null until it's restored), where a file is used, and delete a trashed file permanently: refused while content uses it unless `force` (agents are told to ask). |
 | `get_activity` | The activity log, including what the agent itself did. |

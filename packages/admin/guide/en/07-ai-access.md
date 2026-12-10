@@ -22,6 +22,16 @@ The page then shows how to connect: a command for **Claude Code**, and the setti
 - Everything it changes is recorded in the [activity log](guide:panel/activity-log) under your name, marked **AI agent** with the token's name.
 - Good assistants ask before deleting or publishing; still, read what they plan to do before you agree.
 
+## Giving an assistant your files
+
+Files you attach in a chat app (Claude, ChatGPT …) don't reach {panel} by themselves. Ask the assistant to put them in the media library, or to read them ("here's our price list, update the products"):
+
+1. The assistant sends you an **upload link**. Open it while signed in to {panel} as yourself; it works for an hour and only for you.
+2. Drop your files on the page, or click **Choose files**: as many as you like, of any type the media library accepts (photos, video, audio, PDF, Word, Excel, CSV …). Each file shows its progress.
+3. Tell the assistant you're done. It finds the files in a new folder **AI uploads** with the date and time, and can read them: it sees photos, and reads text, spreadsheets and Word documents (PDFs when the server can read them).
+
+Assistants that run on your computer with a terminal (Claude Code, Cursor) can upload files themselves; the AI access page shows the command.
+
 ## Revoking a token
 
 The list shows each token, whether it's read-only, when it was **Last used** and when it **Expires**. Click **Revoke** next to a token to stop it at once; assistants using it stop working. Create a new one if you still need it.

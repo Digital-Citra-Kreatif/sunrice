@@ -22,6 +22,16 @@ Halaman lalu menunjukkan cara menghubungkan: perintah untuk **Claude Code**, dan
 - Semua yang diubahnya dicatat di [log aktivitas](guide:panel/activity-log) atas nama Anda, ditandai **Agen AI** dengan nama tokennya.
 - Asisten yang baik bertanya sebelum menghapus atau menerbitkan; tetap baca rencananya sebelum Anda menyetujui.
 
+## Memberikan file Anda ke asisten
+
+File yang Anda lampirkan di aplikasi obrolan (Claude, ChatGPT …) tidak sampai ke {panel} dengan sendirinya. Minta asisten memasukkannya ke pustaka media, atau membacanya ("ini daftar harga kami, perbarui produknya"):
+
+1. Asisten mengirimkan **tautan unggah**. Buka saat Anda masuk ke {panel} sebagai diri sendiri; tautan berlaku satu jam dan hanya untuk Anda.
+2. Taruh file di halaman itu, atau klik **Pilih file**: berapa pun jumlahnya, jenis apa pun yang diterima pustaka media (foto, video, audio, PDF, Word, Excel, CSV …). Setiap file menampilkan progresnya.
+3. Beri tahu asisten bahwa sudah selesai. Asisten menemukan file di folder baru **AI uploads** dengan tanggal dan jam, dan bisa membacanya: melihat foto, serta membaca teks, spreadsheet, dan dokumen Word (PDF jika server bisa membacanya).
+
+Asisten yang berjalan di komputer Anda dengan terminal (Claude Code, Cursor) bisa mengunggah file sendiri; halaman Akses AI menampilkan perintahnya.
+
 ## Mencabut token
 
 Daftar menampilkan setiap token, apakah hanya baca, kapan **Terakhir dipakai**, dan kapan **Kedaluwarsa**. Klik **Cabut** di samping token untuk menghentikannya seketika; asisten yang memakainya berhenti bekerja. Buat token baru jika masih diperlukan.
