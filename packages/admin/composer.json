@@ -20,6 +20,7 @@
         "intervention/image": "^3.0",
         "laravel/mcp": "^1.0",
         "league/commonmark": "^2.6",
+        "prinsfrank/pdfparser": "^4.9",
         "spatie/laravel-permission": "^8.0",
         "symfony/html-sanitizer": "^7.3 || ^8.0"
     },
