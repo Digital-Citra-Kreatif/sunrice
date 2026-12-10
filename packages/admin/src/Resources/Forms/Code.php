@@ -45,6 +45,12 @@ final class Code extends Field
         return $this;
     }
 
+    /** html, css, javascript, json or plain. */
+    public function getLanguage(): string
+    {
+        return $this->language;
+    }
+
     /** The editor shows `$min` lines when empty and grows to `$max`, then scrolls. */
     public function lines(int $min, ?int $max = null): self
     {

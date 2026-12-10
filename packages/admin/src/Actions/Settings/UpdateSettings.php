@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Actions\Settings;
 
+use Closure;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Resources\Forms\Field;
@@ -24,16 +25,24 @@ final class UpdateSettings
     public function __construct(private SaveSettings $save) {}
 
     /**
+     * `$beforeSave` gets the validated values and the current ones, before
+     * anything is saved (the AI tools back up code there; it may throw).
+     *
      * @param  array<mixed>  $input
+     * @param  (Closure(array<string, mixed>, array<string, mixed>): void)|null  $beforeSave
      * @return list<string> the settings that changed
      *
      * @throws ValidationException
      */
-    public function handle(RegisteredSettings $section, array $input): array
+    public function handle(RegisteredSettings $section, array $input, ?Closure $beforeSave = null): array
     {
         $settings = $section->load();
+        $values = self::values($settings, $section->fields(), $input);
+        if ($beforeSave !== null) {
+            $beforeSave($values, $settings->toArray());
+        }
 
-        return $this->save->handle($settings, self::values($settings, $section->fields(), $input));
+        return $this->save->handle($settings, $values);
     }
 
     /**

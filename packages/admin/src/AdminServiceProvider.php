@@ -30,6 +30,7 @@ use Spatie\Permission\PermissionServiceProvider;
 use Spatie\Permission\Traits\HasRoles;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Activity\ActivityLog;
+use Sunrice\Admin\Ai\CodeBackups;
 use Sunrice\Admin\Ai\TokenScope;
 use Sunrice\Admin\Assets\AdminAssets;
 use Sunrice\Admin\Assets\AssetVersions;
@@ -106,6 +107,7 @@ final class AdminServiceProvider extends ServiceProvider
         $this->app->scoped(AccountGuard::class);
         $this->app->scoped(WeakPasswordAtLogin::class);
         $this->app->scoped(TokenScope::class);
+        $this->app->singleton(CodeBackups::class);
         // The built files' versions: stat'ed once per request, so a long-lived worker sees a new publish.
         $this->app->scoped(AssetVersions::class);
     }

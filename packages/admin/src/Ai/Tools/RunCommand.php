@@ -17,10 +17,45 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
 #[IsDestructive]
-#[Description('Run one of the artisan commands this site allows (sunrice-admin.ai.commands; "command": "list" shows them with their options), e.g. {"command": "sunrice:activity-prune", "options": {"--days": 30}}. Options and arguments are checked against the command; it runs without questions (commands that ask need their --force). Returns the exit code and the output. Ask the user before anything that deletes data.')]
+#[Description('Run one of the artisan commands this site allows (sunrice-admin.ai.commands; "command": "list" shows them with their options), e.g. {"command": "cache:clear"}. Options and arguments are checked against the command; it runs without questions (commands that ask need their --force). Returns the exit code and the output. Commands that remove stored data for good (pruning records, logs, files or backups) are refused even when the site allows them: AI agents never delete permanently.')]
 final class RunCommand extends Tool
 {
     protected string $name = 'run_command';
+
+    /**
+     * Commands that remove stored data for good, refused even when the
+     * site allows them: name => null (always) or the options that do it.
+     * Names matching DELETING (outside cache:) are refused too.
+     */
+    public const PERMANENT_DELETES = [
+        'sunrice:activity-prune' => null,
+        'sunrice:orphans' => ['--purge'],
+        'sunrice:demo-content' => ['--fresh'],
+        'sunrice:optimize-images' => ['--no-backup'],
+        'commerce:prune' => null,
+        'model:prune' => null,
+        'queue:clear' => null,
+        'queue:flush' => null,
+        'queue:forget' => null,
+        'queue:prune-batches' => null,
+        'queue:prune-failed' => null,
+        'auth:clear-resets' => null,
+        'db:wipe' => null,
+        'migrate:fresh' => null,
+        'migrate:refresh' => null,
+        'migrate:reset' => null,
+        'migrate:rollback' => null,
+        'activitylog:clean' => null,
+        'backup:clean' => null,
+        'media-library:clean' => null,
+        'telescope:clear' => null,
+        'telescope:prune' => null,
+        'horizon:clear' => null,
+        'horizon:purge' => null,
+    ];
+
+    /** Command names that sound like removing data for good. */
+    public const DELETING = '/(^|[:_-])(prune|purge|wipe|flush|forget|truncate|destroy|delete|clean|fresh|reset|rollback)([:_-]|$)/';
 
     public function handle(Request $request): Response
     {
@@ -39,6 +74,9 @@ final class RunCommand extends Tool
                 'description' => self::command($name)?->getDescription(),
                 'options' => $allowed[$name] ?? self::ownOptions($name),
             ], array_keys($allowed))]);
+        }
+        if (self::deletes($args['command'], array_map(strval(...), array_keys($args['options'] ?? [])))) {
+            return $this->neverDelete('This command removes stored data for good, so agents may not run it; a person can run it on the server.');
         }
         $command = array_key_exists($args['command'], $allowed) ? self::command($args['command']) : null;
         if ($command === null) {
@@ -80,6 +118,29 @@ final class RunCommand extends Tool
     }
 
     /**
+     * Whether running the command (with these options) removes stored
+     * data for good. Clearing caches doesn't.
+     *
+     * @param  list<string>  $options
+     */
+    public static function deletes(string $command, array $options = []): bool
+    {
+        if (array_key_exists($command, self::PERMANENT_DELETES)) {
+            $deleting = self::PERMANENT_DELETES[$command];
+            $given = array_map(fn (string $o): string => str_starts_with($o, '--') ? $o : "--{$o}", $options);
+
+            // Optimizing without keeping the originals (the site's setting) replaces them for good.
+            if ($command === 'sunrice:optimize-images' && config('sunrice-admin.media.optimize.backup', true) === false && array_intersect(['--dry-run', '--restore'], $given) === []) {
+                return true;
+            }
+
+            return $deleting === null || array_intersect($deleting, $given) !== [];
+        }
+
+        return ! str_starts_with($command, 'cache:') && preg_match(self::DELETING, $command) === 1;
+    }
+
+    /**
      * The allowed commands that exist: name => the options it may take (null: any of its own).
      *
      * @return array<string, list<string>|null>
@@ -90,7 +151,7 @@ final class RunCommand extends Tool
         $allowed = [];
         foreach (is_array($config) ? $config : [] as $key => $value) {
             [$name, $options] = is_string($key) ? [$key, is_array($value) ? array_values(array_filter($value, is_string(...))) : []] : [$value, null];
-            if (is_string($name) && self::command($name) !== null) {
+            if (is_string($name) && ! self::deletes($name) && self::command($name) !== null) {
                 $allowed[$name] = $options;
             }
         }

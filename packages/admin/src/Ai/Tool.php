@@ -63,6 +63,24 @@ abstract class Tool extends McpTool
         return Response::error("You don't have permission to {$what}.".(app(TokenScope::class)->readOnly() ? ' This access token is read-only.' : ''));
     }
 
+    /**
+     * The answer to an agent asking to delete something for good: AI
+     * agents never delete permanently (moving to the trash is fine).
+     */
+    public const NEVER_DELETE = 'AI agents never delete permanently, so nothing was deleted.';
+
+    /** What NEVER_DELETE adds for something in a trash. */
+    public const IN_THE_TRASH = 'It stays in the trash, where it can be restored; a person can delete it for good in the admin.';
+
+    /** What NEVER_DELETE adds for something without a trash. */
+    public const BY_A_PERSON = 'A person can delete it in the admin.';
+
+    /** Refuses a permanent delete: NEVER_DELETE, then where it stays (IN_THE_TRASH, BY_A_PERSON or your own). */
+    protected function neverDelete(string $then = self::IN_THE_TRASH): Response
+    {
+        return Response::error(self::NEVER_DELETE.' '.$then);
+    }
+
     protected function json(mixed $content): Response
     {
         return Response::json($content);

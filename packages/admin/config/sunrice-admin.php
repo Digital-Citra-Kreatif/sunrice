@@ -235,7 +235,8 @@ return [
         // name takes any of the command's own options; `name => [options]`
         // only those ("--days", "--force").
         'commands' => [
-            'sunrice:activity-prune',
+            // Commands that delete stored data for good (sunrice:activity-prune,
+            // commerce:prune …) are refused to agents even when listed here.
             'sunrice:sync-permissions',
             'sunrice:media-sizes',
             'sunrice:optimize-images',

@@ -11,6 +11,7 @@ use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Actions\Settings\SaveSettings;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Ai\AiToken;
+use Sunrice\Admin\Ai\CodeBackups;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\CreateTranslation;
@@ -29,6 +30,7 @@ use Sunrice\Cms\Models\Form;
 use Sunrice\Cms\Models\GlobalSet;
 use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\Taxonomy;
+use Sunrice\Cms\Settings\CodeSettings;
 use Sunrice\Cms\Settings\SiteSettings;
 use Sunrice\Cms\Site\Site;
 use Sunrice\Cms\Support\Templates;
@@ -440,28 +442,28 @@ it('reads and saves menus', function () {
     expect(cmsTool($token, 'cms_save_menu', ['handle' => 'main', 'items' => [['taxonomy_id' => $tags->id]]]))->toContain('switched off');
 });
 
-it('deletes form submissions with their permission', function () {
+it('never deletes form submissions: a person does, in the admin', function () {
     Blueprint::query()->create(['handle' => 'contact', 'title' => 'Contact', 'fields' => [['handle' => 'name', 'type' => 'text']]]);
     $form = Form::query()->create(['handle' => 'contact', 'title' => 'Contact', 'blueprint' => 'contact']);
     $one = app(SubmitForm::class)->handle($form, ['name' => 'Ana']);
     $two = app(SubmitForm::class)->handle($form, ['name' => 'Budi']);
 
     expect(cmsTool(cmsAgent(['cms.submissions.view']), 'cms_delete_submissions', ['form' => 'contact', 'ids' => [$one->id]]))->toContain('permission to delete submissions');
-    expect(cmsTool(cmsAgent(['cms.submissions.view', 'cms.submissions.delete']), 'cms_delete_submissions', ['form' => 'contact', 'ids' => [$one->id, 999]]))->toBe(['deleted' => [$one->id], 'not_found' => [999]])
-        ->and($form->submissions()->pluck('id')->all())->toBe([$two->id])
-        ->and(Activity::query()->where('subject_type', 'submissions')->where('action', 'deleted')->sole()->source)->toBe('ai');
+    expect(cmsTool(cmsAgent(['cms.submissions.view', 'cms.submissions.delete']), 'cms_delete_submissions', ['form' => 'contact', 'ids' => [$one->id, 999]]))
+        ->toBe('AI agents never delete permanently, so nothing was deleted. Submissions have no trash: a person can delete them in the admin (Forms → Contact → Submissions).')
+        ->and($form->submissions()->pluck('id')->all())->toBe([$one->id, $two->id])
+        ->and(Activity::query()->where('subject_type', 'submissions')->where('action', 'deleted')->exists())->toBeFalse();
 });
 
-it('permanently deletes, duplicates and sets the homepage', function () {
+it('duplicates and sets the homepage, but never deletes an entry permanently', function () {
     $token = cmsAgent(['cms.entries.view', 'cms.entries.create', 'cms.entries.delete']);
     $id = $this->hello->entry_id;
 
     $copy = cmsTool($token, 'cms_manage_entry', ['id' => $id, 'action' => 'duplicate']);
     expect($copy)->toMatchArray(['duplicated' => true, 'from' => $id, 'title' => 'Hello (copy)', 'status' => 'draft']);
-    expect(cmsTool($token, 'cms_manage_entry', ['id' => $copy['id'], 'action' => 'delete']))->toContain('trash first');
     cmsTool($token, 'cms_trash_entry', ['id' => $copy['id']]);
-    expect(cmsTool($token, 'cms_manage_entry', ['id' => $copy['id'], 'action' => 'delete']))->toBe(['deleted' => true, 'id' => $copy['id'], 'title' => 'Hello (copy)'])
-        ->and(Entry::withTrashed()->find($copy['id']))->toBeNull();
+    expect(cmsTool($token, 'cms_manage_entry', ['id' => $copy['id'], 'action' => 'delete']))->toBe('AI agents never delete permanently, so nothing was deleted. It stays in the trash, where it can be restored; a person can delete it for good in the admin.')
+        ->and(Entry::withTrashed()->find($copy['id'])?->trashed())->toBeTrue();
 
     expect(cmsTool($token, 'cms_manage_entry', ['id' => $id, 'action' => 'set_homepage']))->toContain('permission to change the site settings');
     expect(cmsTool(cmsAgent(['cms.entries.view', 'cms.settings.site']), 'cms_manage_entry', ['id' => $id, 'action' => 'set_homepage']))->toMatchArray(['homepage' => true, 'id' => $id])
@@ -567,18 +569,66 @@ it('writes templates only for super admins when the site allows it, checked and 
         ->and(cmsTool($super, 'cms_read_template', ['path' => 'a/../../x.blade.php']))->toContain('Give a path')
         ->and(File::exists($views.'/cms/collections/blog/show.blade.php'))->toBeFalse();
 
-    expect(cmsTool($super, 'cms_write_template', ['path' => 'collections/blog/show.blade.php', 'content' => '<h1 class="post">{{ $title }}</h1>']))->toMatchArray(['saved' => true, 'created' => true, 'view' => 'cms.collections.blog.show', 'backup' => null])
+    $file = CodeBackups::relative($views.'/cms/collections/blog/show.blade.php');
+    $storage = storage_path();
+    app()->useStoragePath(base_path('storage/ai-backups-test-'.uniqid())); // its own backups, also in parallel runs
+    $created = cmsTool($super, 'cms_write_template', ['path' => 'collections/blog/show.blade.php', 'content' => '<h1 class="post">{{ $title }}</h1>']);
+    expect($created)->toMatchArray(['saved' => true, 'created' => true, 'view' => 'cms.collections.blog.show'])
+        ->and($created['backup'])->toMatch('#^storage/ai-backups-test-[a-z0-9]+/app/ai-backups/\d{8}-\d{6}-cms_write_template-[a-z0-9]{6}$#')
+        ->and(json_decode(File::get(base_path($created['backup'].'/manifest.json')), true))->toMatchArray([
+            'user' => ['id' => $admin->id, 'email' => 'ada@example.com'],
+            'tool' => 'cms_write_template',
+            'files' => [['path' => $file, 'action' => 'created', 'sha256' => null, 'size' => null]],
+        ])
         ->and(cmsTool($super, 'cms_render_page', ['path' => '/blog/hello'])['html'])->toBe('<h1 class="post">Hello</h1>');
     $replaced = cmsTool($super, 'cms_write_template', ['path' => 'collections/blog/show.blade.php', 'content' => '<h2>{{ $title }}</h2>']);
     expect($replaced['created'])->toBeFalse()
-        ->and(File::get(base_path($replaced['backup'])))->toBe('<h1 class="post">{{ $title }}</h1>')
+        ->and($replaced['backup'])->not->toBe($created['backup'])
+        ->and(File::get(base_path($replaced['backup'].'/'.$file)))->toBe('<h1 class="post">{{ $title }}</h1>')
         ->and(cmsTool($super, 'cms_read_template', ['path' => 'collections/blog/show.blade.php'])['content'])->toBe('<h2>{{ $title }}</h2>')
-        ->and(cmsTool($super, 'cms_get_template_guide')['templates'][0])->toMatchArray(['path' => 'collections/blog/show.blade.php', 'view' => 'cms.collections.blog.show'])
-        ->and(cmsTool($super, 'cms_write_template', ['path' => 'collections/blog/show.blade.php', 'delete' => true]))->toMatchArray(['deleted' => true])
-        ->and(Activity::query()->where('subject_type', 'template')->pluck('action')->all())->toBe(['created', 'updated', 'deleted'])
-        ->and(Activity::query()->where('action', 'template changed')->count())->toBe(3);
+        ->and(cmsTool($super, 'cms_get_template_guide')['templates'][0])->toMatchArray(['path' => 'collections/blog/show.blade.php', 'view' => 'cms.collections.blog.show']);
+    $deleted = cmsTool($super, 'cms_write_template', ['path' => 'collections/blog/show.blade.php', 'delete' => true]);
+    expect($deleted)->toMatchArray(['moved_to_backups' => true])
+        ->and(File::exists($views.'/cms/collections/blog/show.blade.php'))->toBeFalse()
+        ->and(File::get(base_path($deleted['backup'].'/'.$file)))->toBe('<h2>{{ $title }}</h2>');
+
+    // Undo the delete: the template is back, and what restore replaced (nothing) is recorded.
+    $list = cmsTool($super, 'code_backups', ['action' => 'list'])['backups'];
+    expect(array_column($list, 'tool'))->toBe(['cms_write_template', 'cms_write_template', 'cms_write_template'])
+        ->and($list[0]['files'])->toBe(["deleted {$file}"]);
+    $restored = cmsTool($super, 'code_backups', ['action' => 'restore', 'id' => basename($deleted['backup'])]);
+    expect($restored)->toMatchArray(['restored' => [$file], 'removed' => []])
+        ->and(File::get($views.'/cms/collections/blog/show.blade.php'))->toBe('<h2>{{ $title }}</h2>')
+        ->and(json_decode(File::get(base_path($restored['backup'].'/manifest.json')), true))->toMatchArray(['tool' => 'code_backups', 'restores' => basename($deleted['backup']), 'files' => [['path' => $file, 'action' => 'created', 'sha256' => null, 'size' => null]]]);
+    // Undo the first change: the file it created is moved to the backups again.
+    expect(cmsTool($super, 'code_backups', ['action' => 'restore', 'id' => basename($created['backup'])]))->toMatchArray(['restored' => [], 'removed' => [$file]])
+        ->and(File::exists($views.'/cms/collections/blog/show.blade.php'))->toBeFalse()
+        ->and(count(cmsTool($super, 'code_backups', ['action' => 'list'])['backups']))->toBe(5);
+
+    // A backup that would put broken Blade back is refused whole.
+    $broken = app(CodeBackups::class)->backup('cms_write_template', [['path' => $file, 'action' => 'changed', 'before' => '@if($x) <p>']]);
+    expect(cmsTool($super, 'code_backups', ['action' => 'restore', 'id' => basename($broken)]))->toContain('fails its check')
+        ->and(File::exists($views.'/cms/collections/blog/show.blade.php'))->toBeFalse();
+
+    // Others don't see template backups; read-only tokens see them but can't restore.
+    expect(cmsTool(cmsAgent(['cms.entries.view']), 'code_backups', ['action' => 'list'])['backups'])->toBe([]);
+    [, $reader] = AiToken::issue((string) $admin->id, 'Reader', readOnly: true);
+    expect(cmsTool($reader, 'code_backups', ['action' => 'show', 'id' => basename($replaced['backup'])])['files'][0]['content'])->toBe('<h1 class="post">{{ $title }}</h1>')
+        ->and(cmsTool($reader, 'code_backups', ['action' => 'restore', 'id' => basename($replaced['backup'])]))->toContain('read-only');
+
+    // No backup, no change.
+    config(['sunrice-cms.ai.templates' => true]);
+    File::deleteDirectory(storage_path('app/ai-backups'));
+    File::put(storage_path('app/ai-backups'), 'not a folder');
+    expect(cmsTool($super, 'cms_write_template', ['path' => 'collections/blog/show.blade.php', 'content' => '<p>x</p>']))->toContain('Nothing was changed')
+        ->and(File::exists($views.'/cms/collections/blog/show.blade.php'))->toBeFalse();
+    File::delete(storage_path('app/ai-backups'));
+
+    expect(Activity::query()->where('subject_type', 'template')->pluck('action')->all())->toBe(['created', 'updated', 'deleted', 'restored', 'removed'])
+        ->and(Activity::query()->where('action', 'template changed')->count())->toBe(5);
     File::deleteDirectory($views);
-    File::deleteDirectory(storage_path('app/sunrice-cms'));
+    File::deleteDirectory(storage_path());
+    app()->useStoragePath($storage);
 });
 
 it('gives read-only tokens the new reading tools only, and the CMS docs', function () {
@@ -703,4 +753,20 @@ it('writes the handle into a URL pattern saved with save_record', function () {
     expect(cmsTool($token, 'save_record', ['resource' => 'collections', 'id' => (string) $this->blog->id, 'values' => ['route' => '/news/{handle}/{slug}']]))->toMatchArray(['saved' => true])
         ->and(Collection::query()->find($this->blog->id)?->route)->toBe('/news/blog/{slug}')
         ->and(cmsTool($token, 'save_record', ['resource' => 'collections', 'id' => (string) $this->blog->id, 'values' => ['route' => '/{slug}/{slug}']]))->toContain('{slug} can be in the URL only once.');
+});
+
+it('backs up the site code (head and body snippets) before an agent changes it', function () {
+    $storage = storage_path();
+    app()->useStoragePath(base_path('storage/ai-site-code-'.uniqid()));
+    app(CodeSettings::class)->fill(['head' => '<script>old()</script>'])->save();
+    $token = cmsAgent(['cms.settings.code']);
+
+    $saved = cmsTool($token, 'update_settings', ['section' => 'code', 'values' => ['head' => '<script>new()</script>']]);
+    expect($saved)->toMatchArray(['saved' => true, 'changed' => ['head']])
+        ->and(File::get(base_path($saved['backup'].'/settings/code/head.html')))->toBe('<script>old()</script>');
+    expect(cmsTool($token, 'code_backups', ['action' => 'restore', 'id' => basename($saved['backup'])]))->toMatchArray(['restored' => ['settings/code/head.html']])
+        ->and((new CodeSettings)->head)->toBe('<script>old()</script>');
+
+    File::deleteDirectory(storage_path());
+    app()->useStoragePath($storage);
 });
