@@ -98,7 +98,10 @@ it('refuses what the user may not do: deleting, and anything with a read-only to
     expect(callTool($this->token, 'delete_record', ['resource' => 'products', 'id' => (string) $this->kettle->id]))->toContain('permission to delete');
 
     $this->rina->givePermissionTo('shop.products.delete');
-    expect(callTool($this->token, 'delete_record', ['resource' => 'products', 'id' => (string) $this->kettle->id]))->toBe(['deleted' => true, 'title' => 'Kettle']);
+    // Products have no trash: AI agents never delete permanently.
+    expect(callTool($this->token, 'delete_record', ['resource' => 'products', 'id' => (string) $this->kettle->id]))->toBe('AI agents never delete permanently, so nothing was deleted. A person can delete it in the admin.')
+        ->and($this->kettle->fresh())->not->toBeNull()
+        ->and(callTool($this->token, 'run_action', ['resource' => 'products', 'action' => 'delete', 'ids' => [(string) $this->kettle->id]]))->toContain('never delete permanently');
 
     [, $reader] = AiToken::issue((string) $this->rina->id, 'Reader', readOnly: true);
     expect(collect(callTool($reader, 'get_panel_info')['permissions'])->pluck('name')->all())->not->toContain('shop.products.create', 'shop.products.update', 'shop.products.delete');
@@ -206,18 +209,19 @@ it('reads the error log grouped, newest first, with secrets masked', function ()
 it('runs only allowed commands, with their own options, and logs it', function () {
     expect(callTool($this->token, 'run_command', ['command' => 'list']))->toContain('permission to run commands');
     $this->rina->givePermissionTo('sunrice.ai.run-commands');
-    config(['sunrice-admin.ai.commands' => ['sunrice:activity-prune' => ['--days'], 'view:clear', 'no:such-command']]);
+    config(['sunrice-admin.ai.commands' => ['sunrice:media-sizes' => ['--id'], 'view:clear', 'no:such-command']]);
 
-    expect(array_column(callTool($this->token, 'run_command', ['command' => 'list'])['commands'], 'command'))->toBe(['sunrice:activity-prune', 'view:clear'])
-        ->and(callTool($this->token, 'run_command', ['command' => 'migrate:fresh']))->toContain('isn\'t one of the commands')
-        ->and(callTool($this->token, 'run_command', ['command' => 'sunrice:activity-prune', 'options' => ['--env' => 'local']]))->toContain('doesn\'t take "--env"')
+    expect(array_column(callTool($this->token, 'run_command', ['command' => 'list'])['commands'], 'command'))->toBe(['sunrice:media-sizes', 'view:clear'])
+        ->and(callTool($this->token, 'run_command', ['command' => 'migrate:fresh']))->toContain('never delete permanently')
+        ->and(callTool($this->token, 'run_command', ['command' => 'about']))->toContain('isn\'t one of the commands')
+        ->and(callTool($this->token, 'run_command', ['command' => 'sunrice:media-sizes', 'options' => ['--env' => 'local']]))->toContain('doesn\'t take "--env"')
         ->and(callTool($this->token, 'run_command', ['command' => 'view:clear', 'options' => ['--nope' => true]]))->toContain('doesn\'t take "--nope"')
-        ->and(callTool($this->token, 'run_command', ['command' => 'sunrice:activity-prune', 'options' => ['--days' => ['x' => ['y']]]]))->toContain('Give "--days"');
+        ->and(callTool($this->token, 'run_command', ['command' => 'sunrice:media-sizes', 'options' => ['--id' => ['x' => ['y']]]]))->toContain('Give "--id"');
 
-    $run = callTool($this->token, 'run_command', ['command' => 'sunrice:activity-prune', 'options' => ['--days' => 30]]);
-    expect($run['exit_code'])->toBe(0)->and($run['output'])->toContain('older than 30 days');
-    expect(Activity::query()->where('action', 'ran command')->sole())->subject_label->toBe('sunrice:activity-prune')->source->toBe('ai')
-        ->and(Activity::query()->where('action', 'ran command')->sole()->properties['options'])->toBe(['--days']);
+    $run = callTool($this->token, 'run_command', ['command' => 'sunrice:media-sizes', 'options' => ['--id' => [999]]]);
+    expect($run['exit_code'])->toBe(0);
+    expect(Activity::query()->where('action', 'ran command')->sole())->subject_label->toBe('sunrice:media-sizes')->source->toBe('ai')
+        ->and(Activity::query()->where('action', 'ran command')->sole()->properties['options'])->toBe(['--id']);
 });
 
 it('uploads media from base64 and public addresses, with every upload check', function () {
@@ -279,15 +283,15 @@ it('edits and organises media: folders, moving, trash, usage rules', function ()
 
     app(MediaUsages::class)->sync('shop.product', '1', [$logo->id], 'Product: Kettle');
     expect(callTool($this->token, 'manage_media', ['action' => 'usages', 'id' => $logo->id])['usages'][0]['label'])->toBe('Product: Kettle')
-        ->and(callTool($this->token, 'manage_media', ['action' => 'delete', 'id' => $logo->id]))->toContain('Trash the file first')
         ->and(callTool($this->token, 'manage_media', ['action' => 'trash', 'id' => $logo->id]))->toBe(['trashed' => true, 'id' => $logo->id])
-        ->and(callTool($this->token, 'manage_media', ['action' => 'delete', 'id' => $logo->id]))->toContain('is used by Product: Kettle')
+        ->and(callTool($this->token, 'manage_media', ['action' => 'trash', 'id' => $logo->id]))->toContain('in the trash already')
         ->and(callTool($this->token, 'manage_media', ['action' => 'restore', 'id' => $logo->id]))->toMatchArray(['restored' => true, 'trashed' => false]);
     callTool($this->token, 'manage_media', ['action' => 'trash', 'id' => $logo->id]);
-    expect(callTool($this->token, 'manage_media', ['action' => 'delete', 'id' => $logo->id, 'force' => true]))->toBe(['deleted' => true, 'id' => $logo->id])
-        ->and(Media::withTrashed()->count())->toBe(0);
+    // Never permanently, not even forced: it stays in the trash.
+    expect(callTool($this->token, 'manage_media', ['action' => 'delete', 'id' => $logo->id, 'force' => true]))->toBe('AI agents never delete permanently, so nothing was deleted. It stays in the trash, where it can be restored; a person can delete it for good in the admin.')
+        ->and(Media::withTrashed()->sole()->trashed())->toBeTrue();
 
-    expect(Activity::query()->where('source', 'ai')->pluck('action')->all())->toContain('updated', 'created', 'moved', 'trashed', 'restored', 'deleted');
+    expect(Activity::query()->where('source', 'ai')->pluck('action')->all())->toContain('updated', 'created', 'moved', 'trashed', 'restored');
 });
 
 it('refuses to create a token from the console when AI access is off, but still lists and revokes', function () {

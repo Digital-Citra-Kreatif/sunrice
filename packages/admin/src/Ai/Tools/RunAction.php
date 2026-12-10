@@ -13,10 +13,13 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Resources\Tables\Action;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 
-#[Description('Run one of a resource\'s actions ("publish", "deactivate" …, as get_record or list_records show) on records by id. Row actions run on each record; bulk actions on all of them at once.')]
+#[Description('Run one of a resource\'s actions ("publish", "deactivate" …, as get_record or list_records show) on records by id. Row actions run on each record; bulk actions on all of them at once. Not "delete": use delete_record, which moves records to the trash (AI agents never delete permanently).')]
 final class RunAction extends ResourceTool
 {
     protected string $name = 'run_action';
+
+    /** A resource's own delete actions (a user's Delete…) delete for good: refused. */
+    public const DELETES = ['delete', 'force-delete', 'forceDelete', 'purge'];
 
     public function handle(Request $request): Response
     {
@@ -28,6 +31,9 @@ final class RunAction extends ResourceTool
         $ids = $request->get('ids');
         if (! is_string($key) || ! is_array($ids) || $ids === [] || count($ids) > 100) {
             return Response::error('Send "action" and "ids" (1 to 100 record ids).');
+        }
+        if (in_array($key, self::DELETES, true)) {
+            return $this->neverDelete('delete_record moves a record to the trash where the resource has one; otherwise a person can delete it in the admin.');
         }
         $actions = array_values(array_filter($resource->table()->getActions(), fn (Action $a) => $a->key === $key));
         $action = $actions[0] ?? null;

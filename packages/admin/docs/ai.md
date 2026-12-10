@@ -43,19 +43,52 @@ It works as the user whose email is in `sunrice-admin.ai.local_user` (`SUNRICE_A
 | `list_records` | A resource's list, as its screen shows it: search, filters, sort, pages. |
 | `get_record` | A record's fields (type, label, required, options) and values, and the actions it may run; without an id, the create form. Passwords and secrets are never shown, and password fields are left out. |
 | `save_record` | Create a record, or change one: only the fields sent change. Validated exactly like the screen. Passwords can't be set: a new user is invited to choose their own. |
-| `delete_record` | Delete a record using the resource's `deleteRecord()` and policies (agents are told to ask first). |
-| `run_action` | Run a resource's row or bulk action on records. |
+| `delete_record` | Move a record to the trash using the resource's `deleteRecord()` and policies (agents are told to ask first). Only for resources with a trash (`SoftDeletes`), and the record must be in the trash afterwards, or the delete is rolled back: agents [never delete permanently](#agents-never-delete-permanently). |
+| `run_action` | Run a resource's row or bulk action on records. A `delete` (or `force-delete`, `purge`) action is refused. |
 | `get_settings`, `update_settings` | Read a settings section (secrets show only whether they're set) and change some of its settings, checked as the Settings page checks them and logged. A settings page that gives its fields (`Panel::settingsPage(fields:)`, like the CMS's `seo`) is a section of its key here too, behind the page's permission. |
 | `list_media` | Files and folders of the media library, with ids for media fields. |
 | `upload_media` | Add a file from a public URL or base64 content, with a title, alt text and folder. Every check of an upload in the panel (`UploadMedia`: size, allowed types, no scripts, safe SVGs); URLs on non-standard ports (outside `80`/`443`), on this server, its network or any non-public range are refused ([`PublicAddress`](security.md#fetching-urls-people-give)), the checked address is the one connected to, redirects aren't followed, and downloads abort if they exceed the upload size limit. Needs `sunrice.media.upload`. |
 | `update_media` | Change a file's title, alt text or caption (`sunrice.media.update`). |
-| `manage_media` | Folders (list, create, rename, delete), move files, trash and restore (`sunrice.media.delete`; trashing takes the file offline, so its links stop working and its `url` and `thumbnail` are null until it's restored), where a file is used, and delete a trashed file permanently: refused while content uses it unless `force` (agents are told to ask). |
+| `manage_media` | Folders (list, create, rename, delete), move files, trash and restore (`sunrice.media.delete`; trashing takes the file offline, so its links stop working and its `url` and `thumbnail` are null until it's restored), and where a file is used. Deleting a folder moves what's in it up, so nothing is lost. Deleting a file permanently is refused: it stays in the trash. |
 | `get_activity` | The activity log, including what the agent itself did. |
 | `read_docs` | The developer docs: the panel's (its package's `docs` folder), and those plugins register with `$panel->docs()` (the CMS: its `docs` folder). Pages are `section/page` (`panel/resources`); nothing outside those directories can be read. Needs `sunrice.docs.view`. |
 | `read_error_log` | Recent errors from the Laravel log (the last 2 MB of the three newest `*.log` files), grouped with a count and first and last time, the exception, file and line, the top of the trace, and passwords, tokens and keys masked. Needs `sunrice.ai.error-log` ("Let AI agents read the error log"); config `ai.error_log` turns it off, `ai.log_path` points elsewhere. |
-| `run_command` | One of the artisan commands in `ai.commands`, with options checked against the command (and the list, when given); the output comes back, and an activity line records the command and its option names. Needs `sunrice.ai.run-commands`. |
+| `run_command` | One of the artisan commands in `ai.commands`, with options checked against the command (and the list, when given); the output comes back, and an activity line records the command and its option names. Needs `sunrice.ai.run-commands`. Commands that remove stored data for good are refused even when listed (see below). |
+| `code_backups` | The [code backups](#code-backups) taken before an agent changed code: `list` (newest first), `show` (one manifest and its files), `restore` (puts the files back, backing up the current versions first). Restoring needs the permission the change needed; read-only tokens may list and show. |
 
 They check the same permissions, policies and [who may manage whom](users.md#who-may-manage-whom) as the screens, validate with the same rules (`SaveRecord`, `UpdateSettings`), and write the same activity log lines.
+
+## Agents never delete permanently
+
+Whatever the user asks, the tools refuse to delete anything for good, with one message agents read ("AI agents never delete permanently, so nothing was deleted. It stays in the trash, where it can be restored; a person can delete it for good in the admin." — `Tool::NEVER_DELETE`, `Tool::IN_THE_TRASH`, `Tool::BY_A_PERSON`, `$this->neverDelete()` in your own tools). Moving to a trash is allowed: `delete_record` on resources with `SoftDeletes`, `manage_media` `trash`, the CMS's `cms_trash_entry`. Deleting a media folder stays: its files move up.
+
+`run_command` refuses commands that remove records, files, logs or backups for good, even when `ai.commands` lists them: `RunCommand::PERMANENT_DELETES` names them (`sunrice:activity-prune`, `commerce:prune`, `model:prune`, `queue:flush`, `migrate:fresh` …, some only with an option: `sunrice:orphans --purge`, `sunrice:demo-content --fresh`, `sunrice:optimize-images --no-backup`, or with `media.optimize.backup` off), and any other name with a word like `prune`, `purge`, `wipe`, `flush`, `delete` or `clean` is refused too. Clearing caches (`cache:*`, `view:clear`, `optimize:clear` …) is fine. A person runs the others on the server or from the scheduler.
+
+## Code backups
+
+Before a tool changes code — a Blade template (`cms_write_template`) or a code setting (a `Code` field of a settings section, like the CMS's head and body snippets, through `update_settings`) — `Sunrice\Admin\Ai\CodeBackups` keeps what it replaces:
+
+- in `storage/app/ai-backups/` (private, never under `public/` or `resources/`);
+- one folder per change, `{YYYYMMDD-HHMMSS}-{tool}-{6 random characters}` in UTC, e.g. `20261210-152233-cms_write_template-k3x9qa`;
+- files keep their path from the project root (`resources/views/cms/pages/landing.blade.php`), so restoring by hand is copying them back; a code setting is `settings/{section}/{key}.{ext}` (`.html`, `.css`, `.js`, `.json`, or `.txt`, by the field's language);
+- `manifest.json`: `time` (UTC, ISO 8601), `user` (id, email), `token` (id, name; null for the local agent), `tool`, and per file `path`, `action` (`changed`, `deleted` or `created`), `sha256` and `size` of the kept version (null when the change created the file). A restore's own backup also says which backup it `restores`.
+
+The backup is written first; when it can't be (storage not writable), the change doesn't happen. Backups are never deleted automatically. The tool's answer names the folder, and agents are told to tell the user. Template backups from earlier versions stay in `storage/app/sunrice-cms/template-backups/{Y-m-d_His}/`, without a manifest.
+
+Your own tools that change files back them up the same way, and say where `code_backups` may put them back:
+
+```php
+$folder = app(CodeBackups::class)->backup('shop_write_theme', [
+    ['path' => CodeBackups::relative($file), 'action' => 'changed', 'before' => File::get($file)],
+]); // throws CodeBackupFailed: don't change the file then
+
+app(CodeBackups::class)->restorable(
+    fn (): string => resource_path('views/shop'),             // where files may be put back
+    fn (Authorizable $user): bool => $user->can('shop.theme.edit'), // the permission the change needs
+    fn (string $contents): ?string => null,                   // a check (null: fine)
+    fn (string $path, string $action) => null,                // after each file ("restored" or "removed")
+);
+```
 
 ## Tools from plugins and apps
 
@@ -113,7 +146,7 @@ The section's key is the title's slug; a page's title is its first heading. A di
 ```php
 'commands' => [
     'cache:clear',
-    'sunrice:activity-prune' => ['--days'],
+    'sunrice:media-sizes' => ['--id'],
     'sunrice:publish-scheduled',      // the CMS's
 ],
 ```

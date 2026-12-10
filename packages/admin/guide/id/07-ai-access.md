@@ -22,6 +22,14 @@ Halaman lalu menunjukkan cara menghubungkan: perintah untuk **Claude Code**, dan
 - Semua yang diubahnya dicatat di [log aktivitas](guide:panel/activity-log) atas nama Anda, ditandai **Agen AI** dengan nama tokennya.
 - Asisten yang baik bertanya sebelum menghapus atau menerbitkan; tetap baca rencananya sebelum Anda menyetujui.
 
+## Tidak ada yang dihapus permanen
+
+Asisten tidak pernah menghapus apa pun secara permanen. Saat Anda memintanya menghapus sesuatu, asisten memindahkannya ke tempat sampah, tempat Anda bisa memulihkannya; menghapus permanen tetap keputusan Anda, di admin. Yang tidak punya tempat sampah (pengguna, peran, kiriman formulir) tidak bisa dihapusnya sama sekali, dan asisten tidak akan menjalankan perintah pemeliharaan yang membersihkan catatan, log, atau file lama.
+
+## Perubahan kode dicadangkan
+
+Sebelum asisten mengubah kode — template halaman, atau kode di pengaturan seperti skrip yang ditambahkan ke setiap halaman — asisten menyimpan salinan versi lama di `storage/app/ai-backups/` di server: satu folder per perubahan, dinamai menurut waktu, alat, dan kode pendek (`20261210-152233-cms_write_template-k3x9qa`). Asisten memberi tahu Anda nama foldernya. Untuk membatalkan perubahan, minta asisten memulihkan cadangan itu: versi lama dikembalikan, dan versi saat ini disalin dulu, jadi pembatalannya pun bisa dibatalkan. Cadangan tidak pernah dihapus otomatis.
+
 ## Mencabut token
 
 Daftar menampilkan setiap token, apakah hanya baca, kapan **Terakhir dipakai**, dan kapan **Kedaluwarsa**. Klik **Cabut** di samping token untuk menghentikannya seketika; asisten yang memakainya berhenti bekerja. Buat token baru jika masih diperlukan.

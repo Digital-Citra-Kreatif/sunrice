@@ -22,6 +22,14 @@ The page then shows how to connect: a command for **Claude Code**, and the setti
 - Everything it changes is recorded in the [activity log](guide:panel/activity-log) under your name, marked **AI agent** with the token's name.
 - Good assistants ask before deleting or publishing; still, read what they plan to do before you agree.
 
+## Nothing is deleted for good
+
+An assistant never deletes anything permanently. When you ask it to delete something, it moves it to the trash, where you can restore it; deleting it for good is up to you, in the admin. Things without a trash (users, roles, form submissions) it can't delete at all, and it won't run maintenance commands that clear out old records, logs or files.
+
+## Code changes are backed up
+
+Before an assistant changes code — a page template, or code in the settings such as the scripts added to every page — it keeps a copy of the old version in `storage/app/ai-backups/` on the server: one folder per change, named after the time, the tool and a short code (`20261210-152233-cms_write_template-k3x9qa`). The assistant tells you the folder. To undo a change, ask it to restore that backup: it puts the old version back and first keeps a copy of the current one, so the undo can be undone too. Backups are never deleted automatically.
+
 ## Revoking a token
 
 The list shows each token, whether it's read-only, when it was **Last used** and when it **Expires**. Click **Revoke** next to a token to stop it at once; assistants using it stop working. Create a new one if you still need it.

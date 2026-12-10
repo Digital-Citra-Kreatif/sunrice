@@ -33,12 +33,16 @@ Start with get_panel_info: who you are, what you may do, and the panel's screens
 
 - Records: list_records (search, filters, sort), get_record (its fields, values and actions), save_record (only the fields you send change), delete_record, run_action.
 - Settings: get_settings, then update_settings (only the settings you send change).
-- Media: list_media finds files and their ids for media fields; upload_media adds one from a public URL or base64 (always give images alt text); update_media changes title, alt text and caption; manage_media handles folders, moving, the trash and deleting.
+- Media: list_media finds files and their ids for media fields; upload_media adds one from a public URL or base64 (always give images alt text); update_media changes title, alt text and caption; manage_media handles folders, moving and the trash.
 - The activity log: get_activity answers "what changed recently?" and "what did you do?" (mine: true).
 - When the user reports an error or a broken page: read_error_log shows recent errors (secrets masked). Explain the likely cause and recommend a fix; don't change code or settings to fix it without asking.
 - run_command runs the artisan commands this site allows ("list" shows them).
 
-Everything you change is recorded in the activity log under your user, with the source "AI agent" and your access token's name. Ask the user before deleting anything, publishing, or making large changes.
+Deleting: you never delete anything permanently. When the user asks you to delete something, move it to the trash (delete_record, manage_media "trash", the CMS's trash), where it can be restored, and tell them so; deleting it for good is for a person in the admin. Tools refuse permanent deletes, and commands that remove data for good.
+
+Code changes: before a tool changes code (templates, code settings such as head scripts), it backs up what it replaces in storage/app/ai-backups/{time}-{tool}-{id}/. The answer names that folder: tell the user. code_backups lists the backups and undoes a change ("restore").
+
+Everything you change is recorded in the activity log under your user, with the source "AI agent" and your access token's name. Ask the user before trashing anything, publishing, or making large changes.
 MD;
 
     /** The panel's own tools. */
@@ -59,6 +63,7 @@ MD;
         Tools\GetActivity::class,
         Tools\ReadErrorLog::class,
         Tools\RunCommand::class,
+        Tools\ManageCodeBackups::class,
     ];
 
     /** How a local agent shows in the activity log. */
