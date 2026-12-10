@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.15 (2026-12-10)
+
 - **PDFs can be read on hosts that block `proc_open`.** `read_media` and plugins (the AI assistant's attachments) read PDF text through `pdftotext`, which PHP starts with `proc_open`; RunCloud's PHP-FPM (and most shared hosting) disables it, so PDFs read in the CLI but not on the web. `FileText` now keeps `pdftotext` first when PHP may start processes and the binary is there, and otherwise (or when it fails to start or exits with an error) reads the PDF in PHP with `prinsfrank/pdfparser` (MIT, new dependency of `sunrice/admin`; needs `ext-gd`, `ext-iconv`, `ext-zlib`). The PHP reader takes files up to 20 MB, at most 300 pages, 20 s and 80% of `memory_limit` (`FileText::PDF_MAX_BYTES`, `PDF_MAX_PAGES`, `PDF_SECONDS`); scanned, encrypted and damaged PDFs give the same short messages as before. poppler-utils is now optional. Docs: [AI access → Reading file text](packages/admin/docs/ai.md#reading-file-text).
 - `Sunrice\Admin\Media\FileText` and `FileTextUnavailable` are now `@api` (`readable()`, `page()`, the `TEXT`/`ROW_TYPES`/`BYTES`/`ROWS` constants), since plugins use them.
 
