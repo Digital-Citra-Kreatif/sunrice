@@ -16,9 +16,10 @@ let nextKey = 1;
 
 /**
  * Uploads files one after another into a folder (one request each, so
- * each file gets its own errors), with progress.
+ * each file gets its own errors), with progress. To the Media page's
+ * upload by default; `url` sends them elsewhere (an AI agent's upload link).
  */
-export function useUploads(folderId: number | null, limits: { maxKb: number; accept: string }) {
+export function useUploads(folderId: number | null, limits: { maxKb: number; accept: string }, url: string = adminUrl('media')) {
     const [uploads, setUploads] = React.useState<Upload[]>([]);
     const queue = React.useRef<{ key: number; file: File }[]>([]);
     const running = React.useRef(false);
@@ -35,7 +36,7 @@ export function useUploads(folderId: number | null, limits: { maxKb: number; acc
                 resolve();
             }
         };
-        router.post(adminUrl('media'), { file, folder_id: folderId }, {
+        router.post(url, { file, folder_id: folderId }, {
             forceFormData: true,
             preserveScroll: true,
             preserveState: true,

@@ -30,6 +30,16 @@ Asisten tidak pernah menghapus apa pun secara permanen. Saat Anda memintanya men
 
 Sebelum asisten mengubah kode — template halaman, atau kode di pengaturan seperti skrip yang ditambahkan ke setiap halaman — asisten menyimpan salinan versi lama di `storage/app/ai-backups/` di server: satu folder per perubahan, dinamai menurut waktu, alat, dan kode pendek (`20261210-152233-cms_write_template-k3x9qa`). Asisten memberi tahu Anda nama foldernya. Untuk membatalkan perubahan, minta asisten memulihkan cadangan itu: versi lama dikembalikan, dan versi saat ini disalin dulu, jadi pembatalannya pun bisa dibatalkan. Cadangan tidak pernah dihapus otomatis.
 
+## Memberikan file Anda ke asisten
+
+File yang Anda lampirkan di aplikasi obrolan (Claude, ChatGPT …) tidak sampai ke {panel} dengan sendirinya. Minta asisten memasukkannya ke pustaka media, atau membacanya ("ini daftar harga kami, perbarui produknya"):
+
+1. Asisten mengirimkan **tautan unggah**. Buka saat Anda masuk ke {panel} sebagai diri sendiri; tautan berlaku satu jam dan hanya untuk Anda.
+2. Taruh file di halaman itu, atau klik **Pilih file**: berapa pun jumlahnya, jenis apa pun yang diterima pustaka media (foto, video, audio, PDF, Word, Excel, CSV …). Setiap file menampilkan progresnya.
+3. Beri tahu asisten bahwa sudah selesai. Asisten menemukan file di folder baru **AI uploads** dengan tanggal dan jam, dan bisa membacanya: melihat foto, serta membaca teks, spreadsheet, dan dokumen Word (PDF jika server bisa membacanya).
+
+Asisten yang berjalan di komputer Anda dengan terminal (Claude Code, Cursor) bisa mengunggah file sendiri; halaman Akses AI menampilkan perintahnya.
+
 ## Mencabut token
 
 Daftar menampilkan setiap token, apakah hanya baca, kapan **Terakhir dipakai**, dan kapan **Kedaluwarsa**. Klik **Cabut** di samping token untuk menghentikannya seketika; asisten yang memakainya berhenti bekerja. Buat token baru jika masih diperlukan.
