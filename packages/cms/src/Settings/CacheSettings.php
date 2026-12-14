@@ -395,10 +395,17 @@ final class CacheSettings extends Settings
     }
 
     /** @return array<string, string> collections with pages, by handle */
-    private static function collectionOptions(): array
+    private static function collectionOptions(bool $includeTaxonomyPages = false): array
     {
+        $collections = Collection::query()->whereNotNull('route')->orWhereNotNull('listing_route');
+        if ($includeTaxonomyPages) {
+            $collections->orWhereHas('taxonomies', fn ($query) => $query
+                ->where('sunrice_collection_taxonomy.term_pages', true)
+                ->orWhere('sunrice_collection_taxonomy.index_page', true));
+        }
+
         $options = [];
-        foreach (Collection::query()->where(fn ($q) => $q->whereNotNull('route')->orWhereNotNull('listing_route'))->orderBy('title')->get(['handle', 'title']) as $collection) {
+        foreach ($collections->orderBy('title')->get(['handle', 'title']) as $collection) {
             $options[$collection->handle] = $collection->title;
         }
 
@@ -408,7 +415,7 @@ final class CacheSettings extends Settings
     /** @return array<string, string> public collections and any saved selections that can now only be removed */
     private static function preloadCollectionOptions(): array
     {
-        $options = self::collectionOptions();
+        $options = self::collectionOptions(includeTaxonomyPages: true);
         // A saved handle may have been renamed or lost its public routes. Keep it visible so it can be unchecked.
         foreach ((new self)->preloadExcludedCollections as $handle) {
             $options[$handle] ??= self::said(':handle (no public pages)', ['handle' => $handle]);

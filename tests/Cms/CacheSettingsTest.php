@@ -15,6 +15,7 @@ use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Settings\CacheSettings;
 use Sunrice\Cms\Site\PageCache;
 use Sunrice\Cms\Site\PageCacheHasher;
@@ -102,6 +103,9 @@ it('refuses addresses and parameter names it can\'t use', function () {
 it('lists public collections and localized page types and reloads preload exclusions alongside older settings', function () {
     Collection::query()->create(['handle' => 'internal', 'title' => 'Internal', 'blueprint' => 'post']);
     Collection::query()->create(['handle' => 'catalog', 'title' => 'Our Catalog', 'blueprint' => 'post', 'listing_route' => '/catalog']);
+    $topics = Taxonomy::query()->create(['handle' => 'topics', 'title' => 'Topics']);
+    $resources = Collection::query()->create(['handle' => 'resources', 'title' => 'Resources', 'blueprint' => 'post']);
+    $resources->taxonomies()->attach($topics, ['index_page' => true]);
     saveCache(['exclude' => "/account/*\n/contact", 'collections' => ['blog']]);
     actingAs(adminUser(Panel::ACCESS, 'cms.settings.cache'));
 
@@ -110,7 +114,8 @@ it('lists public collections and localized page types and reloads preload exclus
     app()->setLocale('id');
     $fields = cacheFields();
     expect(collect($fields['preloadExcludedCollections']['options'])->pluck('label', 'value')->all())
-        ->toBe(['blog' => 'Blog', 'catalog' => 'Our Catalog', 'pages' => 'Pages'])
+        ->toBe(['blog' => 'Blog', 'catalog' => 'Our Catalog', 'pages' => 'Pages', 'resources' => 'Resources'])
+        ->and(collect($fields['collections']['options'])->pluck('value')->all())->toBe(['blog', 'catalog', 'pages'])
         ->and(collect($fields['preloadExcludedTypes']['options'])->pluck('label', 'value')->all())
         ->toMatchArray(['home' => 'Beranda', 'listing' => 'Halaman daftar koleksi']);
     app()->setLocale('en');
