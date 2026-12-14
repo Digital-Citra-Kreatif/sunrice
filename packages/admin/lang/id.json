@@ -930,5 +930,8 @@
     ":count files. The agent sees them when you tell it you are done.": ":count file. Agen melihatnya setelah Anda bilang sudah selesai.",
     "Upload files from a terminal (agents with a shell: up to 20 files per request)": "Unggah file dari terminal (agen dengan shell: hingga 20 file per permintaan)",
     "In a chat app, the agent asks for an upload link instead: you open it in the panel and drop your files there.": "Di aplikasi obrolan, agen meminta tautan unggah: Anda membukanya di panel dan menaruh file di sana.",
-    "This upload link is for another user: sign in as the user the AI agent works for.": "Tautan unggah ini untuk pengguna lain: masuk sebagai pengguna yang dilayani agen AI."
+    "This upload link is for another user: sign in as the user the AI agent works for.": "Tautan unggah ini untuk pengguna lain: masuk sebagai pengguna yang dilayani agen AI.",
+    ":filter: :count chosen": ":filter: :count dipilih",
+    "Find in :filter": "Cari di :filter",
+    "Clear filters": "Bersihkan filter"
 }

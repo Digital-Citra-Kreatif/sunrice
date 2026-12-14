@@ -8,13 +8,17 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Sunrice\Admin\Support\FilterValues;
 use Sunrice\Admin\Support\Say;
 
 /**
- * A filter above a resource's list: a select of options, applied to the
+ * A filter above a resource's list: a list of options, applied to the
  * query. By default it matches an attribute; ->query() applies it any way.
+ * One may tick several options (a record matching any of them is listed),
+ * except in ->boolean() and ->single() filters and date ranges.
  *
  *     Filter::make('status')->options(['draft' => 'Draft', 'live' => 'Live']);
+ *     Filter::make('channel')->options([...])->single();   // one at a time
  *     Filter::make('active')->boolean();
  *     Filter::make('role')->options(fn () => Role::pluck('name', 'name')->all())
  *         ->query(fn (Builder $q, string $role) => $q->whereRelation('roles', 'name', $role));
@@ -22,7 +26,11 @@ use Sunrice\Admin\Support\Say;
  *         ->query(fn (Builder $q, string $value) => $q->where('price', '<', 10));
  *     Filter::dateRange('created_at')->label('Created');
  *
- * Values that aren't one of the options are ignored. A date range's value
+ * Values that aren't one of the options are ignored. Several values come
+ * comma-separated (?filters[status]=draft,live) or as an array
+ * (?filters[status][]=draft); one, as before (?filters[status]=draft).
+ * Several match with whereIn on the attribute, or ->query() is called for
+ * each value, OR-ed together (with one value, it's called as it is). A date range's value
  * is "from,to" (dates as 2026-01-31, either may be empty); it matches the
  * attribute's date between them, both days included, or what ->query()
  * does with the value (Filter::range() reads it).
@@ -40,6 +48,8 @@ final class Filter
     private ?Closure $query = null;
 
     private bool $boolean = false;
+
+    private bool $multiple = true;
 
     /** 'select' or 'date_range'. */
     private string $type = 'select';
@@ -59,6 +69,7 @@ final class Filter
     {
         $filter = new self($name);
         $filter->type = 'date_range';
+        $filter->multiple = false;
 
         return $filter;
     }
@@ -109,8 +120,41 @@ final class Filter
     public function boolean(string $yes = 'Yes', string $no = 'No'): self
     {
         $this->boolean = true;
+        $this->multiple = false;
 
         return $this->options(['1' => $yes, '0' => $no]);
+    }
+
+    /** Only one option at a time (a select rather than checkboxes). */
+    public function single(): self
+    {
+        $this->multiple = false;
+
+        return $this;
+    }
+
+    /** Whether one may choose several options at once. */
+    public function isMultiple(): bool
+    {
+        return $this->multiple;
+    }
+
+    /**
+     * The accepted values in what the request gave (a string, comma-separated
+     * values or an array): at most one when it isn't multiple.
+     *
+     * @return list<string>
+     */
+    public function values(mixed $raw): array
+    {
+        if (! $this->multiple) {
+            return is_string($raw) && $this->accepts($raw) ? [$raw] : [];
+        }
+        // The options once, not for each value (a closure may query).
+        $options = $this->resolveOptions();
+        $accepts = fn (string $value): bool => array_key_exists($value, $options);
+
+        return array_values(array_filter(FilterValues::from($raw, $accepts), $accepts));
     }
 
     /** @param Closure(Builder<Model>, string): mixed $query */
@@ -131,12 +175,29 @@ final class Filter
         return array_key_exists($value, $this->resolveOptions());
     }
 
-    /** @param Builder<Model> $builder */
-    public function apply(Builder $builder, string $value): void
+    /**
+     * @param  Builder<Model>  $builder
+     * @param  string|list<string>  $value  one value, or several (for a multiple filter)
+     */
+    public function apply(Builder $builder, string|array $value): void
     {
-        if (! $this->accepts($value)) {
+        $values = $this->values($value);
+        if ($values === []) {
             return;
         }
+        if (count($values) > 1) {
+            $query = $this->query;
+            $query === null
+                ? $builder->whereIn($builder->qualifyColumn($this->name), $values)
+                : $builder->where(function (Builder $any) use ($query, $values): void {
+                    foreach ($values as $one) {
+                        $any->orWhere(fn (Builder $where) => $query($where, $one));
+                    }
+                });
+
+            return;
+        }
+        $value = $values[0];
         if ($this->query !== null) {
             ($this->query)($builder, $value);
 
@@ -153,7 +214,7 @@ final class Filter
         $builder->where($builder->qualifyColumn($this->name), $this->boolean ? $value === '1' : $value);
     }
 
-    /** @return array{name: string, label: string, type: string, options: list<array{value: string, label: string}>} */
+    /** @return array{name: string, label: string, type: string, multiple: bool, options: list<array{value: string, label: string}>} */
     public function toArray(): array
     {
         $options = [];
@@ -161,7 +222,7 @@ final class Filter
             $options[] = ['value' => (string) $value, 'label' => Say::it($label)];
         }
 
-        return ['name' => $this->name, 'label' => Say::it($this->label), 'type' => $this->type, 'options' => $options];
+        return ['name' => $this->name, 'label' => Say::it($this->label), 'type' => $this->type, 'multiple' => $this->multiple, 'options' => $options];
     }
 
     /** @return array<string, string> */

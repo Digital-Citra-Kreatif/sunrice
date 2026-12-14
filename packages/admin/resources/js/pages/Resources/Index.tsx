@@ -8,6 +8,7 @@ import { TrashBanner, TrashTitle } from '@/components/app/trash-view';
 import { SearchInput } from '@/components/app/search-input';
 import { Cell } from '@/components/resources/cell';
 import { forTargets, useConfirm } from '@/components/resources/confirm';
+import { MultiSelectFilter } from '@/components/app/multi-select-filter';
 import { DateRangeFilter } from '@/components/resources/date-range-filter';
 import type { ActionInfo, ColumnInfo, FilterInfo, ResourceInfo, Row } from '@/components/resources/types';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminUrl } from '@/lib/admin-url';
 import { relativeTime } from '@/lib/dashboard';
+import { filterParam, parseFilterParam } from '@/lib/filter-values';
 import { panelLocale, t } from '@/lib/i18n';
 import { toggleColumn, type TablePreferences } from '@/lib/table-preferences';
 import { useTablePreferences } from '@/lib/use-table-preferences';
@@ -34,7 +36,8 @@ interface Props {
     bulkActions: ActionInfo[];
     /** trash: the model goes to the trash when deleted, and the user may look in it (?status=trashed). */
     can: { create: boolean; export: boolean; trash?: boolean };
-    query: { search: string; filters: Record<string, string>; sort: string; status?: string };
+    /** A filter's value, or a multiple filter's values. */
+    query: { search: string; filters: Record<string, FilterValue>; sort: string; status?: string };
     rows: {
         data: Row[];
         total: number;
@@ -57,6 +60,24 @@ interface Props {
 
 const ALL = '__all';
 
+type FilterValue = string | string[];
+
+/** A single filter's value (the first, should it come as a list). */
+function single(value: FilterValue | undefined): string | undefined {
+    return Array.isArray(value) ? value[0] : value;
+}
+
+/** The filters as query parameters: several values comma-separated (filterParam). */
+function filterParams(filters: Record<string, FilterValue>): Record<string, string | string[]> {
+    const params: Record<string, string | string[]> = {};
+    for (const [name, value] of Object.entries(filters)) {
+        const param = Array.isArray(value) ? filterParam(value) : value;
+        if (param !== undefined && param !== '') params[name] = param;
+    }
+
+    return params;
+}
+
 export default function ResourceIndex({ resource, columns: allColumns, filters, rowActions, bulkActions, can, query, rows, perPageOptions, preferences: initialPreferences, links = [], trashedCount = 0 }: Props) {
     useBreadcrumbs([{ label: resource.label }]);
     const [confirm, confirmDialog] = useConfirm();
@@ -73,12 +94,13 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
     /** Reload the list with changed query parameters (back to page 1). */
     const trashed = query.status === 'trashed';
     const now = new Date();
-    const visit = (changes: Partial<{ search: string; filters: Record<string, string>; sort: string; per_page: number; status: string }>) => {
+    const visit = (changes: Partial<{ search: string; filters: Record<string, FilterValue>; sort: string; per_page: number; status: string }>) => {
         const params = { search: query.search, filters: query.filters, sort: query.sort, per_page: rows.perPage, status: query.status ?? '', ...changes };
+        const filterQuery = filterParams(params.filters);
         router.get(base, {
             ...(params.status ? { status: params.status } : {}),
             ...(params.search ? { search: params.search } : {}),
-            ...(Object.keys(params.filters).length ? { filters: params.filters } : {}),
+            ...(Object.keys(filterQuery).length ? { filters: filterQuery } : {}),
             sort: params.sort,
             per_page: params.per_page,
         }, { preserveState: true, preserveScroll: true, replace: true });
@@ -121,7 +143,9 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
     const exportUrl = () => {
         const params = new URLSearchParams();
         if (query.search) params.set('search', query.search);
-        Object.entries(query.filters).forEach(([name, value]) => params.set(`filters[${name}]`, value));
+        Object.entries(filterParams(query.filters)).forEach(([name, value]) => Array.isArray(value)
+            ? value.forEach((one) => params.append(`filters[${name}][]`, one))
+            : params.set(`filters[${name}]`, value));
         params.set('sort', query.sort);
         return `${base}/export?${params.toString()}`;
     };
@@ -152,16 +176,24 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
             <div className="flex flex-wrap items-center gap-2">
                 <SearchInput value={query.search} onSearch={(search) => visit({ search })} aria-label={t('Search')} placeholder={t('Search…')} />
                 {filters.map((filter) => filter.type === 'date_range' ? (
-                    <DateRangeFilter key={filter.name} filter={filter} value={query.filters[filter.name]} onChange={(value) => {
+                    <DateRangeFilter key={filter.name} filter={filter} value={single(query.filters[filter.name])} onChange={(value) => {
                         const next = { ...query.filters };
                         if (value === '') delete next[filter.name];
                         else next[filter.name] = value;
                         visit({ filters: next });
                     }} />
+                ) : filter.multiple ? (
+                    <MultiSelectFilter key={filter.name} label={filter.label} options={filter.options} value={parseFilterParam(query.filters[filter.name])}
+                        onChange={(values) => {
+                            const next = { ...query.filters };
+                            if (values.length === 0) delete next[filter.name];
+                            else next[filter.name] = values;
+                            visit({ filters: next });
+                        }} />
                 ) : (
                     <Select
                         key={filter.name}
-                        value={query.filters[filter.name] ?? ALL}
+                        value={single(query.filters[filter.name]) ?? ALL}
                         onValueChange={(value) => {
                             const next = { ...query.filters };
                             if (value === ALL) delete next[filter.name];

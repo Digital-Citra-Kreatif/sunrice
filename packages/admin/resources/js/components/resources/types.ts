@@ -23,6 +23,8 @@ export interface FilterInfo {
     label: string;
     /** A select of options, or two dates ("from,to"). */
     type: 'select' | 'date_range';
+    /** Several options may be ticked at once (checkboxes, then Apply); false for ->single(), ->boolean() and date ranges. */
+    multiple?: boolean;
     options: { value: string; label: string }[];
 }
 

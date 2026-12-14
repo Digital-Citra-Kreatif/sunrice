@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, Columns3, Trash2, X } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { DatePicker } from '@/components/app/date-picker';
+import { MultiSelectFilter } from '@/components/app/multi-select-filter';
 import { PageHeader } from '@/components/app/page-header';
 import { SearchInput } from '@/components/app/search-input';
 import { useConfirm } from '@/components/resources/confirm';
@@ -45,12 +46,13 @@ interface Row {
 
 interface Query {
     search: string;
-    source: string | null;
-    type: string | null;
-    action: string | null;
+    /** Source, type, action and who: none (everything), one or several. */
+    source: string[];
+    type: string[];
+    action: string[];
     perPage: number;
     subject: string | null;
-    user: string | null;
+    user: string[];
     from: string | null;
     to: string | null;
     /** An address, or the start of one ("192.168."). */
@@ -76,8 +78,6 @@ interface Props {
 /** The columns one may hide (When always shows). */
 const COLUMNS = ['who', 'what', 'details', 'ip'] as const;
 
-const ALL = '__all';
-
 /** A source's name in the user's language; an unknown one as it is. */
 function sourceLabel(source: string): string {
     switch (source) {
@@ -98,7 +98,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
     const shown = preferences.columns ?? [...COLUMNS];
     const show = (column: (typeof COLUMNS)[number]) => shown.includes(column);
     const columnLabel: Record<(typeof COLUMNS)[number], string> = { who: t('Who'), what: t('What'), details: t('Details'), ip: t('IP address') };
-    const filtered = Boolean(query.search || query.source || query.type || query.action || query.from || query.to || query.ip || query.user);
+    const filtered = Boolean(query.search || query.source.length || query.type.length || query.action.length || query.from || query.to || query.ip || query.user.length);
     // Showing one item's history: which one, from its lines.
     const first = rows.data[0];
     const historyOf = query.subject && first ? `${first.typeLabel.toLowerCase()} ${first.subject ?? ''}`.trim() : null;
@@ -131,35 +131,14 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
             <div className="flex flex-wrap items-center gap-2">
                 <SearchInput className="sm:w-64" value={query.search} onSearch={(search) => visit({ search })}
                     aria-label={t('Search the activity log')} placeholder={t('Search names, actions or IP…')} />
-                <Select value={query.source ?? ALL} onValueChange={(value) => visit({ source: value === ALL ? null : value })}>
-                    <SelectTrigger aria-label={t('Source')} className="w-36"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>{t('All sources')}</SelectItem>
-                        {sources.map((source) => <SelectItem key={source} value={source}>{sourceLabel(source)}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <Select value={query.user ?? ALL} onValueChange={(value) => visit({ user: value === ALL ? null : value })}>
-                    <SelectTrigger aria-label={t('Who')} className="w-40"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>{t('Anyone')}</SelectItem>
-                        {query.user && !people.some((person) => person.value === query.user) && <SelectItem value={query.user}>{t('One person')}</SelectItem>}
-                        {people.map((person) => <SelectItem key={person.value} value={person.value}>{person.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <Select value={query.type ?? ALL} onValueChange={(value) => visit({ type: value === ALL ? null : value, subject: null })}>
-                    <SelectTrigger aria-label={t('Type')} className="w-40"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>{t('Everything')}</SelectItem>
-                        {types.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-                <Select value={query.action ?? ALL} onValueChange={(value) => visit({ action: value === ALL ? null : value })}>
-                    <SelectTrigger aria-label={t('Action')} className="w-44"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={ALL}>{t('Any action')}</SelectItem>
-                        {actions.map((action) => <SelectItem key={action.value} value={action.value}>{action.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
+                <MultiSelectFilter label={t('Source')} value={query.source} onChange={(source) => visit({ source })}
+                    options={sources.map((source) => ({ value: source, label: sourceLabel(source) }))} />
+                <MultiSelectFilter label={t('Who')} value={query.user} onChange={(user) => visit({ user })}
+                    options={people} />
+                <MultiSelectFilter label={t('Type')} value={query.type} onChange={(type) => visit({ type, subject: null })}
+                    options={types} />
+                <MultiSelectFilter label={t('Action')} value={query.action} onChange={(action) => visit({ action })}
+                    options={actions} />
                 <div className="flex items-center gap-2">
                     <DatePicker className="w-36" placeholder={t('From')} value={query.from} onChange={(from) => visit({ from })} />
                     <DatePicker className="w-36" placeholder={t('To')} value={query.to} onChange={(to) => visit({ to })} />
@@ -172,6 +151,11 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                 {query.subject && (
                     <Button variant="secondary" size="sm" onClick={() => visit({ subject: null })}>
                         {historyOf ? t('History of :item', { item: historyOf }) : t('History of one item')}<X />
+                    </Button>
+                )}
+                {(query.source.length > 0 || query.type.length > 0 || query.action.length > 0 || query.user.length > 0 || query.from || query.to) && (
+                    <Button variant="ghost" size="sm" onClick={() => visit({ source: [], type: [], action: [], user: [], from: null, to: null, subject: null })}>
+                        <X /> {t('Clear filters')}
                     </Button>
                 )}
                 <DropdownMenu>
@@ -210,7 +194,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                                 <TableCell className="align-top whitespace-nowrap text-muted-foreground">{row.at ? new Date(row.at).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : ''}</TableCell>
                                 {show('who') && <TableCell className="align-top">
                                     {row.userId ? (
-                                        <button type="button" className="text-left hover:underline" onClick={() => visit({ user: row.userId })}>{row.user}</button>
+                                        <button type="button" className="text-left hover:underline" onClick={() => visit({ user: [row.userId as string] })}>{row.user}</button>
                                     ) : <span>{row.user ?? (row.source === 'system' ? t('System') : t('Someone not signed in'))}</span>}
                                     <div className="mt-0.5 flex flex-wrap gap-1">
                                         {showsSourceBadge(row) && <Badge variant={row.source === 'security' ? 'warning' : 'secondary'}>{sourceLabel(row.source)}{row.via ? ` · ${row.via}` : ''}</Badge>}

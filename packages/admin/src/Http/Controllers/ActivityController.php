@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Http\Controllers;
 
+use Closure;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Preferences\Preferences;
 use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Support\FilterValues;
 use Sunrice\Admin\Support\Like;
 use Sunrice\Admin\Support\Say;
 use Throwable;
@@ -57,6 +59,22 @@ final class ActivityController
             : $query->whereLike('ip_address', Like::escape($ip).'%');
     }
 
+    /**
+     * A rule for a filter of one or several values (FilterValues): each must pass the check.
+     *
+     * @param  Closure(string): bool  $check
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    private static function many(Closure $check): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($check): void {
+            $values = FilterValues::from($value);
+            if ((! is_string($value) && ! is_array($value)) || count(array_filter($values, fn (string $one) => ! $check($one))) > 0) {
+                $fail(__('validation.in', ['attribute' => $attribute]));
+            }
+        };
+    }
+
     /** Whether a search could be (the start of) an IP address: digits with dots, or hex with colons. */
     private static function looksLikeIp(string $text): bool
     {
@@ -71,26 +89,30 @@ final class ActivityController
         /** @var array<string, mixed> $query */
         $query = $request->validate([
             'search' => ['nullable', 'string', 'max:200'],
-            'source' => ['nullable', Rule::in(ActivityLog::SOURCES)],
-            'type' => ['nullable', 'string', 'max:60'],
-            'action' => ['nullable', 'string', 'max:100'],
+            // Source, type, action and who take several values: "ai,admin" or source[]=ai&source[]=admin.
+            'source' => ['nullable', self::many(fn (string $v) => in_array($v, ActivityLog::SOURCES, true))],
+            'type' => ['nullable', self::many(fn (string $v) => mb_strlen($v) <= 60)],
+            'action' => ['nullable', self::many(fn (string $v) => mb_strlen($v) <= 100)],
             'per_page' => ['nullable', 'integer', Rule::in(self::PER_PAGE_OPTIONS)],
             'subject' => ['nullable', 'string', 'max:64'],
-            'user' => ['nullable', 'string', 'max:64'],
+            'user' => ['nullable', self::many(fn (string $v) => mb_strlen($v) <= 64)],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'ip' => ['nullable', 'string', 'max:45', 'regex:/^[0-9A-Fa-f:.]+$/'],
         ]);
         $text = fn (string $key): ?string => is_string($query[$key] ?? null) && trim($query[$key]) !== '' ? trim($query[$key]) : null;
+        $many = fn (string $key): array => FilterValues::from($query[$key] ?? null);
+        [$sources, $types, $actions, $users] = [$many('source'), $many('type'), $many('action'), $many('user')];
         $search = $text('search');
         $perPage = is_numeric($query['per_page'] ?? null) ? (int) $query['per_page'] : self::PER_PAGE;
 
         $page = Activity::query()
-            ->when($text('source'), fn (Builder $q, string $v) => $q->where('source', $v))
-            ->when($text('type'), fn (Builder $q, string $v) => $q->where('subject_type', $v))
-            ->when($text('action'), fn (Builder $q, string $v) => $q->where('action', $v))
-            ->when($text('type') !== null ? $text('subject') : null, fn (Builder $q, string $v) => $q->where('subject_id', $v))
-            ->when($text('user'), fn (Builder $q, string $v) => $q->where('user_id', $v))
+            ->when($sources !== [], fn (Builder $q) => $q->whereIn('source', $sources))
+            ->when($types !== [], fn (Builder $q) => $q->whereIn('subject_type', $types))
+            ->when($actions !== [], fn (Builder $q) => $q->whereIn('action', $actions))
+            // One item's history: of one type.
+            ->when(count($types) === 1 ? $text('subject') : null, fn (Builder $q, string $v) => $q->where('subject_id', $v))
+            ->when($users !== [], fn (Builder $q) => $q->whereIn('user_id', $users))
             ->when($text('from'), fn (Builder $q, string $v) => $q->where('created_at', '>=', now()->parse($v)->startOfDay()))
             ->when($text('to'), fn (Builder $q, string $v) => $q->where('created_at', '<=', now()->parse($v)->endOfDay()))
             ->when($text('ip'), fn (Builder $q, string $v) => self::whereIp($q, $v))
@@ -104,18 +126,18 @@ final class ActivityController
             ->paginate($perPage)
             ->withQueryString();
 
-        $types = [];
+        $typeOptions = [];
         foreach (Activity::query()->distinct()->orderBy('subject_type')->pluck('subject_type') as $type) {
             if (is_string($type)) {
-                $types[] = ['value' => $type, 'label' => $this->typeLabel($type)];
+                $typeOptions[] = ['value' => $type, 'label' => $this->typeLabel($type)];
             }
         }
         // Two types with one name ("Menu": the menus resource and the CMS's menu links): tell them apart.
-        $counts = array_count_values(array_column($types, 'label'));
-        foreach ($types as $index => $type) {
+        $counts = array_count_values(array_column($typeOptions, 'label'));
+        foreach ($typeOptions as $index => $type) {
             if ($counts[$type['label']] > 1) {
                 $resource = $this->panel->getResources()[$type['value']] ?? null;
-                $types[$index]['label'] = $resource !== null && $resource->class::navigationLabel() !== $type['label']
+                $typeOptions[$index]['label'] = $resource !== null && $resource->class::navigationLabel() !== $type['label']
                     ? $resource->class::navigationLabel()
                     : "{$type['label']} ({$type['value']})";
             }
@@ -130,29 +152,29 @@ final class ActivityController
             ->map(fn (Activity $line) => ['value' => (string) $line->user_id, 'label' => $line->user_name ?? ('#'.$line->user_id)])
             ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
 
-        $actions = [];
+        $actionOptions = [];
         foreach (Activity::query()->distinct()->orderBy('action')->limit(500)->pluck('action') as $action) {
             if (is_string($action)) {
-                $actions[] = ['value' => $action, 'label' => Activity::verb($action)];
+                $actionOptions[] = ['value' => $action, 'label' => Activity::verb($action)];
             }
         }
 
         return Inertia::render('Activity/Index', [
             'query' => [
                 'search' => $search ?? '',
-                'source' => $text('source'),
-                'type' => $text('type'),
-                'action' => $text('action'),
+                'source' => $sources,
+                'type' => $types,
+                'action' => $actions,
                 'perPage' => $perPage,
-                'subject' => $text('subject'),
-                'user' => $text('user'),
+                'subject' => count($types) === 1 ? $text('subject') : null,
+                'user' => $users,
                 'from' => $text('from'),
                 'to' => $text('to'),
                 'ip' => $text('ip'),
             ],
             'preferences' => ['key' => self::PREFERENCES, ...app(Preferences::class)->table($user, self::PREFERENCES)],
-            'types' => $types,
-            'actions' => $actions,
+            'types' => $typeOptions,
+            'actions' => $actionOptions,
             'people' => $names,
             'sources' => ActivityLog::SOURCES,
             'perPageOptions' => self::PER_PAGE_OPTIONS,

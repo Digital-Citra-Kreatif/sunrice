@@ -23,7 +23,7 @@ final class ListQuery
 
     public string $search = '';
 
-    /** @var array<string, string> */
+    /** @var array<string, string|list<string>> a value, or the values of a multiple filter */
     public array $filters = [];
 
     public string $sort;
@@ -43,9 +43,9 @@ final class ListQuery
             if ($filter->name === 'trashed' && ! $allowTrashed) {
                 continue;
             }
-            $value = is_array($filters) ? ($filters[$filter->name] ?? null) : null;
-            if (is_string($value) && $filter->accepts($value)) {
-                $this->filters[$filter->name] = $value;
+            $values = $filter->values(is_array($filters) ? ($filters[$filter->name] ?? null) : null);
+            if ($values !== []) {
+                $this->filters[$filter->name] = $filter->isMultiple() ? $values : $values[0];
             }
         }
 
@@ -139,7 +139,7 @@ final class ListQuery
         return $query->withoutGlobalScope(SoftDeletingScope::class)->whereNotNull($query->qualifyColumn(is_string($column) ? $column : 'deleted_at'));
     }
 
-    /** @return array{search: string, filters: array<string, string>, sort: string, status: string} */
+    /** @return array{search: string, filters: array<string, string|list<string>>, sort: string, status: string} */
     public function state(): array
     {
         return ['search' => $this->search, 'filters' => $this->filters, 'sort' => $this->sort, 'status' => $this->trashed ? 'trashed' : ''];
