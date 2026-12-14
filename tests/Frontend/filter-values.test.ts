@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filterParam, filterSummary, parseFilterParam, sameValues, toggleFilterValue } from '../../packages/admin/resources/js/lib/filter-values.ts';
+import { filterParam, filterSelection, filterSummary, parseFilterParam, sameValues, toggleAllFilterValues, toggleFilterValue } from '../../packages/admin/resources/js/lib/filter-values.ts';
 import { queryParams } from '../../packages/admin/resources/js/lib/query-params.ts';
 import { loadAdminModule, render } from './support/render.ts';
 
@@ -53,4 +53,36 @@ test('the filter button names the filter and what is chosen', async () => {
     const two = render(MultiSelectFilter, { label: 'Source', options: sources, value: ['ai', 'admin'], onChange: () => undefined, className: 'w-44' });
     assert.match(two, /aria-label="Source: 2 chosen"/);
     assert.match(two, /w-44/);
+});
+
+test('select all says all, some or none of the options are ticked, and how many', () => {
+    assert.deepEqual(filterSelection([], sources), { state: false, count: 0, total: 3 });
+    assert.deepEqual(filterSelection(['ai'], sources), { state: 'indeterminate', count: 1, total: 3 });
+    assert.deepEqual(filterSelection(['system', 'admin', 'ai'], sources), { state: true, count: 3, total: 3 });
+    // A value no option has is not counted.
+    assert.deepEqual(filterSelection(['gone'], sources), { state: false, count: 0, total: 3 });
+    assert.deepEqual(filterSelection([], []), { state: false, count: 0, total: 0 });
+});
+
+test('select all ticks every option, in order, and unticks them all when all are', () => {
+    assert.deepEqual(toggleAllFilterValues([], sources, sources), ['admin', 'ai', 'system']);
+    assert.deepEqual(toggleAllFilterValues(['system'], sources, sources), ['admin', 'ai', 'system']);
+    assert.deepEqual(toggleAllFilterValues(['admin', 'ai', 'system'], sources, sources), []);
+});
+
+test('select all on the options shown keeps the ticked ones that are hidden', () => {
+    const shown = sources.filter((option) => option.label.includes('A'));
+    assert.deepEqual(toggleAllFilterValues(['system'], shown, sources), ['admin', 'ai', 'system']);
+    assert.deepEqual(toggleAllFilterValues(['admin', 'ai', 'system'], shown, sources), ['system']);
+    assert.deepEqual(filterSelection(['admin', 'ai'], shown).state, true);
+});
+
+test('a checkbox with some chosen is mixed, and shows a dash', async () => {
+    const { Checkbox } = await loadAdminModule<{ Checkbox: Parameters<typeof render>[0] }>('components/ui/checkbox.tsx');
+    const mixed = render(Checkbox, { checked: 'indeterminate', 'aria-label': 'Select all' });
+    assert.match(mixed, /aria-checked="mixed"/);
+    assert.match(mixed, /data-state="indeterminate"/);
+    assert.match(mixed, /lucide-minus/);
+    assert.match(render(Checkbox, { checked: true }), /aria-checked="true"/);
+    assert.match(render(Checkbox, { checked: false }), /aria-checked="false"/);
 });
