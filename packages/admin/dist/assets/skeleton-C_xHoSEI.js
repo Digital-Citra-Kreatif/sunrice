@@ -1,0 +1,1 @@
+import{j as t}from"./app-CwnFgnU4.js";import{a as o}from"./index-DnG2U0su.js";function a({className:e,...s}){return t.jsx("div",{"data-slot":"skeleton",className:o("sunrice-shimmer rounded-md bg-accent",e),...s})}export{a as S};

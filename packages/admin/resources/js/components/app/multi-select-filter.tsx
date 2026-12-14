@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { type FilterOption, filterSummary, sameValues, toggleFilterValue } from '@/lib/filter-values';
+import { type FilterOption, filterSelection, filterSummary, sameValues, toggleAllFilterValues, toggleFilterValue } from '@/lib/filter-values';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -17,9 +17,14 @@ const FIND_FROM = 8;
  * (Clear chooses none, which lists everything). The button says the label,
  * the option when one is chosen, or how many.
  *
+ * With two or more options, a tri-state "Select all" box heads the list
+ * (ticked, a dash when some are, empty when none) with "3 of 8": it ticks
+ * them all, or unticks them all when all are. While searching it acts on the
+ * options shown ("Select all shown"). It changes the draft; Apply applies.
+ *
  * Restyle it with `className` (the button) and `contentClassName` (the
  * panel), or through its `data-slot`s: multi-select-filter,
- * multi-select-filter-content, -options, -option and -actions.
+ * multi-select-filter-content, -all, -count, -options, -option and -actions.
  */
 export function MultiSelectFilter({ label, options, value, onChange, className, contentClassName, id }: {
     /** What is filtered ("Source"): the button's text and the panel's name. */
@@ -40,7 +45,9 @@ export function MultiSelectFilter({ label, options, value, onChange, className, 
     const summary = filterSummary(value, options);
     // A value no option has (a link to someone no longer listed): kept and shown.
     const all = [...options, ...value.filter((v) => !options.some((option) => option.value === v)).map((v) => ({ value: v, label: v }))];
-    const shown = find.trim() === '' ? all : all.filter((option) => option.label.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase()));
+    const finding = find.trim() !== '';
+    const shown = finding ? all.filter((option) => option.label.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase())) : all;
+    const selection = filterSelection(draft, shown);
 
     const toggleOpen = (next: boolean) => {
         if (next) {
@@ -70,6 +77,17 @@ export function MultiSelectFilter({ label, options, value, onChange, className, 
             <PopoverContent align="start" data-slot="multi-select-filter-content" aria-label={label} className={cn('flex w-64 flex-col gap-2 p-2', contentClassName)}>
                 {all.length > FIND_FROM && (
                     <Input value={find} onChange={(event) => setFind(event.target.value)} placeholder={t('Search…')} aria-label={t('Find in :filter', { filter: label })} className="h-8" />
+                )}
+                {shown.length > 1 && (
+                    <label htmlFor={`${base}-all`} data-slot="multi-select-filter-all"
+                        className="flex cursor-pointer items-center gap-2 rounded-md border-b px-2 py-1.5 text-sm font-medium hover:bg-accent hover:text-accent-foreground">
+                        <Checkbox id={`${base}-all`} checked={selection.state} aria-describedby={`${base}-count`}
+                            onCheckedChange={() => setDraft((current) => toggleAllFilterValues(current, shown, all))} />
+                        <span className="truncate">{finding ? t('Select all shown') : t('Select all')}</span>
+                        <span id={`${base}-count`} data-slot="multi-select-filter-count" className="ml-auto shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                            {t(':count of :total', { count: selection.count, total: selection.total })}
+                        </span>
+                    </label>
                 )}
                 <div role="group" aria-label={label} data-slot="multi-select-filter-options" className="flex max-h-64 flex-col overflow-y-auto">
                     {shown.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('Nothing matches.')}</p>}

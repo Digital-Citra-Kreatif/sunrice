@@ -933,5 +933,8 @@
     "This upload link is for another user: sign in as the user the AI agent works for.": "Tautan unggah ini untuk pengguna lain: masuk sebagai pengguna yang dilayani agen AI.",
     ":filter: :count chosen": ":filter: :count dipilih",
     "Find in :filter": "Cari di :filter",
+    "Select all": "Pilih semua",
+    "Select all shown": "Pilih semua yang tampil",
+    ":count of :total": ":count dari :total",
     "Clear filters": "Bersihkan filter"
 }

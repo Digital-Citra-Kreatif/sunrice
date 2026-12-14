@@ -46,3 +46,30 @@ export function filterSummary(values: readonly string[], options: readonly Filte
 export function sameValues(a: readonly string[], b: readonly string[]): boolean {
     return a.length === b.length && a.every((value) => b.includes(value));
 }
+
+/**
+ * How many of these options are ticked, for a "Select all" box: true when
+ * all of them, 'indeterminate' when some, false when none (or no options).
+ */
+export function filterSelection(values: readonly string[], options: readonly FilterOption[]): { state: boolean | 'indeterminate'; count: number; total: number } {
+    const count = options.filter((option) => values.includes(option.value)).length;
+    const total = options.length;
+
+    return { state: count === 0 || total === 0 ? false : count === total ? true : 'indeterminate', count, total };
+}
+
+/**
+ * The values with these options (the ones shown, say) all ticked, or all
+ * unticked when every one already is; values outside them are kept. In the
+ * order of `order` (all the filter's options).
+ */
+export function toggleAllFilterValues(values: readonly string[], options: readonly FilterOption[], order: readonly FilterOption[]): string[] {
+    const scope = options.map((option) => option.value);
+    const next = filterSelection(values, options).state === true
+        ? values.filter((value) => !scope.includes(value))
+        : [...new Set([...values, ...scope])];
+    const position = order.map((option) => option.value);
+    const rank = (value: string) => (position.indexOf(value) === -1 ? position.length : position.indexOf(value));
+
+    return next.sort((a, b) => rank(a) - rank(b));
+}
