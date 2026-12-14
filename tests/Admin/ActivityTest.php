@@ -177,12 +177,44 @@ it('filters by action and pages by the chosen size', function () {
 
     get('/admin/activity?action=deleted')->assertInertia(fn (Assert $page) => $page
         ->where('rows.total', 10)
-        ->where('query.action', 'deleted')
+        ->where('query.action', ['deleted'])
         ->where('actions', fn ($actions) => collect($actions)->contains(['value' => 'deleted', 'label' => 'deleted']) && collect($actions)->contains(['value' => 'created', 'label' => 'created']))
         ->where('query.perPage', 50)
         ->where('perPageOptions', [25, 50, 100, 200]));
     get('/admin/activity?per_page=25')->assertInertia(fn (Assert $page) => $page->where('query.perPage', 25)->where('rows.lastPage', 2)->has('rows.data', 25));
     get('/admin/activity?per_page=7')->assertSessionHasErrors('per_page');
+});
+
+it('filters by several sources, types, actions and people at once, and single-value links still work', function () {
+    actingAs($this->admin);
+    $log = app(ActivityLog::class);
+    $log->record('created', 'products', 1, 'Kettle');
+    $log->record('deleted', 'products', 2, 'Toaster');
+    $log->record('updated', 'pages', 3, 'About');
+    $log->record('updated', 'posts', 4, 'News');
+    $log->withSource('ai', 'Claude', fn () => $log->record('created', 'pages', 5, 'Contact'));
+    Activity::query()->create(['source' => 'system', 'action' => 'created', 'subject_type' => 'products', 'subject_label' => 'Nightly', 'created_at' => now()]);
+    $labels = fn (string $query) => collect(get('/admin/activity?'.$query)->assertOk()->viewData('page')['props']['rows']['data'])->pluck('subject')->sort()->values()->all();
+
+    expect($labels('source=ai,system'))->toBe(['Contact', 'Nightly'])
+        ->and($labels('source[]=ai&source[]=system'))->toBe(['Contact', 'Nightly'])
+        ->and($labels('source=ai'))->toBe(['Contact'])
+        ->and($labels('type=pages,posts'))->toBe(['About', 'Contact', 'News'])
+        ->and($labels('type=pages,posts&action=created'))->toBe(['Contact'])
+        ->and($labels('action=created,deleted&source=admin'))->toBe(['Kettle', 'Toaster'])
+        ->and($labels("user={$this->admin->id},999"))->toBe(['About', 'Contact', 'Kettle', 'News', 'Toaster']);
+
+    get('/admin/activity?source=ai,admin&type=pages,posts')->assertInertia(fn (Assert $page) => $page
+        ->where('query.source', ['ai', 'admin'])
+        ->where('query.type', ['pages', 'posts'])
+        ->where('query.action', [])
+        ->where('query.subject', null));
+    // One item's history needs one type.
+    get('/admin/activity?type=pages&subject=3')->assertInertia(fn (Assert $page) => $page->where('rows.total', 1)->where('query.subject', '3'));
+    get('/admin/activity?type=pages,posts&subject=3')->assertInertia(fn (Assert $page) => $page->where('rows.total', 3)->where('query.subject', null));
+    get('/admin/activity?source=ai,nope')->assertSessionHasErrors('source');
+    get('/admin/activity?source[]=ai&source[]=nope')->assertSessionHasErrors('source');
+    get('/admin/activity?action='.str_repeat('x', 101))->assertSessionHasErrors('action');
 });
 
 it('filters by IP address, exactly or by its start, from the filter or the search, security events too', function () {

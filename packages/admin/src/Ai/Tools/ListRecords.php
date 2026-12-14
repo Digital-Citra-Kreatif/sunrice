@@ -60,7 +60,7 @@ final class ListRecords extends ResourceTool
         return [
             'resource' => $schema->string()->description('The resource\'s key, from get_panel_info.')->required(),
             'search' => $schema->string(),
-            'filters' => $schema->object()->description('Filter name => option value.'),
+            'filters' => $schema->object()->description('Filter name => option value; several values of a multiple filter comma-separated ("draft,live") or as a list.'),
             'sort' => $schema->string()->description('A sortable column, "-" first for descending.'),
             'page' => $schema->integer(),
             'per_page' => $schema->integer()->description('Up to 100; 25 by default.'),

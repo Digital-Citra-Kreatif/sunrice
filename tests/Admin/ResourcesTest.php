@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -11,6 +12,7 @@ use Sunrice\Admin\Resources\Forms\RichText;
 use Sunrice\Admin\Resources\Forms\Select;
 use Sunrice\Admin\Resources\Forms\TextInput;
 use Sunrice\Admin\Resources\Tables\Action;
+use Sunrice\Admin\Resources\Tables\Filter;
 use Sunrice\Tests\Admin\Fixtures\CatalogResource;
 use Sunrice\Tests\Admin\Fixtures\Category;
 use Sunrice\Tests\Admin\Fixtures\Product;
@@ -302,6 +304,66 @@ it('keeps only the editor\'s formatting in rich text', function () {
     $id = Product::query()->where('sku', 'S-1')->value('id');
     put("/admin/shop/catalog/{$id}", ['name' => 'Saw', 'description' => '<p></p>'])->assertSessionHasNoErrors();
     expect(Product::query()->whereKey($id)->value('description'))->toBeNull();
+});
+
+it('filters by several values of an options filter, comma-separated or as a list, and single values still work', function () {
+    product(['name' => 'Draft one', 'price' => 5]);
+    product(['name' => 'Live one', 'status' => 'live', 'price' => 20]);
+    product(['name' => 'Hidden', 'status' => 'archived']);
+    shopUser('view', 'export');
+
+    $names = fn (string $query) => array_column(get('/admin/shop/products?'.$query)->viewData('page')['props']['rows']['data'], 'title');
+
+    expect($names('filters[status]=draft,live'))->toBe(['Draft one', 'Live one'])
+        ->and($names('filters[status][]=draft&filters[status][]=live'))->toBe(['Draft one', 'Live one'])
+        ->and($names('filters[status]=live'))->toBe(['Live one'])
+        ->and($names('filters[status]=live,bogus'))->toBe(['Live one']) // unknown values are dropped
+        ->and($names('filters[status]=archived'))->toBe(['Draft one', 'Live one']) // not an option: no filter
+        ->and($names('filters[status]=live&filters[price]=cheap'))->toBe([])
+        ->and($names('filters[active]=0,1'))->toBe(['Draft one', 'Live one']); // a boolean takes one value
+
+    get('/admin/shop/products?filters[status]=draft,live,draft')->assertInertia(fn (Assert $page) => $page
+        ->where('query.filters', ['status' => ['draft', 'live']])
+        ->where('filters.0.multiple', true)
+        ->where('filters.1.multiple', false));
+    get('/admin/shop/products?filters[status]=live')->assertInertia(fn (Assert $page) => $page->where('query.filters', ['status' => ['live']]));
+
+    $csv = get('/admin/shop/products/export?filters[status]=draft,live')->assertOk()->streamedContent();
+    expect($csv)->toContain('Draft one')->toContain('Live one');
+});
+
+it('ors a query filter over its values, calls it as before with one, and keeps single filters to one', function () {
+    $cheap = product(['name' => 'Cheap', 'price' => 5]);
+    $dear = product(['name' => 'Dear', 'price' => 50]);
+    product(['name' => 'Middle', 'price' => 20]);
+    $calls = [];
+    $filter = Filter::make('price')->options(['cheap' => 'Cheap', 'dear' => 'Dear'])
+        ->query(function (Builder $query, string $value) use (&$calls) {
+            $calls[] = $value;
+            $value === 'cheap' ? $query->where('price', '<', 10) : $query->where('price', '>', 40);
+        });
+    $names = function (string|array $value) use ($filter): array {
+        $query = Product::query()->where('status', 'draft');
+        $filter->apply($query, $value);
+
+        return $query->orderBy('name')->pluck('name')->all();
+    };
+
+    expect($names('cheap,dear'))->toBe(['Cheap', 'Dear'])
+        ->and($names(['dear']))->toBe(['Dear'])
+        ->and($names('nope'))->toBe(['Cheap', 'Dear', 'Middle'])
+        ->and($calls)->toBe(['cheap', 'dear', 'dear'])
+        ->and($filter->isMultiple())->toBeTrue()
+        ->and($filter->toArray()['multiple'])->toBeTrue();
+
+    $single = Filter::make('status')->options(['draft' => 'Draft', 'live' => 'Live'])->single();
+    expect($single->isMultiple())->toBeFalse()
+        ->and($single->values('draft,live'))->toBe([])
+        ->and($single->values('draft'))->toBe(['draft'])
+        ->and(Filter::make('a,b')->options(['a,b' => 'Comma', 'c' => 'C'])->values('a,b'))->toBe(['a,b']) // a value with a comma, whole
+        ->and(Filter::make('active')->boolean()->isMultiple())->toBeFalse()
+        ->and(Filter::dateRange('released_on')->isMultiple())->toBeFalse();
+    expect($cheap->exists && $dear->exists)->toBeTrue();
 });
 
 it('filters by a date range', function () {

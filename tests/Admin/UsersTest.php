@@ -133,6 +133,9 @@ it('lists users with their roles, filtered by role, without a query per row', fu
         ->where('rows.total', 1)
         ->where('rows.data.0.cells', fn ($cells) => $cells['roles.name'] === 'Manager' && $cells['email'] === 'manager@example.com'));
     get('/admin/users?filters[role]=nobody')->assertInertia(fn (Assert $page) => $page->where('rows.total', 4));
+    get('/admin/users?filters[role]=manager,editor')->assertInertia(fn (Assert $page) => $page
+        ->where('rows.total', User::query()->whereHas('roles', fn ($q) => $q->whereIn('name', ['manager', 'editor']))->count())
+        ->where('query.filters.role', ['manager', 'editor']));
 
     $count = function (): int {
         DB::flushQueryLog();
