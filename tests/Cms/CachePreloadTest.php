@@ -11,18 +11,22 @@ use Sunrice\Cms\Actions\Cache\PreloadCache;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\CreateTranslation;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
+use Sunrice\Cms\Actions\Terms\SaveTerm;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Jobs\PreloadPages;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Settings\CacheSettings;
+use Sunrice\Cms\Settings\SiteSettings;
 use Sunrice\Cms\Support\SiteCache;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\artisan;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
+use function Pest\Laravel\put;
 
 beforeEach(function () {
     usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
@@ -105,6 +109,56 @@ it('keeps each page it requests, as a visitor, batch after batch', function () {
     get('/about')->assertOk()->assertHeader('X-Cache-Status', 'HIT');
     get('/blog/hello')->assertHeader('X-Cache-Status', 'HIT');
     get('/id/blog')->assertHeader('X-Cache-Status', 'HIT');
+});
+
+it('honors saved preload filters across languages and lets visitors fill the cache for skipped pages', function () {
+    config(['sunrice-cms.locale_prefixes' => ['id' => 'bahasa']]);
+    $home = preloadPage($this->pages, 'Home', indonesian: 'Beranda');
+    app(SiteSettings::class)->fill(['homepage' => $home->entry_id])->save();
+    preloadPage($this->pages, 'About', indonesian: 'Tentang');
+    preloadPage($this->pages, 'Help Center', indonesian: 'Help Bahasa');
+    preloadPage($this->pages, 'Contact');
+    preloadPage($this->blog, 'Hello', indonesian: 'Halo');
+    $catalog = Collection::query()->create(['handle' => 'catalog', 'title' => 'Catalog', 'blueprint' => 'post', 'route' => '/catalog/{slug}', 'listing_route' => '/catalog']);
+    preloadPage($catalog, 'Desk');
+    $tags = Taxonomy::query()->create(['handle' => 'tags', 'title' => 'Tags', 'route' => '/tags/{slug}', 'index_route' => '/tags']);
+    app(SaveTerm::class)->handle($tags, ['title' => 'News']);
+
+    actingAs(adminUser(Panel::ACCESS, 'cms.settings.cache'));
+    put('/admin/settings/cache', [
+        'pageCache' => CacheSettings::CONFIGURED,
+        'otherQuery' => CacheSettings::SKIP,
+        'preloadSchedule' => CacheSettings::HOURLY,
+        'preloadExcludedCollections' => ['blog'],
+        'preloadExcludedTypes' => ['home', 'listing', 'term', 'taxonomy-index'],
+        'preloadExcludedPaths' => '/help-*',
+        'exclude' => '/contact',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    auth()->logout();
+    session()->flush();
+
+    expect(app(PreloadCache::class)->handle(now: true))->toBe(3);
+    expect(app(PreloadCache::class)->status())->toMatchArray(['warmed' => 3, 'failed' => 0]);
+    foreach (['/about', '/bahasa/about', '/catalog/desk'] as $path) {
+        get($path)->assertOk()->assertHeader('X-Cache-Status', 'HIT');
+    }
+    foreach (['/', '/bahasa', '/blog/hello', '/bahasa/blog/hello', '/blog', '/catalog', '/help-center', '/bahasa/help-center', '/tags', '/tags/news'] as $path) {
+        get($path)->assertOk()->assertHeader('X-Cache-Status', 'MISS');
+        get($path)->assertHeader('X-Cache-Status', 'HIT');
+    }
+    get('/contact')->assertOk()->assertHeaderMissing('X-Cache-Status');
+});
+
+it('can skip all regular entries while still preloading the homepage and listings', function () {
+    Queue::fake();
+    $home = preloadPage($this->pages, 'Home', indonesian: 'Beranda');
+    app(SiteSettings::class)->fill(['homepage' => $home->entry_id])->save();
+    preloadPage($this->pages, 'About');
+    preloadPage($this->blog, 'Hello');
+    app(CacheSettings::class)->fill(['preloadExcludedTypes' => ['entry']])->save();
+
+    expect(app(PreloadCache::class)->handle())->toBe(4);
+    expect(preloadUrls())->toEqualCanonicalizing(['http://localhost/', 'http://localhost/id', 'http://localhost/blog', 'http://localhost/id/blog']);
 });
 
 it('runs one preload at a time, and stops when whole pages stop being kept', function () {
