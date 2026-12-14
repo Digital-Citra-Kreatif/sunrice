@@ -90,8 +90,12 @@ it('leaves term and index pages listing nothing in a language out of the sitemap
     $buku = app(CreateTranslation::class)->handle($dune->entry, 'id');
     app(PublishEntry::class)->handle($buku);
     expect($sitemap())->toContain(url('/id/books/tags/unggulan'))->toContain(url('/id/books/tags').'<')->not->toContain('/id/films/tags');
-    expect(iterator_to_array(app(Sitemap::class)->pages('id'), false))->toContain(['url' => url('/id/books/tags/unggulan'), 'collection' => 'books'])
-        ->not->toContain(['url' => url('/id/films/tags'), 'collection' => 'films']);
+    $pages = iterator_to_array(app(Sitemap::class)->pages('id'), false);
+    expect($pages)->toContain(
+        ['url' => url('/id/books/tags/unggulan'), 'collection' => 'books', 'type' => Sitemap::TERM],
+        ['url' => url('/id/books/tags'), 'collection' => 'books', 'type' => Sitemap::TAXONOMY_INDEX],
+    );
+    expect(array_column($pages, 'url'))->not->toContain(url('/id/films/tags'));
 });
 
 it('lists every collection\'s entries on the shared page, which links prefer', function () {
