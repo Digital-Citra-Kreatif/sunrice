@@ -261,6 +261,11 @@ it('prunes old lines from the panel, with a permission, a security event and an 
     actingAs($this->admin);
     get('/admin/activity')->assertInertia(fn (Assert $page) => $page->where('prune', ['keepDays' => 365]));
     post('/admin/activity/prune', ['days' => 0])->assertSessionHasErrors('days');
+
+    expect(Activity::query()->where('subject_label', 'Old')->exists())->toBeTrue()
+        ->and(Activity::query()->where('action', 'log pruned')->exists())->toBeFalse();
+    Mail::assertNothingQueued();
+
     post('/admin/activity/prune', ['days' => 30])->assertSessionHas('success', 'Deleted 1 activity log line.');
 
     expect(Activity::query()->where('subject_label', 'Old')->exists())->toBeFalse()

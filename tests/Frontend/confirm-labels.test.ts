@@ -6,7 +6,7 @@ const source = (path: string) => readFile(new URL(`../../packages/admin/resource
 
 test('the confirm dialog says "Continue" unless given a label', async () => {
     const confirm = await source('components/resources/confirm.tsx');
-    assert.equal((confirm.match(/pending\??\.label \?\? t\('Continue'\)/g) ?? []).length, 2);
+    assert.match(confirm, /prompt\?\.label \?\? t\('Continue'\)/);
     assert.doesNotMatch(confirm, />\{t\('Continue'\)\}</);
 });
 
