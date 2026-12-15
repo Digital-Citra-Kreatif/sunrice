@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\View;
+use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
@@ -14,6 +15,7 @@ use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Settings\CacheSettings;
 use Sunrice\Cms\Site\PageCache;
 use Sunrice\Cms\Site\PageCacheHasher;
@@ -90,9 +92,51 @@ it('refuses addresses and parameter names it can\'t use', function () {
     put('/admin/settings/cache', ['pageCache' => 'on', 'query' => 'q'])->assertSessionHasErrors('query');
     put('/admin/settings/cache', ['pageCache' => 'on', 'ignore' => 'a b'])->assertSessionHasErrors('ignore');
     put('/admin/settings/cache', ['pageCache' => 'on', 'collections' => ['nope']])->assertSessionHasErrors('collections.0');
+    put('/admin/settings/cache', ['preloadExcludedCollections' => ['nope']])->assertSessionHasErrors('preloadExcludedCollections.0');
+    put('/admin/settings/cache', ['preloadExcludedTypes' => ['search']])->assertSessionHasErrors('preloadExcludedTypes.0');
+    put('/admin/settings/cache', ['preloadExcludedPaths' => '/catalog?sort=price'])->assertSessionHasErrors('preloadExcludedPaths');
     put('/admin/settings/cache', ['pageCache' => 'sometimes'])->assertSessionHasErrors('pageCache');
     put('/admin/settings/cache', ['pageCache' => 'on', 'pageMinutes' => 0])->assertSessionHasErrors('pageMinutes');
     put('/admin/settings/cache', ['pageCache' => 'on', 'otherQuery' => 'ignore', 'preloadSchedule' => 'off', 'exclude' => "/a-b_c.html\n*/print\n/search*", 'ignore' => "utm_*\nfilter[x]"])->assertSessionHasNoErrors();
+});
+
+it('lists public collections and localized page types and reloads preload exclusions alongside older settings', function () {
+    Collection::query()->create(['handle' => 'internal', 'title' => 'Internal', 'blueprint' => 'post']);
+    Collection::query()->create(['handle' => 'catalog', 'title' => 'Our Catalog', 'blueprint' => 'post', 'listing_route' => '/catalog']);
+    $topics = Taxonomy::query()->create(['handle' => 'topics', 'title' => 'Topics']);
+    $resources = Collection::query()->create(['handle' => 'resources', 'title' => 'Resources', 'blueprint' => 'post']);
+    $resources->taxonomies()->attach($topics, ['index_page' => true]);
+    saveCache(['exclude' => "/account/*\n/contact", 'collections' => ['blog']]);
+    actingAs(adminUser(Panel::ACCESS, 'cms.settings.cache'));
+
+    get('/admin/settings/cache')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('values.preloadExcludedCollections', [])->where('values.preloadExcludedTypes', [])->where('values.preloadExcludedPaths', ''));
+    app()->setLocale('id');
+    $fields = cacheFields();
+    expect(collect($fields['preloadExcludedCollections']['options'])->pluck('label', 'value')->all())
+        ->toBe(['blog' => 'Blog', 'catalog' => 'Our Catalog', 'pages' => 'Pages', 'resources' => 'Resources'])
+        ->and(collect($fields['collections']['options'])->pluck('value')->all())->toBe(['blog', 'catalog', 'pages'])
+        ->and(collect($fields['preloadExcludedTypes']['options'])->pluck('label', 'value')->all())
+        ->toMatchArray(['home' => 'Beranda', 'listing' => 'Halaman daftar koleksi']);
+    app()->setLocale('en');
+
+    $defaults = ['pageCache' => CacheSettings::CONFIGURED, 'otherQuery' => CacheSettings::SKIP, 'preloadSchedule' => CacheSettings::NEVER];
+    $version = app(SiteCache::class)->version(SiteCache::PAGES);
+    put('/admin/settings/cache', ['preloadExcludedCollections' => ['catalog'], 'preloadExcludedTypes' => ['home', 'listing'],
+        'preloadExcludedPaths' => "/help\n*/print"] + $defaults)->assertSessionHasNoErrors()->assertRedirect();
+    expect(app(SiteCache::class)->version(SiteCache::PAGES))->toBe($version);
+    get('/admin/settings/cache')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('values.preloadExcludedCollections', ['catalog'])
+        ->where('values.preloadExcludedTypes', ['home', 'listing'])
+        ->where('values.preloadExcludedPaths', "/help\n*/print")
+        ->where('values.exclude', "/account/*\n/contact")
+        ->where('values.collections', ['blog']));
+
+    Collection::query()->where('handle', 'catalog')->update(['listing_route' => null]);
+    expect(collect(cacheFields()['preloadExcludedCollections']['options'])->pluck('label', 'value')->all())
+        ->toHaveKey('catalog', 'catalog (no public pages)');
+    put('/admin/settings/cache', ['preloadExcludedCollections' => []] + $defaults)->assertSessionHasNoErrors();
+    expect((new CacheSettings)->preloadExcludedCollections)->toBe([]);
 });
 
 it('turns whole pages on and off over the config, and keeps them as long as it says', function () {
@@ -203,7 +247,8 @@ it('disables the page cache\'s settings and says why when responsecache is off',
     config(['responsecache.enabled' => false]);
     expect(PageCache::enabled())->toBeFalse()
         ->and(PageCache::unavailable())->toContain('RESPONSE_CACHE_ENABLED')
-        ->and(cacheFields()->only(['pageCache', 'pageMinutes', 'exclude', 'collections', 'query', 'otherQuery', 'ignore'])->pluck('disabled')->unique()->all())->toBe([true])
+        ->and(cacheFields()->only(['pageCache', 'pageMinutes', 'exclude', 'collections', 'query', 'otherQuery', 'ignore',
+            'preloadExcludedCollections', 'preloadExcludedTypes', 'preloadExcludedPaths'])->pluck('disabled')->unique()->all())->toBe([true])
         ->and(cacheFields()['siteMinutes']['disabled'])->toBeFalse()
         ->and(cacheFields()['pageCache']['developerHelp']['text'])->toContain('RESPONSE_CACHE_ENABLED');
     actingAs($user = adminUser(Panel::ACCESS, 'cms.settings.cache'));
