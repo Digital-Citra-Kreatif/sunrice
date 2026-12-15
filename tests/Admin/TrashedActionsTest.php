@@ -15,7 +15,6 @@ use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 
 beforeEach(function () {
-    Note::createTable();
     usePanel(fn (Panel $panel) => $panel->plugin(new TestPlugin('desk', register: fn (Panel $p) => $p->resources(NoteResource::class))));
     actingAs(adminUser(Panel::ACCESS, 'desk.notes.view', 'desk.notes.delete'));
 });

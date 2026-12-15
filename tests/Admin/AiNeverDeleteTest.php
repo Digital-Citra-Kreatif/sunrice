@@ -23,7 +23,6 @@ use Workbench\App\Models\User;
  */
 
 beforeEach(function () {
-    Note::createTable();
     usePanel(fn (Panel $panel) => $panel->plugin(new TestPlugin('desk', register: fn (Panel $p) => $p
         ->resources(NoteResource::class, ForcefulNoteResource::class)->settings(SnippetSettings::class))));
     app(SyncPermissions::class)->handle();

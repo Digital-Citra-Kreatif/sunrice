@@ -6,23 +6,11 @@ namespace Sunrice\Tests\Admin\Fixtures;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
-/** A test model with a trash. */
+/** A test model with a trash; its table is migrated with the admin suite (Fixtures/migrations). */
 final class Note extends Model
 {
     use SoftDeletes;
 
     protected $guarded = [];
-
-    public static function createTable(): void
-    {
-        Schema::create('notes', function (Blueprint $table) {
-            $table->id();
-            $table->string('title');
-            $table->timestamps();
-            $table->softDeletes();
-        });
-    }
 }

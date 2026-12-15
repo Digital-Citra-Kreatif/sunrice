@@ -30,5 +30,7 @@ abstract class AdminTestCase extends TestCase
         // rollback commits the test's transaction and forced a full
         // migrate:fresh before the next test.
         load_migration_paths($app, default_migration_path());
+        // Fixture tables a test needs inside its transaction (Fixtures/migrations explains why).
+        load_migration_paths($app, __DIR__.'/Fixtures/migrations');
     }
 }
