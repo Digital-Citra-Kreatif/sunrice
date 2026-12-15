@@ -245,7 +245,6 @@ it('CMS-009: blocks private IPv6 literals/addresses, non-80/443 media URLs, and 
 });
 
 it('CMS-010: requires delete permission for trashed resources, exports, and media endpoints', function () {
-    Note::createTable();
     $exportableNotes = new class extends Resource
     {
         protected static string $model = Note::class;
