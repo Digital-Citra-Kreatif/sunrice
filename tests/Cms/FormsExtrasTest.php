@@ -15,6 +15,7 @@ use Sunrice\Cms\Mail\SubmissionReceived;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Form;
 use Sunrice\Cms\Models\Submission;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\artisan;
@@ -63,6 +64,24 @@ it('takes files, kept privately, downloaded by people who may see submissions', 
     // Deleting the submission deletes its file.
     delete("/admin/cms/submissions/{$submission->id}");
     Storage::disk('local')->assertMissing($file['path']);
+});
+
+it('streams a sent file byte for byte, without fpassthru (disabled on restricted hosting)', function () {
+    post('/forms/apply', ['name' => 'Ana', 'cv' => UploadedFile::fake()->create('Résumé "final".pdf', 1, 'application/pdf')])->assertSessionHasNoErrors();
+    $submission = Submission::query()->sole();
+    $bytes = random_bytes(300 * 1024); // bigger than one 8 KB stream chunk
+    Storage::disk('local')->put($submission->data['cv']['path'], $bytes);
+
+    actingAs(adminUser(Panel::ACCESS, 'cms.submissions.view'));
+    $response = get("/admin/cms/submissions/{$submission->id}/files/cv")->assertOk();
+
+    expect($response->baseResponse)->toBeInstanceOf(StreamedResponse::class)
+        ->and($response->streamedContent())->toBe($bytes)
+        ->and($response->headers->get('Content-Length'))->toBe((string) strlen($bytes))
+        ->and($response->headers->get('Content-Type'))->toBe('application/octet-stream')
+        ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+        ->and($response->headers->get('Content-Disposition'))->toStartWith('attachment; filename="Resume \\"final\\".pdf"')
+        ->toContain("filename*=utf-8''R%C3%A9sum%C3%A9%20%22final%22.pdf");
 });
 
 it('refuses files of other types, too big, or that could run as code', function () {
