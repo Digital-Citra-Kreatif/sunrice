@@ -160,6 +160,21 @@ With Caddy, `file_server { precompressed br gzip }` serves them, and `header /ve
 
 Behind a CDN or caching proxy, the same goes: keep the hashed files (`/vendor/sunrice-admin/assets/`, and `/build/assets/` for an app's own Vite build) for a year, and never cache the panel's pages (`/admin` and everything under it), which are per user and say `Cache-Control: no-cache, private`. For a site the CMS runs, see the CMS's [CDNs and reverse proxies](../../cms/docs/caching.md#cdns-and-reverse-proxies).
 
+### Restricted hosting
+
+Some hosts list PHP functions in `disable_functions` (RunCloud's default PHP-FPM and most shared hosting): often `proc_open` and `fpassthru`. The panel and the CMS work there. PDF text is read in PHP when `pdftotext` can't be started ([AI access → Reading file text](ai.md#reading-file-text)), and files sent from storage (form submission attachments, for one) are streamed with `stream_copy_to_stream()`, never `fpassthru()`. Laravel's `Storage::download()` and `Storage::response()` use `fpassthru()`, so they fail on these hosts; in your own code and plugins, use `Sunrice\Admin\Support\FileStream` (`@api`) instead:
+
+```php
+use Illuminate\Support\Facades\Storage;
+use Sunrice\Admin\Support\FileStream;
+
+// Check access and that the file exists first.
+return FileStream::download(Storage::disk('local'), $path, 'Invoice 42.pdf', ['X-Content-Type-Options' => 'nosniff']);
+// Or shown in the browser where it can be: FileStream::response($disk, $path, $name, $headers).
+```
+
+Both return a `StreamedResponse` that reads the disk's `readStream()` into the output, so a large file is never held in memory. They set `Content-Type` (the file's, or `application/octet-stream`), `Content-Length` and `Content-Disposition` (`attachment` or `inline`, with an ASCII fallback name and slashes in the name replaced) unless you pass them, and send your other headers as given. A test in `tests/Arch` keeps `fpassthru` and `Storage` `download()`/`response()` out of the packages.
+
 ### Before going live
 
 - `APP_ENV=production` and `APP_DEBUG=false`: with debug on, error pages show code, settings and secrets to anyone. Super admins see a warning at the top of each panel page while debug is on in production.

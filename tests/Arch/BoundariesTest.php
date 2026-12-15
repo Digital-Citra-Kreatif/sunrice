@@ -61,3 +61,31 @@ test('packages merge their config at every depth', function () {
 
     expect($found)->toBe([]);
 });
+
+/*
+ * Restricted hosting (RunCloud's default PHP-FPM, much shared hosting) lists
+ * fpassthru in disable_functions, and Laravel's Storage download() and
+ * response() stream with it: packages send files with
+ * Sunrice\Admin\Support\FileStream instead.
+ */
+arch('no fpassthru, which restricted hosting disables')
+    ->expect('fpassthru')
+    ->not->toBeUsed();
+
+test('packages stream disk files with FileStream, not Storage download() or response()', function () {
+    $found = [];
+    foreach (['admin', 'cms', 'starter-kit'] as $package) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2).'/packages/'.$package.'/src')) as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+            // The code without its comments, which may name what they avoid.
+            $code = implode('', array_map(fn ($token) => is_array($token) ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true) ? '' : $token[1]) : $token, token_get_all((string) file_get_contents($file->getPathname()))));
+            if (preg_match('/\bfpassthru\s*\(|Storage::(?:disk\([^;]*?\)|[a-z]+\([^;]*?\))?\s*->\s*(?:download|response)\s*\(|\$(?:disk|storage|filesystem)\w*\s*->\s*(?:download|response)\s*\(/is', $code) === 1) {
+                $found[] = $package.'/'.$file->getBasename();
+            }
+        }
+    }
+
+    expect($found)->toBe([]);
+});
