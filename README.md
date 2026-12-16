@@ -44,13 +44,14 @@ composer serve               # the workbench app at http://127.0.0.1:8000
 Sign in to the workbench at `/_workbench/login/admin@example.com`; it has demo content in English and Indonesian. Another host or port works as it is (the workbench builds its URLs from the address it is served on, not `APP_URL`): after one `composer serve`, run `vendor/bin/testbench serve --port=8001`.
 
 ```bash
-composer test        # Pest: tests/Admin, tests/Cms, tests/Arch
-composer lint        # Pint (composer format fixes)
-composer analyse     # Larastan, level max
+composer test          # Pest: tests/Admin, tests/Cms, tests/StarterKit, tests/Arch
+composer test:parallel # same suite in parallel (isolated skeleton and DB per worker)
+composer lint          # Pint (composer format fixes)
+composer analyse       # Larastan, level max
 npm run typecheck && npm run test:frontend   # the admin's TypeScript and its node tests
 ```
 
-The tests use in-memory SQLite; CI runs them on MySQL 8 and PostgreSQL 16 too. To do the same, point them at an empty database: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=sunrice DB_USERNAME=... DB_PASSWORD=... composer test` (or `pgsql`). A test that uses site search calls `commitForFullText()` (in `tests/Pest.php`) before searching: MySQL's FULLTEXT index sees committed rows only.
+The tests use in-memory SQLite; CI runs them in parallel on SQLite, MySQL 8 and PostgreSQL 16. To run against MySQL or PostgreSQL locally, point them at an empty database: `DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=sunrice DB_USERNAME=... DB_PASSWORD=... composer test` (or `composer test:parallel`, which creates `{DB_DATABASE}_test_{token}` per worker). A test that uses site search calls `commitForFullText()` (in `tests/Pest.php`) before searching: MySQL's FULLTEXT index sees committed rows only.
 
 After UI work, sweep every admin page in a real browser (desktop and phone, light and dark): `tests/Browser/smoke.mjs` fails on JavaScript errors, console errors, failed requests and pages wider than the screen, and can save a screenshot of each page. It isn't part of `composer test` and Playwright isn't a dependency: install `playwright-core` anywhere and point the script at it and at a Chromium.
 
