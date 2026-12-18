@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Sunrice\Admin\Events\MediaSizesPublished;
 use Sunrice\Admin\Media\ImageDimensions;
 use Sunrice\Admin\Media\ImageSizePublication;
 use Sunrice\Admin\Media\Media;
@@ -159,6 +160,10 @@ final class GenerateImageSizes implements ShouldQueue
             }
             if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString(), 'size_dimensions' => $dimensions])->saveQuietly()) {
                 throw new RuntimeException('Could not save the image size metadata.');
+            }
+
+            if ($sizes !== [] || $current->wasChanged('sizes')) {
+                $current->getConnection()->afterCommit(fn () => MediaSizesPublished::dispatch($current));
             }
 
             return $sizes !== [];
