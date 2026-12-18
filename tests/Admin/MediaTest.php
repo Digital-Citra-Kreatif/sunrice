@@ -2,14 +2,17 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Actions\Media\DeleteMedia;
+use Sunrice\Admin\Actions\Media\OptimizeImage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Activity\Activity;
@@ -217,6 +220,107 @@ it('replaces a file in place, bumping the version and remaking its sizes', funct
     Storage::disk('public')->assertMissing($path);
     expect(Storage::disk('public')->allFiles())->toEqualCanonicalizing($media->files());
 });
+
+it('keeps the original, sizes and backup when the new path is blocked', function () {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $backupDisk->put($backupPath, 'original backup');
+    $disk->makeDirectory(substr($media->path, 0, -3).'png');
+
+    expect(fn () => app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.png', 50, 50)))
+        ->toThrow(ValidationException::class);
+
+    expect($media->fresh()->getAttributes())->toBe($media->getAttributes())
+        ->and($disk->get($media->path))->toBe($original)
+        ->and($backupDisk->get($backupPath))->toBe('original backup');
+    $disk->assertExists($media->files());
+});
+
+it('recovers the original bytes after a partial same-path write', function (string $failure) {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $backupDisk->put($backupPath, 'original backup');
+
+    $failingDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $failingDisk->shouldReceive('putFileAs')->once()->andReturnUsing(function () use ($disk, $media, $failure): string|false {
+        $disk->put($media->path, 'partial upload');
+        if ($failure === 'throws') {
+            throw new RuntimeException('The adapter failed during upload.');
+        }
+
+        return $failure === 'reports success' ? $media->path : false;
+    });
+    Storage::set('public', $failingDisk);
+
+    expect(fn () => app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.jpg', 50, 50)))
+        ->toThrow($failure === 'throws' ? RuntimeException::class : ValidationException::class);
+
+    expect($media->fresh()->getAttributes())->toBe($media->getAttributes())
+        ->and($disk->get($media->path))->toBe($original)
+        ->and($backupDisk->get($backupPath))->toBe('original backup')
+        ->and(Storage::disk('local')->allFiles('sunrice-media-trash/replacements'))->toBe([]);
+    $disk->assertExists($media->files());
+})->with(['returns false', 'throws', 'reports success']);
+
+it('keeps the verified private copy when the original path remains unwritable', function () {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    $failingDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $failingDisk->shouldReceive('putFileAs')->once()->andReturnUsing(function () use ($disk, $media): false {
+        $disk->put($media->path, 'partial upload');
+
+        return false;
+    });
+    $failingDisk->shouldReceive('writeStream')->once()->andReturnFalse();
+    Storage::set('public', $failingDisk);
+    Log::spy();
+
+    expect(fn () => app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.jpg', 50, 50)))
+        ->toThrow(ValidationException::class);
+
+    $recoveryDisk = Storage::disk('local');
+    $paths = $recoveryDisk->allFiles('sunrice-media-trash/replacements');
+    expect($paths)->toHaveCount(1)
+        ->and($recoveryDisk->get($paths[0]))->toBe($original)
+        ->and($media->fresh()->getAttributes())->toBe($media->getAttributes());
+    Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media replacement', Mockery::on(
+        fn (array $context): bool => $context['recovery_path'] === $paths[0] && $context['path'] === $media->path,
+    ))->once();
+});
+
+it('cleans a new extension after a database save fails', function () {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    Media::updated(fn () => throw new RuntimeException('Database write rejected.'));
+
+    expect(fn () => app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.png', 50, 50)))
+        ->toThrow(RuntimeException::class, 'Database write rejected.');
+
+    expect($media->fresh()->getAttributes())->toBe($media->getAttributes())
+        ->and(Storage::disk('public')->allFiles())->toEqualCanonicalizing($media->files());
+});
+
+it('undoes two replacements when their caller rolls back', function (string $lastExtension) {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    $attributes = $media->getAttributes();
+
+    DB::beginTransaction();
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.jpg', 50, 50));
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image("new.{$lastExtension}", 60, 60));
+    expect($media->version)->toBe(3);
+    DB::rollBack();
+
+    expect($media->fresh()->getAttributes())->toBe($attributes)
+        ->and($disk->get($attributes['path']))->toBe($original)
+        ->and($disk->allFiles())->toEqualCanonicalizing($media->fresh()->files())
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+})->with(['jpg', 'png']);
 
 it('trashes, and permanently deletes with its files', function () {
     $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 600));
