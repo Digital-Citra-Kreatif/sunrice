@@ -88,6 +88,7 @@ final class ReplaceMedia
                 'width' => $width,
                 'height' => $height,
                 'sizes' => [],
+                'size_dimensions' => null,
                 'version' => $media->version + 1,
             ])->save()) {
                 throw new RuntimeException('The media replacement could not be saved.');

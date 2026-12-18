@@ -25,6 +25,7 @@
 - Publishing a new slug for a live entry redirects its former fallback URLs to its new fallback URLs in the same languages.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
 - Image size jobs retry when the original cannot be read from storage. Manual regeneration reports the unreadable image and exits with a failure status. Generated sizes are recorded only after all writes verify successfully. Failed regeneration keeps the prior sizes and reports the failure.
+- Responsive widths follow measured image dimensions. Existing images can be measured without rewriting their files.
 - The default share image picker includes its field label in the Choose and Change buttons' accessible names. Admin's `MediaPickerInput` accepts a `triggerLabelId` for this association.
 - Searching in the media picker keeps edits in the enclosing form unsaved. Its search button also supports pointer submission.
 - Sitemaps omit modification dates for term pages because the date of a term edit can be older than changes to its list of entries.

@@ -9,6 +9,8 @@ use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Actions\Media\RestoreOriginalImage;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 
+use function Pest\Laravel\artisan;
+
 beforeEach(function () {
     Storage::fake('public');
     config(['sunrice-admin.media.optimize.backup_disk' => 'sunrice-test-trash']);
@@ -93,4 +95,27 @@ it('mirrors the derivative pixels for JPEG orientation two', function () {
     expect($left['blue'])->toBeGreaterThan($left['red'])
         ->and($right['red'])->toBeGreaterThan($right['blue'])
         ->and($disk->get($media->path))->toBe($file->getContent());
+});
+
+it('measures a legacy JPEG and its actual variants without modifying their bytes or URLs', function () {
+    config(['sunrice-admin.media.image_sizes' => ['portrait' => [null, 410]]]);
+    $media = app(UploadMedia::class)->handle(jpegWithOrientation(6));
+    $disk = Storage::disk('public');
+    $content = array_map($disk->get(...), $media->files());
+    $originalUrl = $media->url();
+    $sizeUrl = $media->url('portrait');
+    $media->forceFill(['width' => 820, 'height' => 500, 'size_dimensions' => null])->save();
+    config(['sunrice-admin.media.image_sizes' => ['portrait' => [null, 300]]]);
+    expect($media->srcset())->not->toContain('portrait')
+        ->and($media->url('portrait'))->toBe($sizeUrl);
+
+    artisan('sunrice:media-sizes', ['--measure' => true, '--id' => [$media->id]])
+        ->expectsOutputToContain('Image sizes measured for 1 image.')
+        ->assertSuccessful();
+
+    $media->refresh();
+    expect([$media->width, $media->height])->toBe([500, 820])
+        ->and($media->srcset())->toContain($sizeUrl.' 250w')->toContain($originalUrl.' 500w')
+        ->and($media->toData()['sizes']['portrait'])->toBe(['url' => $sizeUrl, 'width' => 250, 'height' => 410])
+        ->and(array_map($disk->get(...), $media->files()))->toBe($content);
 });
