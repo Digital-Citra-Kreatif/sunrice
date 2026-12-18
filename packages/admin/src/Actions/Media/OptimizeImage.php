@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
 use Intervention\Image\ImageManager;
+use RuntimeException;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\MediaFileWrite;
+use Throwable;
 
 /**
  * Shrinks an oversized image and compresses it again, in place: the file
@@ -44,6 +46,10 @@ final class OptimizeImage
         $disk = Storage::disk($media->disk);
         $original = $disk->get($media->path);
         if ($original === null) {
+            if ($disk->exists($media->path)) {
+                throw new RuntimeException('The image could not be read.');
+            }
+
             return ['reason' => 'the file is missing'] + $result;
         }
         if ($media->width !== null && $media->height !== null && $media->width * $media->height > MediaConfig::maxPixels()) {
@@ -64,11 +70,13 @@ final class OptimizeImage
             return ['reason' => 'already as small as it gets'] + $result;
         }
         $result = ['status' => 'optimized', 'reason' => null, 'before' => strlen($original), 'after' => strlen($encoded), 'width' => $image->width(), 'height' => $image->height()];
+        unset($image);
         if ($dryRun) {
             return $result;
         }
 
-        $saved = $media->getConnection()->transaction(function () use ($media, $backup, $original, $disk, $encoded, $result): bool {
+        $connection = $media->getConnection();
+        $saved = $connection->transaction(function () use ($connection, $media, $backup, $original, $disk, $encoded, $result): bool {
             // Restore uses this lock to check ownership and delete the old backup.
             $current = MediaFileWrite::lock($media);
             if ($current === null || $current->trashed() || $current->version !== $media->version
@@ -76,15 +84,28 @@ final class OptimizeImage
                 return false;
             }
 
-            if ($backup) {
-                [$backupDisk, $backupPath] = self::backupLocation($current);
-                // Always the first original: later runs never overwrite it.
-                if (! $backupDisk->exists($backupPath)) {
-                    $backupDisk->put($backupPath, $original);
-                }
+            $checksum = hash('sha256', $original);
+            if (MediaFileWrite::checksum($disk, $current->path) !== $checksum) {
+                return false;
             }
-            $disk->put($current->path, $encoded);
-            $current->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $current->version + 1])->save();
+            if ($backup) {
+                self::backUpOriginal($current, $disk, $original, $checksum);
+            }
+            MediaFileWrite::preserve($current, $disk, 'optimizations');
+            if (! $disk->put($current->path, $encoded) || MediaFileWrite::checksum($disk, $current->path) !== hash('sha256', $encoded)) {
+                throw new RuntimeException('The optimized image could not be verified.');
+            }
+            if (! $current->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $current->version + 1])->save()) {
+                throw new RuntimeException('The optimized image metadata could not be saved.');
+            }
+
+            $connection->afterCommit(function () use ($current): void {
+                $latest = $current->fresh();
+                if ($latest !== null && ! $latest->trashed() && $latest->version === $current->version
+                    && $latest->disk === $current->disk && $latest->path === $current->path) {
+                    GenerateImageSizes::for($latest);
+                }
+            });
 
             return true;
         });
@@ -92,9 +113,33 @@ final class OptimizeImage
             return ['status' => 'skipped', 'reason' => 'the image changed during optimization', 'before' => strlen($original), 'after' => strlen($original), 'width' => $media->width, 'height' => $media->height];
         }
         $media->refresh();
-        GenerateImageSizes::for($media);
 
         return $result;
+    }
+
+    private static function backUpOriginal(Media $media, Filesystem $source, string $original, string $checksum): void
+    {
+        [$disk, $path] = self::backupLocation($media);
+        if ($disk === $source && ltrim($path, '/') === ltrim($media->path, '/')) {
+            throw new RuntimeException('The optimization backup must have a different storage location from the media file.');
+        }
+        // The first backup may predate the current optimized image.
+        if ($disk->exists($path)) {
+            $backup = $disk->get($path);
+            if ($backup === null || @getimagesizefromstring($backup) === false) {
+                throw new RuntimeException('The existing original backup could not be read as an image.');
+            }
+
+            return;
+        }
+        try {
+            if (! $disk->put($path, $original) || MediaFileWrite::checksum($disk, $path) !== $checksum) {
+                throw new RuntimeException('The original image backup could not be verified.');
+            }
+        } catch (Throwable $e) {
+            MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($disk, $path), $media, $path);
+            throw $e;
+        }
     }
 
     /**
