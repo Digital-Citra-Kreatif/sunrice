@@ -152,6 +152,9 @@ final class GenerateImageSizes implements ShouldQueue
                 return false;
             }
 
+            // Another worker may have stopped while this job was decoding.
+            VariantRecovery::recover($current);
+
             $intent = VariantRecovery::prepare($current, $disk, $variants);
             if ($intent !== null) {
                 VariantRecovery::track($current, $intent);

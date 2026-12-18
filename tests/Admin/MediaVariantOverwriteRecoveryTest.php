@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Sunrice\Admin\Actions\Media\UploadMedia;
+use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\VariantOverwriteRecovery;
 use Sunrice\Admin\Media\VariantRecovery;
 
@@ -90,3 +95,54 @@ it('recovers interrupted overwrites and stale removals while preserving newer or
         expect($disk->get($thumbnail))->toBe($state === 'newer' ? 'newer thumbnail' : 'second thumbnail');
     }
 })->with(['uncommitted', 'committed', 'newer', 'unknown', 'claimed elsewhere']);
+
+it('recovers an overwrite interrupted while a second job was decoding the original', function () {
+    config([
+        'sunrice-admin.media.queue' => false,
+        'sunrice-admin.media.image_sizes' => ['thumbnail' => [300, 300, 'crop']],
+    ]);
+    $disk = Storage::fake('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $thumbnail = $media->sizes['thumbnail'];
+    $published = MediaFileWrite::checksum($disk, $thumbnail);
+    $publishedRevision = $media->size_revision;
+    $interrupted = UploadedFile::fake()->image('first.jpg', 110, 110)->getContent();
+    $beforeSecondWrite = null;
+
+    $fixture = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $fixture->shouldReceive('get')->with($media->path)->once()->andReturnUsing(function () use ($media, $disk, $private, $thumbnail, $interrupted) {
+        // Job A acquires the lock after job B's first recovery pass. Its files
+        // survive process loss, but its new DB revision never becomes visible.
+        DB::transaction(function () use ($media, $disk, $private, $thumbnail, $interrupted): void {
+            $current = MediaFileWrite::lock($media);
+            $plan = VariantOverwriteRecovery::prepare($current, $disk, Str::uuid()->toString(), [
+                'thumbnail' => ['path' => $thumbnail, 'bytes' => $interrupted],
+            ], []);
+            $snapshot = $plan['snapshots'][$thumbnail];
+            MediaFileWrite::copy($disk, $thumbnail, $private, $snapshot['path'], $snapshot['checksum']);
+            $disk->put($thumbnail, $interrupted);
+        });
+
+        return $disk->get($media->path);
+    });
+    $fixture->shouldReceive('put')->with($thumbnail, Mockery::type('string'))->once()->andReturnUsing(function () use ($disk, $thumbnail, &$beforeSecondWrite): bool {
+        $beforeSecondWrite = MediaFileWrite::checksum($disk, $thumbnail);
+
+        return false;
+    });
+    Storage::set('public', $fixture);
+    config(['sunrice-admin.media.image_sizes' => ['thumbnail' => [170, 170, 'crop']]]);
+
+    $job = new GenerateImageSizes($media->id);
+    expect($job->handle(...))->toThrow(MediaSizeWriteFailed::class)
+        ->and($beforeSecondWrite)->toBe($published)
+        ->and(MediaFileWrite::checksum($disk, $thumbnail))->toBe($published)
+        ->and($media->refresh()->size_revision)->toBe($publishedRevision)
+        ->and($private->allFiles())->toBe([]);
+
+    Storage::set('public', $disk);
+    expect($job->handle())->toBeTrue()
+        ->and($media->refresh()->size_dimensions['thumbnail']['width'])->toBe(170)
+        ->and($private->allFiles())->toBe([]);
+});
