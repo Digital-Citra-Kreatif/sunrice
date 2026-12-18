@@ -538,3 +538,14 @@ it('points a page shown in the main language at the main page, without hreflang 
 it('names languages for share cards as language_TERRITORY', function (string $locale, string $og) {
     expect(Seo::ogLocale($locale))->toBe($og);
 })->with([['en', 'en_US'], ['id', 'id_ID'], ['fr', 'fr_FR'], ['ja', 'ja_JP'], ['pt-BR', 'pt_BR'], ['zh_Hant', 'zh_TW'], ['en-gb', 'en_GB']]);
+
+it('keeps conditional rich text out of descriptions and social previews', function () {
+    Blueprint::query()->create(['handle' => 'article', 'title' => 'Article', 'fields' => [
+        ['handle' => 'body', 'type' => 'rich_text'],
+    ]]);
+    $this->blog->update(['blueprint' => 'article', 'seo_description_field' => 'body']);
+    seoPost($this->blog, 'Sample', ['data' => ['body' => '<p>Opening words</p><section data-audience="members"><p>Hidden block</p></section><hr data-paywall="1"><p>Hidden ending</p>']]);
+    get('/blog/sample')->assertOk()
+        ->assertSee('<meta name="description" content="Opening words">', false)
+        ->assertDontSee('Hidden block')->assertDontSee('Hidden ending');
+});
