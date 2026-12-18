@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Actions\Media;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -42,7 +44,11 @@ final class ReplaceMedia
 
         $connection = $media->getConnection();
         $connection->transaction(function () use ($media, $file, $width, $height, $mimeType, $checksum, $connection): void {
-            $media = $media->newQuery()->lockForUpdate()->findOrFail($media->id);
+            $id = $media->id;
+            $media = self::lock($media);
+            if ($media === null || $media->trashed()) {
+                throw (new ModelNotFoundException)->setModel(Media::class, [$id]);
+            }
             $previous = clone $media;
             $oldExtension = pathinfo($previous->path, PATHINFO_EXTENSION);
             $extension = strtolower($file->getClientOriginalExtension());
@@ -63,27 +69,26 @@ final class ReplaceMedia
                 }
 
                 $connection->afterRollBack(function () use ($previous, $disk, $path, $recoveryDisk, $recoveryPath, $previousChecksum): void {
-                    self::cleanUp(function () use ($previous, $disk, $path, $recoveryDisk, $recoveryPath, $previousChecksum): void {
+                    self::rollBackFiles($previous, function (?Media $current) use ($previous, $disk, $path, $recoveryDisk, $recoveryPath, $previousChecksum): void {
                         // If the caller replaced this row twice, restore the copy
                         // that belongs to the version the database rolled back to.
-                        $current = $previous->fresh();
                         if ($current?->version === $previous->version && $current->disk === $previous->disk
                             && $current->path === $path && ! $current->trashed()) {
                             self::copy($recoveryDisk, $recoveryPath, $disk, $path, $previousChecksum);
                         }
                         self::delete($recoveryDisk, $recoveryPath);
-                    }, $previous, $recoveryPath);
+                    }, $recoveryPath);
                 });
                 $connection->afterCommit(fn () => self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $previous, $recoveryPath));
             } else {
                 if ($disk->exists($path) || $media->newQuery()->withTrashed()->where('disk', $media->disk)->where('path', $path)->exists()) {
                     throw ValidationException::withMessages(['file' => __('The replacement path is already in use.')]);
                 }
-                $connection->afterRollBack(fn () => self::cleanUp(function () use ($previous, $disk, $path): void {
-                    if (! $previous->newQuery()->withTrashed()->where('disk', $previous->disk)->where('path', $path)->exists()) {
+                $connection->afterRollBack(fn () => self::rollBackFiles($previous, function () use ($previous, $disk, $path): void {
+                    if (! $previous->newQuery()->withTrashed()->useWritePdo()->where('disk', $previous->disk)->where('path', $path)->exists()) {
                         self::delete($disk, $path);
                     }
-                }, $previous));
+                }));
             }
 
             if ($disk->putFileAs(dirname($path), $file, basename($path)) === false || self::checksum($disk, $path) !== $checksum) {
@@ -112,7 +117,7 @@ final class ReplaceMedia
     private function completeReplacement(Media $media, Media $previous, Filesystem $disk): void
     {
         $current = $media->getConnection()->transaction(function () use ($media, $previous, $disk): ?Media {
-            $current = $media->newQuery()->withTrashed()->lockForUpdate()->find($media->id);
+            $current = self::lock($media);
             $isCurrent = $current !== null && $current->disk === $media->disk
                 && $current->path === $media->path && $current->version === $media->version;
             if (! $isCurrent && $current?->disk === $previous->disk && $current->path === $previous->path) {
@@ -143,6 +148,38 @@ final class ReplaceMedia
         $this->activity->record('replaced', 'media', $current, $current->title ?? $current->filename);
         $current->refresh();
         MediaUpdated::dispatch($current, ['file']);
+    }
+
+    private static function lock(Media $media): ?Media
+    {
+        if ($media->getConnection()->getDriverName() === 'sqlite') {
+            // SQLite ignores FOR UPDATE. A write statement takes its writer lock
+            // even with a predicate that leaves every row untouched.
+            $media->newQuery()->toBase()->whereRaw('1 = 0')->update(['version' => new Expression('version')]);
+        }
+
+        return $media->newQuery()->withTrashed()->lockForUpdate()->find($media->id);
+    }
+
+    /** @param callable(?Media): void $undo */
+    private static function rollBackFiles(Media $media, callable $undo, ?string $recoveryPath = null): void
+    {
+        self::cleanUp(function () use ($media, $undo): void {
+            $pdo = $media->getConnection()->getPdo();
+            $startTransaction = ! $pdo->inTransaction();
+            if ($startTransaction) {
+                // Laravel is still unwinding its callback stack. A Laravel
+                // commit here could run callbacks from the rolled-back transaction.
+                $pdo->beginTransaction();
+            }
+            try {
+                $undo(self::lock($media));
+            } finally {
+                if ($startTransaction) {
+                    $pdo->rollBack();
+                }
+            }
+        }, $media, $recoveryPath);
     }
 
     private static function checksum(Filesystem $disk, string $path): string
