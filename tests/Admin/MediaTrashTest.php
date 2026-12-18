@@ -318,6 +318,55 @@ it('unwinds image writes when a restored listener throws', function (string $act
     'an unrelated live object following backup restore' => ['restore original', true],
 ]);
 
+it('takes regenerated variants offline when a restore rolls back', function (string $scenario) {
+    config(['sunrice-admin.media.queue' => false]);
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $before = array_map($public->get(...), $files);
+    $state = [$media->sizes, $media->size_revision, $media->size_dimensions];
+    $thumbnail = $media->sizes['thumbnail'];
+    $oldThumbnail = $public->get($thumbnail);
+    $media->delete();
+    $archived = inTrash($media);
+
+    DB::beginTransaction();
+    try {
+        expect($media->restore())->toBeTrue();
+        config(['sunrice-admin.media.image_sizes' => ['thumbnail' => [150, 150, 'crop'], 'medium' => [600, null], 'large' => [1300, null]]]);
+        GenerateImageSizes::for($media);
+        expect($media->refresh()->size_dimensions['thumbnail']['width'])->toBe(150)
+            ->and($media->sizes['thumbnail'])->toBe($thumbnail)
+            ->and($public->get($thumbnail))->not->toBe($oldThumbnail);
+        if ($scenario === 'two generations') {
+            config(['sunrice-admin.media.image_sizes' => ['thumbnail' => [88, 88, 'crop'], 'extra' => [500, null]]]);
+            GenerateImageSizes::for($media);
+            expect($media->refresh()->size_dimensions['thumbnail']['width'])->toBe(88);
+        } elseif ($scenario === 'unrelated public bytes') {
+            $public->put($thumbnail, 'changed independently after regeneration');
+        }
+    } finally {
+        DB::rollBack();
+    }
+
+    $media->refresh();
+    expect($media->trashed())->toBeTrue()
+        ->and([$media->sizes, $media->size_revision, $media->size_dimensions])->toBe($state)
+        ->and(array_map($private->get(...), $archived))->toBe($before);
+    if ($scenario === 'unrelated public bytes') {
+        expect($public->allFiles())->toBe([$thumbnail])
+            ->and($public->get($thumbnail))->toBe('changed independently after regeneration');
+        expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class);
+        $public->delete($thumbnail);
+    } else {
+        expect($public->allFiles())->toBe([]);
+    }
+    expect($media->restore())->toBeTrue()
+        ->and(array_map($public->get(...), $files))->toBe($before)
+        ->and($private->allFiles())->toBe([]);
+})->with(['one generation', 'two generations', 'unrelated public bytes']);
+
 it('retains the first original backup when a restored listener replaces its optimized image', function (bool $unrelatedBackup) {
     config(['sunrice-admin.media.optimize.backup_disk' => 'local']);
     $media = trashable();

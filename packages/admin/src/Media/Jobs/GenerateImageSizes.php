@@ -192,9 +192,11 @@ final class GenerateImageSizes implements ShouldQueue
                 $publication->checksums[$writtenHash] = true;
             }
         }
-        if (! $saved || ($publication === null ? MediaFileWrite::checksum($disk, $path) : $writtenHash) !== hash('sha256', $bytes)) {
+        $checksum = hash('sha256', $bytes);
+        if (! $saved || ($publication === null ? MediaFileWrite::checksum($disk, $path) : $writtenHash) !== $checksum) {
             throw new RuntimeException("Could not verify image size {$path}.");
         }
+        MediaFileWrite::removeOnTrashRollback($media, $disk, $path, $checksum);
     }
 
     private function trackNewPath(Media $media, Filesystem $disk, string $path, string $key): ImageSizePublication
