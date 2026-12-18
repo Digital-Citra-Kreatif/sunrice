@@ -14,7 +14,7 @@ final class ImageDimensions
         if ($info === false) {
             return null;
         }
-        $app1 = $headers['APP1'] ?? null;
+        $app1 = is_array($headers) ? ($headers['APP1'] ?? null) : null;
         if (is_string($app1) && ! str_starts_with($app1, "Exif\0\0")) {
             // getimagesize reports only the first APP1. An XMP block can precede EXIF.
             $prefix = @file_get_contents($path, length: 262144);
@@ -31,7 +31,7 @@ final class ImageDimensions
         if ($info === false) {
             return null;
         }
-        $app1 = $headers['APP1'] ?? null;
+        $app1 = is_array($headers) ? ($headers['APP1'] ?? null) : null;
         if (is_string($app1) && ! str_starts_with($app1, "Exif\0\0")) {
             $app1 = self::findExif(substr($bytes, 0, 262144));
         }
