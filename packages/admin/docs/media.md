@@ -25,6 +25,8 @@ When the media disk is a local disk served through a link in `filesystems.links`
 
 Turn the page off with `$panel->mediaLibrary(false)`; the library still works from code.
 
+New uploads, replacements and original restores record a JPEG's displayed width and height when its EXIF orientation swaps the axes. The original file keeps its exact bytes. Rows created earlier retain their saved dimensions until the image is replaced or restored.
+
 ## Where files are used
 
 A file's details list where it's **used by** (with links), as the plugins using it report it: the CMS reports entries and global sets, and the panel reports what a settings section's media pickers hold whenever it's saved, changed or not (Branding's logo, browser icon and sign-in image; Settings → Site's share image and logo; your own sections' pickers; `php artisan migrate` recorded those of sections saved before). Moving a file in use to the trash asks first; deleting it permanently asks too (and warns that pages using it will show a broken link; a file nothing uses just says so), and selecting several to delete keeps those in use (open each to see where). `DeleteMedia::handle($media, force: true)` deletes one anyway.

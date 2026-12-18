@@ -16,6 +16,7 @@ use RuntimeException;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Events\MediaUploaded;
 use Sunrice\Admin\Media\FileContent;
+use Sunrice\Admin\Media\ImageDimensions;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
@@ -214,8 +215,6 @@ final class UploadMedia
         if (! str_starts_with($mime, 'image/')) {
             return [null, null];
         }
-        $info = @getimagesize($file->getRealPath());
-
-        return $info === false ? [null, null] : [$info[0], $info[1]];
+        return ImageDimensions::fromFile($file->getRealPath()) ?? [null, null];
     }
 }
