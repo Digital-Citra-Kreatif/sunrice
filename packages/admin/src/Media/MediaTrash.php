@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Media;
 
+use Closure;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
+use WeakMap;
 
 /**
  * Keeps the files of media in the trash off the public disk: moving a
@@ -26,6 +29,9 @@ use Throwable;
  */
 final class MediaTrash
 {
+    /** @var WeakMap<Connection, array<int, array<string, Closure(Media, Filesystem, array<string, string>): bool>>>|null */
+    private static ?WeakMap $pendingRestores = null;
+
     /** Legacy trash location for a media path. */
     public static function path(string $path): string
     {
@@ -255,9 +261,33 @@ final class MediaTrash
     {
         $media = clone $media;
         $connection = $media->getConnection();
-        $connection->afterCommit(fn () => $this->discardSnapshots($media, $from, $snapshots));
-        $connection->afterRollBack(function () use ($media, $from, $to, $copied, $created, $snapshots, $restoring): void {
-            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $snapshots, $restoring): void {
+        self::$pendingRestores ??= new WeakMap;
+        $pending = self::$pendingRestores[$connection] ?? [];
+        // A subsequent re-trash can land at the exact key the first restore
+        // needs on rollback. Share only the snapshots from this connection's
+        // still-pending restore, and clear the registration on settlement.
+        $earlierRestores = $pending[$media->id] ?? [];
+        $firstSource = array_key_first($snapshots);
+        $token = $firstSource === null ? null : $snapshots[$firstSource];
+        if ($token !== null) {
+            $pending[$media->id][$token] = fn (Media $current, Filesystem $trash, array $written): bool => $this->recoverReTrash($media, $current, $from, $trash, $copied, $snapshots, $written);
+            self::$pendingRestores[$connection] = $pending;
+        }
+
+        $connection->afterCommit(function () use ($connection, $media, $from, $snapshots, $token): void {
+            self::clearRestore($connection, $media->id, $token);
+            $this->discardSnapshots($media, $from, $snapshots);
+        });
+        $connection->afterRollBack(function () use ($connection, $media, $from, $to, $copied, $created, $snapshots, $restoring, $earlierRestores, $token): void {
+            self::clearRestore($connection, $media->id, $token);
+            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $snapshots, $restoring, $earlierRestores): void {
+                if (! $restoring && $current?->trashed()) {
+                    foreach ($earlierRestores as $recover) {
+                        if ($recover($current, $to, array_map(fn (array $entry): string => $entry['checksum'], $created))) {
+                            return;
+                        }
+                    }
+                }
                 if ($current === null || $current->version > $media->version || $current->disk !== $media->disk
                     || $current->getRawOriginal($current->getDeletedAtColumn()) !== $media->getRawOriginal($media->getDeletedAtColumn())) {
                     $this->discardDuplicateSnapshots($media, $from, $to, $copied, $snapshots);
@@ -288,6 +318,63 @@ final class MediaTrash
                 }
             });
         });
+    }
+
+    private static function clearRestore(Connection $connection, int $id, ?string $token): void
+    {
+        if ($token !== null && self::$pendingRestores !== null) {
+            $pending = self::$pendingRestores[$connection] ?? [];
+            unset($pending[$id][$token]);
+            if (($pending[$id] ?? []) === []) {
+                unset($pending[$id]);
+            }
+            if ($pending === []) {
+                unset(self::$pendingRestores[$connection]);
+            } else {
+                self::$pendingRestores[$connection] = $pending;
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, array{target: string, checksum: string}>  $copied
+     * @param  array<string, string>  $snapshots
+     * @param  array<string, string>  $written
+     */
+    private function recoverReTrash(Media $original, Media $current, Filesystem $private, Filesystem $trash, array $copied, array $snapshots, array $written): bool
+    {
+        if ($private !== $trash || $current->version !== $original->version || $current->disk !== $original->disk
+            || $current->files() !== $original->files()
+            || $current->getRawOriginal($current->getDeletedAtColumn()) !== $original->getRawOriginal($original->getDeletedAtColumn())) {
+            return false;
+        }
+
+        foreach ($written as $key => $checksum) {
+            $snapshot = $snapshots[$key] ?? null;
+            MediaFileWrite::cleanUp(function () use ($trash, $copied, $key, $snapshot, $checksum): void {
+                if ($snapshot === null) {
+                    self::removeCopy($trash, $key, $checksum);
+
+                    return;
+                }
+                $expected = $copied[$key]['checksum'];
+                $actual = $trash->exists($key) ? MediaFileWrite::checksum($trash, $key) : null;
+                if ($actual !== $expected) {
+                    if ($actual !== null && $actual !== $checksum) {
+                        throw new MediaFilesNotMoved("The trash copy at {$key} changed before rollback.");
+                    }
+                    if (MediaFileWrite::checksum($trash, $snapshot) !== $expected) {
+                        throw new MediaFilesNotMoved("Couldn't verify the recovery copy at {$snapshot}.");
+                    }
+                    self::copy($trash, $trash, $snapshot, $key, $expected);
+                }
+                if ($trash->exists($snapshot)) {
+                    MediaFileWrite::delete($trash, $snapshot);
+                }
+            }, $current, $snapshot ?? $key);
+        }
+
+        return true;
     }
 
     /** @param array<array-key, string> $snapshots */

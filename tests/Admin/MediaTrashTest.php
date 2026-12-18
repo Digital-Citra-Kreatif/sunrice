@@ -217,6 +217,43 @@ it('unwinds restoring then replacing media in one caller rollback', function (st
         ->and($public->allFiles())->toBe([]);
 })->with(['jpg', 'png']);
 
+it('recovers the exact prior private bytes after restore, replacement and re-trash roll back', function (bool $changedPrivateKey) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $paths = inTrash($media);
+    $media->delete();
+    $before = array_map($private->get(...), $paths);
+    $unrelatedKey = 'sunrice-media-trash-records/99/unrelated.jpg';
+    $private->put($unrelatedKey, 'another media record');
+
+    DB::beginTransaction();
+    expect($media->restore())->toBeTrue();
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.jpg', 420, 410));
+    expect($media->refresh()->delete())->toBeTrue();
+    if ($changedPrivateKey) {
+        $private->put($paths[0], 'unrelated object at the former trash key');
+    }
+    DB::rollBack();
+
+    expect($media->fresh()->trashed())->toBeTrue()
+        ->and($public->allFiles())->toBe([])
+        ->and($private->get($unrelatedKey))->toBe('another media record');
+    if ($changedPrivateKey) {
+        $snapshots = $private->allFiles('sunrice-media-trash/restore-transactions');
+        expect($private->get($paths[0]))->toBe('unrelated object at the former trash key')
+            ->and($snapshots)->toHaveCount(1)
+            ->and($private->get($snapshots[0]))->toBe($before[0]);
+    } else {
+        expect(array_map($private->get(...), $paths))->toBe($before)
+            ->and($private->allFiles())->toEqualCanonicalizing([...$paths, $unrelatedKey])
+            ->and($media->fresh()->restore())->toBeTrue()
+            ->and(array_map($public->get(...), $files))->toBe($before)
+            ->and($private->allFiles())->toBe([$unrelatedKey]);
+    }
+})->with(['owned re-trash copy' => false, 'unrelated replacement at its private key' => true]);
+
 it('unwinds image writes when a restored listener throws', function (string $action, bool $changeLive) {
     config(['sunrice-admin.media.optimize.backup_disk' => 'public']);
     $media = trashable();
