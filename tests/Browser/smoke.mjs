@@ -23,6 +23,7 @@
  *   SMOKE_SCHEMES      light,dark (default both)
  *   SMOKE_ONLY         only pages whose name contains this text
  *   SMOKE_EMAIL / SMOKE_PASSWORD   for the sign-in form (default admin@example.com / password)
+ *   SMOKE_WORKBENCH_LOGIN         sign in via the local workbench fixture route
  *   SMOKE_ALLOW_HOSTS  extra hosts whose failed requests are ignored, comma separated
  *                      (fonts.bunny.net is always ignored: offline machines can't reach it)
  *
@@ -69,6 +70,18 @@ const clickFirst = (selector) => async (page) => {
     await target.click();
     await page.waitForTimeout(450);
 };
+
+async function checkMobileNavigation(page) {
+    const trigger = page.locator('[data-sidebar="trigger"]');
+    const drawer = page.locator('[data-sidebar="sidebar"][data-mobile="true"]');
+    await trigger.press('Enter');
+    await drawer.waitFor();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'detached' });
+    await trigger.and(page.locator(':focus')).waitFor({ timeout: 5000 });
+    await trigger.press('Enter');
+    await drawer.waitFor();
+}
 
 async function checkMediaSelection(page) {
     const selection = page.getByRole('checkbox', { name: /^Select / }).first();
@@ -198,7 +211,7 @@ const pages = [
     { name: 'guide', path: '/admin/guide' },
     { name: 'guide-page', path: '/admin/guide/website/entries' },
     { name: 'command-palette', path: '/admin', then: async (page) => { await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(450); } },
-    { name: 'mobile-nav', path: '/admin', mobileOnly: true, then: clickFirst('[data-sidebar="trigger"]') },
+    { name: 'mobile-nav', path: '/admin', mobileOnly: true, then: checkMobileNavigation },
     { name: 'not-found', path: '/admin/this-page-does-not-exist', status: 404 },
 ];
 
@@ -343,19 +356,25 @@ for (const viewportName of wantedViewports) {
             count++;
         }
 
-        // Sign in through the form; with two-factor on, the code page is checked too.
         current = { label: `sign-in-${suffix}`, expected: new Set() };
-        await visit(page, '/admin/login');
-        await page.fill('input[type="email"], input[name="email"]', process.env.SMOKE_EMAIL ?? 'admin@example.com');
-        await page.fill('input[type="password"]', process.env.SMOKE_PASSWORD ?? 'password');
-        await Promise.all([page.waitForURL((url) => !url.pathname.endsWith('/admin/login'), { timeout: 10000 }).catch(() => {}), page.locator('button[type="submit"]').first().click()]);
-        await page.waitForLoadState('networkidle');
-        if (page.url().includes('/login/code')) {
-            await page.waitForTimeout(600);
-            if (shots) await page.screenshot({ path: join(shots, `two-factor-${suffix}.png`) });
-            await visit(page, '/_workbench/login/' + encodeURIComponent(process.env.SMOKE_EMAIL ?? 'admin@example.com'));
-        } else if (page.url().endsWith('/admin/login')) {
-            await visit(page, '/_workbench/login/' + encodeURIComponent(process.env.SMOKE_EMAIL ?? 'admin@example.com'));
+        const workbenchLogin = '/_workbench/login/' + encodeURIComponent(process.env.SMOKE_EMAIL ?? 'admin@example.com');
+        if (process.env.SMOKE_WORKBENCH_LOGIN === '1') {
+            const response = await context.request.get(base + workbenchLogin, { maxRedirects: 0 });
+            if (response.status() !== 302) throw new Error(`Workbench sign-in returned HTTP ${response.status()}`);
+        } else {
+            // Sign in through the form; with two-factor on, the code page is checked too.
+            await visit(page, '/admin/login');
+            await page.fill('input[type="email"], input[name="email"]', process.env.SMOKE_EMAIL ?? 'admin@example.com');
+            await page.fill('input[type="password"]', process.env.SMOKE_PASSWORD ?? 'password');
+            await Promise.all([page.waitForURL((url) => !url.pathname.endsWith('/admin/login'), { timeout: 10000 }).catch(() => {}), page.locator('button[type="submit"]').first().click()]);
+            await page.waitForLoadState('networkidle');
+            if (page.url().includes('/login/code')) {
+                await page.waitForTimeout(600);
+                if (shots) await page.screenshot({ path: join(shots, `two-factor-${suffix}.png`) });
+                await visit(page, workbenchLogin);
+            } else if (page.url().endsWith('/admin/login')) {
+                await visit(page, workbenchLogin);
+            }
         }
 
         for (const entry of pages) {

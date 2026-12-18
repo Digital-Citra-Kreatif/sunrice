@@ -38,7 +38,8 @@ type SidebarContextProps = {
   openMobile: boolean
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
-  toggleSidebar: () => void
+  toggleSidebar: (trigger?: HTMLElement) => void
+  restoreMobileFocus: (event: Event) => void
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -67,6 +68,7 @@ function SidebarProvider({
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
+  const mobileOpener = React.useRef<HTMLElement | null>(null)
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -88,9 +90,28 @@ function SidebarProvider({
   )
 
   // Helper to toggle the sidebar.
-  const toggleSidebar = React.useCallback(() => {
-    return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
-  }, [isMobile, setOpen, setOpenMobile])
+  const toggleSidebar = React.useCallback((trigger?: HTMLElement) => {
+    if (!isMobile) {
+      setOpen((open) => !open)
+      return
+    }
+
+    if (!openMobile) {
+      const opener = trigger ?? document.activeElement
+      mobileOpener.current = opener instanceof HTMLElement && opener !== document.body ? opener : null
+    }
+    setOpenMobile((open) => !open)
+  }, [isMobile, openMobile, setOpen])
+
+  const restoreMobileFocus = React.useCallback((event: Event) => {
+    const opener = mobileOpener.current
+    mobileOpener.current = null
+    // The header toggle sits outside the Sheet. Keep focus already placed by a page visit.
+    if (opener?.isConnected && document.activeElement === document.body) {
+      event.preventDefault()
+      opener.focus({ preventScroll: true })
+    }
+  }, [])
 
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
@@ -121,8 +142,9 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
+      restoreMobileFocus,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
+    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar, restoreMobileFocus]
   )
 
   return (
@@ -162,7 +184,7 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state, openMobile, setOpenMobile, restoreMobileFocus } = useSidebar()
 
   if (collapsible === "none") {
     return (
@@ -186,6 +208,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          onCloseAutoFocus={restoreMobileFocus}
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
           style={
             {
@@ -268,7 +291,7 @@ function SidebarTrigger({
       className={cn("size-7", className)}
       onClick={(event) => {
         onClick?.(event)
-        toggleSidebar()
+        toggleSidebar(event.currentTarget)
       }}
       {...props}
     >
@@ -287,7 +310,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       data-slot="sidebar-rail"
       aria-label={t('Toggle sidebar')}
       tabIndex={-1}
-      onClick={toggleSidebar}
+      onClick={() => toggleSidebar()}
       title={t('Toggle sidebar')}
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-out-quart group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex",
