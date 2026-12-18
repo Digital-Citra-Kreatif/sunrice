@@ -1,15 +1,15 @@
-import { j as e, t as s, f as N, a as L, r as b, b as Ee, d as is, e as cs, l as V, c as os, g as ds, h as ms, i as us, k as hs, s as ps } from "./admin-SfVruols.js";
+import { j as e, t as s, f as N, a as L, r as v, b as Ee, d as rs, e as cs, l as V, c as os, g as ds, h as ms, i as us, k as hs, s as ps } from "./admin-CjW4Anvs.js";
 import { c as F, _ as k, u as a } from "./ui-BzV6lfEf.js";
-import { u as xs, T as Ce } from "./Confirm-3iNCZQds.js";
-import { s as gs, w as fs, T as bs } from "./seo-CZ8oWyb_.js";
-import { E as Ne, a as _e, C as se, T as vs } from "./TermsPicker-BcyaUBN9.js";
-import { E as js } from "./EntriesPicker-CaBvE0BK.js";
+import { u as xs, T as Ce } from "./Confirm-mst6pmXZ.js";
+import { s as gs, w as fs, T as bs } from "./seo-DmKuRuYb.js";
+import { E as Ne, a as _e, C as se, T as vs } from "./TermsPicker-iCy1bnvy.js";
+import { E as js } from "./EntriesPicker-Beqg85ZE.js";
 import { C as Be } from "./check-Cvm5ZpBE.js";
 import { S as ws, M as ks, U as oe } from "./undo-2-B1yF9-es.js";
-import { F as Cs, e as Ns } from "./languages-b_5Z329y.js";
-import { S as Ss, P as ys } from "./PluginCards-Cj0x6G8p.js";
-import { F as z } from "./FieldError-DrZrjmcC.js";
-import { C as Ds, z as $s, b as Ts, h as As, A as Ms } from "./FieldInput-BQbpuM7c.js";
+import { F as Cs, e as Ns } from "./languages-Dd5SwLLx.js";
+import { S as Ss, P as ys } from "./PluginCards-CSfI_ynT.js";
+import { F as z } from "./FieldError-iZ7qKf85.js";
+import { C as Ds, z as $s, b as Ts, h as As, A as Ms } from "./FieldInput-CzIZTCuv.js";
 import { R as Ls } from "./rotate-ccw-BxpZ9siY.js";
 import { L as Ps } from "./link-2-HefnCw8K.js";
 import { C as ze } from "./copy-D11fpdhs.js";
@@ -114,32 +114,32 @@ function De(l) {
   return l.match(/\n|[^\s]+[^\S\n]*|[^\S\n]+/g) ?? [];
 }
 const Rs = 25e4;
-function Os(l, r) {
-  if (l === r) return l === "" ? [] : [{ text: l, op: "same" }];
-  const i = De(l), o = De(r);
-  if (i.length * o.length > Rs)
-    return [...l ? [{ text: l, op: "removed" }] : [], ...r ? [{ text: r, op: "added" }] : []];
-  const u = i.length + 1, t = o.length + 1, d = new Uint32Array(u * t);
-  for (let h = i.length - 1; h >= 0; h--)
+function Os(l, i) {
+  if (l === i) return l === "" ? [] : [{ text: l, op: "same" }];
+  const r = De(l), o = De(i);
+  if (r.length * o.length > Rs)
+    return [...l ? [{ text: l, op: "removed" }] : [], ...i ? [{ text: i, op: "added" }] : []];
+  const u = r.length + 1, t = o.length + 1, d = new Uint32Array(u * t);
+  for (let h = r.length - 1; h >= 0; h--)
     for (let j = o.length - 1; j >= 0; j--)
-      d[h * t + j] = i[h].trimEnd() === o[j].trimEnd() ? d[(h + 1) * t + j + 1] + 1 : Math.max(d[(h + 1) * t + j], d[h * t + j + 1]);
+      d[h * t + j] = r[h].trimEnd() === o[j].trimEnd() ? d[(h + 1) * t + j + 1] + 1 : Math.max(d[(h + 1) * t + j], d[h * t + j + 1]);
   const p = [], x = (h, j) => {
     const y = p[p.length - 1];
     y && y.op === j ? y.text += h : p.push({ text: h, op: j });
   };
   let f = 0, m = 0;
-  for (; f < i.length && m < o.length; )
-    i[f].trimEnd() === o[m].trimEnd() ? (x(o[m], "same"), f++, m++) : d[(f + 1) * t + m] >= d[f * t + m + 1] ? x(i[f++], "removed") : x(o[m++], "added");
-  for (; f < i.length; ) x(i[f++], "removed");
+  for (; f < r.length && m < o.length; )
+    r[f].trimEnd() === o[m].trimEnd() ? (x(o[m], "same"), f++, m++) : d[(f + 1) * t + m] >= d[f * t + m + 1] ? x(r[f++], "removed") : x(o[m++], "added");
+  for (; f < r.length; ) x(r[f++], "removed");
   for (; m < o.length; ) x(o[m++], "added");
   return p;
 }
-function Ks(l, r) {
-  return l.filter((i) => i.op === "same" || i.op === (r === "old" ? "removed" : "added"));
+function Ks(l, i) {
+  return l.filter((r) => r.op === "same" || r.op === (i === "old" ? "removed" : "added"));
 }
 const $e = { preserveScroll: !0, preserveState: !0 };
-function Vs({ entryId: l, comments: r }) {
-  const [i, o] = k.useState(null), [u, t] = k.useState(""), [d, p] = k.useState(!1), x = (m, h) => b.router.post(L(`cms/comments/${m}/status`), { status: h }, $e), f = (m) => b.router.post(L(`cms/comments/${m}/reply`), { body: u }, {
+function Vs({ entryId: l, comments: i }) {
+  const [r, o] = k.useState(null), [u, t] = k.useState(""), [d, p] = k.useState(!1), x = (m, h) => v.router.post(L(`cms/comments/${m}/status`), { status: h }, $e), f = (m) => v.router.post(L(`cms/comments/${m}/reply`), { body: u }, {
     ...$e,
     onStart: () => p(!0),
     onFinish: () => p(!1),
@@ -154,11 +154,11 @@ function Vs({ entryId: l, comments: r }) {
       titleClassName: "cms:text-base",
       storageKey: "cms:entry:comments",
       contentClassName: "cms:flex cms:flex-col cms:gap-3 cms:text-sm",
-      headerAction: r && r.counts.pending > 0 ? /* @__PURE__ */ e.jsx(a.Badge, { children: s(":count pending", { count: r.counts.pending }) }) : void 0,
-      children: r ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-        /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: s(":approved approved · :pending pending · :spam spam", { approved: r.counts.approved, pending: r.counts.pending, spam: r.counts.spam }) }),
-        r.latest.length === 0 && /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: s("No comments yet.") }),
-        r.latest.map((m) => /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-1.5 cms:border-t cms:border-border/70 cms:pt-3 cms:first-of-type:border-t-0 cms:first-of-type:pt-0", children: [
+      headerAction: i && i.counts.pending > 0 ? /* @__PURE__ */ e.jsx(a.Badge, { children: s(":count pending", { count: i.counts.pending }) }) : void 0,
+      children: i ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
+        /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: s(":approved approved · :pending pending · :spam spam", { approved: i.counts.approved, pending: i.counts.pending, spam: i.counts.spam }) }),
+        i.latest.length === 0 && /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: s("No comments yet.") }),
+        i.latest.map((m) => /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-1.5 cms:border-t cms:border-border/70 cms:pt-3 cms:first-of-type:border-t-0 cms:first-of-type:pt-0", children: [
           /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:items-center cms:gap-2", children: [
             /* @__PURE__ */ e.jsx("span", { className: "cms:min-w-0 cms:flex-1 cms:truncate cms:font-medium", children: m.author }),
             m.status === "pending" && /* @__PURE__ */ e.jsx(a.Badge, { variant: "outline", children: s("Pending") })
@@ -168,7 +168,7 @@ function Vs({ entryId: l, comments: r }) {
             N(m.createdAt),
             m.reply ? ` · ${s("a reply")}` : ""
           ] }),
-          r.canModerate && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-wrap cms:gap-1", children: [
+          i.canModerate && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-wrap cms:gap-1", children: [
             m.status === "pending" && /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", size: "sm", onClick: () => x(m.id, "approved"), children: [
               /* @__PURE__ */ e.jsx(Be, {}),
               " ",
@@ -185,9 +185,9 @@ function Vs({ entryId: l, comments: r }) {
                 type: "button",
                 variant: "ghost",
                 size: "sm",
-                "aria-expanded": i === m.id,
+                "aria-expanded": r === m.id,
                 onClick: () => {
-                  o(i === m.id ? null : m.id), t("");
+                  o(r === m.id ? null : m.id), t("");
                 },
                 children: [
                   /* @__PURE__ */ e.jsx(ks, {}),
@@ -197,7 +197,7 @@ function Vs({ entryId: l, comments: r }) {
               }
             )
           ] }),
-          i === m.id && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
+          r === m.id && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
             /* @__PURE__ */ e.jsx(
               a.Textarea,
               {
@@ -221,42 +221,42 @@ function Vs({ entryId: l, comments: r }) {
     }
   );
 }
-function Us(l, r) {
-  const i = new Set(l), o = new Set(r);
-  return i.size === o.size && [...i].every((u) => o.has(u));
+function Us(l, i) {
+  const r = new Set(l), o = new Set(i);
+  return r.size === o.size && [...r].every((u) => o.has(u));
 }
-function qs(l, r) {
-  const i = {}, o = {};
-  for (const [u, t] of Object.entries(r)) {
+function qs(l, i) {
+  const r = {}, o = {};
+  for (const [u, t] of Object.entries(i)) {
     const d = l[u] ?? [];
-    Us(d, t) || (i[u] = t.slice(), o[u] = d.slice());
+    Us(d, t) || (r[u] = t.slice(), o[u] = d.slice());
   }
-  return Object.keys(i).length === 0 ? null : { terms: i, terms_base: o };
+  return Object.keys(r).length === 0 ? null : { terms: r, terms_base: o };
 }
 function Te(l) {
   if (l.length === 0) return "";
-  const r = l.slice(0, 5).map((i) => i.label).join("; ");
-  return ` ${l.length > 5 ? s("It's used by :list and :count more: those links will show nothing.", { list: r, count: l.length - 5 }) : s("It's used by :list: those links will show nothing.", { list: r })}`;
+  const i = l.slice(0, 5).map((r) => r.label).join("; ");
+  return ` ${l.length > 5 ? s("It's used by :list and :count more: those links will show nothing.", { list: i, count: l.length - 5 }) : s("It's used by :list: those links will show nothing.", { list: i })}`;
 }
 function St(l) {
-  const { entry: r } = l;
-  return /* @__PURE__ */ e.jsx(Hs, { ...l }, r ? `${r.id}:${r.locale}` : `new:${l.collection.handle}`);
+  const { entry: i } = l;
+  return /* @__PURE__ */ e.jsx(Hs, { ...l }, i ? `${i.id}:${i.locale}` : `new:${l.collection.handle}`);
 }
 function Hs(l) {
-  const { entry: r } = l, i = b.usePage().props.errors ?? {}, o = r ? `${r.version}:${r.status}:${r.trashed}:${r.publishedAt}` : "new", [u, t] = k.useState({ serverKey: o, formKey: o, held: !1 });
+  const { entry: i } = l, r = v.usePage().props.errors ?? {}, o = i ? `${i.version}:${i.status}:${i.trashed}:${i.publishedAt}` : "new", [u, t] = k.useState({ serverKey: o, formKey: o, held: !1 });
   if (u.serverKey !== o) {
-    const p = u.held || Object.keys(i).length > 0;
+    const p = u.held || Object.keys(r).length > 0;
     t({ serverKey: o, formKey: p ? u.formKey : o, held: p });
   }
   const d = () => t((p) => ({ serverKey: p.serverKey, formKey: p.serverKey, held: !1 }));
   return /* @__PURE__ */ e.jsx(Ys, { ...l, resetForm: d }, u.formKey);
 }
-function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedValues: u = {}, entry: t, values: d, revisions: p, comments: x, termLabels: f, usedBy: m = [], undoRestore: h = null, machineTranslate: j = null, machineTranslateMissing: y = !1, settings: $, taxonomies: g = [], blueprints: M = [], blueprintUrl: U = null, homepage: I, redirectsUrl: Ye = null, templates: We = null, templateChoices: Ge, links: me = [], cards: Je = [], can: w, resetForm: G }) {
-  const q = L(`cms/collections/${l.handle}/entries`), S = t ? L(`cms/entries/${t.id}`) : q, { cmsEditor: Qe } = b.usePage().props, J = Qe?.entry, te = t ? d.title : J?.create ?? s("New entry");
+function Ys({ collection: l, fields: i, locales: r = [], shared: o = [], sharedValues: u = {}, entry: t, values: d, revisions: p, comments: x, termLabels: f, usedBy: m = [], undoRestore: h = null, machineTranslate: j = null, machineTranslateMissing: y = !1, settings: $, taxonomies: g = [], blueprints: M = [], blueprintUrl: U = null, homepage: I, redirectsUrl: Ye = null, templates: We = null, templateChoices: Ge, links: me = [], cards: Je = [], can: w, resetForm: G }) {
+  const q = L(`cms/collections/${l.handle}/entries`), S = t ? L(`cms/entries/${t.id}`) : q, { cmsEditor: Qe } = v.usePage().props, J = Qe?.entry, te = t ? d.title : J?.create ?? s("New entry");
   a.useBreadcrumbs([{ label: l.title, href: q }, { label: te }]);
   const [_, Xe] = xs(), [Ze, H] = k.useState(!1), ae = t?.publishedAt ? Ee(new Date(t.publishedAt)) : "", [ue, he] = k.useState(ae);
   k.useEffect(() => he(ae), [ae]);
-  const [R, pe] = k.useState(null), [es, xe] = k.useState(!1), [ss, ge] = k.useState(!1), [ts, le] = k.useState(!1), [fe] = k.useState(() => Array.isArray(d.terms) || !d.terms ? {} : d.terms), c = b.useForm({
+  const [R, pe] = k.useState(null), [es, xe] = k.useState(!1), [ss, ge] = k.useState(!1), [ts, le] = k.useState(!1), [fe] = k.useState(() => Array.isArray(d.terms) || !d.terms ? {} : d.terms), c = v.useForm({
     ...d,
     seo: d.seo ?? {},
     terms: fe,
@@ -267,20 +267,20 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
     parent_id: $?.parentId ?? null,
     template: $?.template ?? "",
     comments_closed: $?.commentsClosed === !0
-  }), be = (n) => c.setData((v) => ({ ...v, ...n })), O = t ? { locale: t.locale } : {}, P = i.find((n) => n.main)?.code, C = c.errors, ne = t !== null && t.version !== c.data.version, Q = b.usePage().props.errors ?? {}, K = (n) => {
-    const v = Ms(C, n);
-    v.length > 0 && c.clearErrors(...v);
-  }, B = t !== null && t.status !== "draft" && !t.hasUnpublishedChanges && !c.isDirty, X = is(t?.status ?? "draft", ue, t?.publishedAt ?? null), ve = t === null ? w.create : w.update && !t.trashed, Y = t?.status === "scheduled", E = t ? cs(t) : null, W = t?.live?.changed ?? [], je = (n) => W.includes(n) ? /* @__PURE__ */ e.jsx(se, {}) : null, Z = l.pages !== !1, re = (n) => {
-    const { terms: v, ...T } = n, we = w.terms === !0 && g.length > 0 ? qs(fe, v) : null, ke = we === null ? T : { ...T, ...we };
+  }), be = (n) => c.setData((b) => ({ ...b, ...n })), O = t ? { locale: t.locale } : {}, P = r.find((n) => n.main)?.code, C = c.errors, ne = t !== null && t.version !== c.data.version, Q = v.usePage().props.errors ?? {}, K = (n) => {
+    const b = Ms(C, n);
+    b.length > 0 && c.clearErrors(...b);
+  }, B = t !== null && t.status !== "draft" && !t.hasUnpublishedChanges && !c.isDirty, X = rs(t?.status ?? "draft", ue, t?.publishedAt ?? null), ve = t === null ? w.create : w.update && !t.trashed, Y = t?.status === "scheduled", E = t ? cs(t) : null, W = t?.live?.changed ?? [], je = (n) => W.includes(n) ? /* @__PURE__ */ e.jsx(se, {}) : null, Z = l.pages !== !1, ie = (n) => {
+    const { terms: b, ...T } = n, we = w.terms === !0 && g.length > 0 ? qs(fe, b) : null, ke = we === null ? T : { ...T, ...we };
     if ($ || t === null) return ke;
-    const { parent_id: lt, template: nt, comments_closed: rt, ...rs } = ke;
-    return rs;
-  }, ie = Array.isArray(f) || !f ? {} : f, ce = (n = !1, v = null) => {
-    c.transform((T) => ({ ...re(T), publish: n, published_at: v })), t ? c.put(S, { preserveScroll: !0, onSuccess: () => {
+    const { parent_id: lt, template: nt, comments_closed: it, ...is } = ke;
+    return is;
+  }, re = Array.isArray(f) || !f ? {} : f, ce = (n = !1, b = null) => {
+    c.transform((T) => ({ ...ie(T), publish: n, published_at: b })), t ? c.put(S, { preserveScroll: !0, onSuccess: () => {
       G(), H(!1);
     } }) : c.post(S);
   }, as = (n) => {
-    c.transform((v) => ({ ...re(v), version: n, publish: !1, published_at: null })), c.put(S, { preserveScroll: !0, onSuccess: G });
+    c.transform((b) => ({ ...ie(b), version: n, publish: !1, published_at: null })), c.put(S, { preserveScroll: !0, onSuccess: G });
   }, A = a.useEditLock({
     type: "cms.entry",
     id: t?.id,
@@ -290,22 +290,22 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
     leaveTo: q,
     getUnsaved: () => c.isDirty ? { title: c.data.title, slug: c.data.slug, data: c.data.data, seo: c.data.seo, terms: c.data.terms } : null
   }), D = ve && !A.readOnly, ls = async (n) => {
-    const v = await A.loadKept(n);
-    c.setData((T) => ({ ...T, title: v.title ?? T.title, slug: v.slug ?? T.slug, data: v.data ?? T.data, seo: v.seo ?? T.seo, terms: v.terms ?? T.terms }));
+    const b = await A.loadKept(n);
+    c.setData((T) => ({ ...T, title: b.title ?? T.title, slug: b.slug ?? T.slug, data: b.data ?? T.data, seo: b.seo ?? T.seo, terms: b.terms ?? T.terms }));
   };
   a.useUnsavedChanges(c.isDirty && !A.takenOver, D ? () => c.processing || ce() : void 0);
   const ns = () => {
-    const n = () => b.router.post(`${S}/review`, O, { preserveScroll: !0 });
-    c.isDirty ? (c.transform((v) => ({ ...re(v), publish: !1, published_at: null })), c.put(S, { preserveScroll: !0, onSuccess: () => {
+    const n = () => v.router.post(`${S}/review`, O, { preserveScroll: !0 });
+    c.isDirty ? (c.transform((b) => ({ ...ie(b), publish: !1, published_at: null })), c.put(S, { preserveScroll: !0, onSuccess: () => {
       G(), n();
     } })) : n();
   }, ee = (n = null) => {
-    w.update ? ce(!0, n) : t && b.router.post(`${S}/publish`, { ...O, published_at: n }, { preserveScroll: !0, onSuccess: () => H(!1) });
+    w.update ? ce(!0, n) : t && v.router.post(`${S}/publish`, { ...O, published_at: n }, { preserveScroll: !0, onSuccess: () => H(!1) });
   };
   return /* @__PURE__ */ e.jsxs("form", { noValidate: !0, onSubmit: (n) => {
     n.preventDefault(), ce();
   }, className: "cms:flex cms:flex-col cms:gap-6", children: [
-    /* @__PURE__ */ e.jsx(b.Head, { title: te }),
+    /* @__PURE__ */ e.jsx(v.Head, { title: te }),
     Xe,
     A.dialogs,
     /* @__PURE__ */ e.jsxs(
@@ -314,7 +314,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
         title: te,
         back: { href: q, label: s("Back to :title", { title: l.title }) },
         actions: /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
-          t?.trashed && w.delete && /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", onClick: () => b.router.post(`${S}/restore`, {}, { preserveScroll: !0 }), children: [
+          t?.trashed && w.delete && /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", onClick: () => v.router.post(`${S}/restore`, {}, { preserveScroll: !0 }), children: [
             /* @__PURE__ */ e.jsx(Ls, {}),
             " ",
             s("Restore")
@@ -327,7 +327,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
               className: "cms:text-destructive",
               onClick: () => _(
                 s(`Permanently delete ":title" in every language, with its revisions? This can't be undone.`, { title: d.title }) + Te(m),
-                () => b.router.delete(`${S}/force`, { data: m.length > 0 ? { force: 1 } : {} })
+                () => v.router.delete(`${S}/force`, { data: m.length > 0 ? { force: 1 } : {} })
               ),
               children: [
                 /* @__PURE__ */ e.jsx(Ce, {}),
@@ -344,11 +344,11 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                 {
                   disabled: c.processing || c.isDirty,
                   title: c.isDirty ? void 0 : s("Fill in what isn't translated yet, into the draft"),
-                  onSelect: () => b.router.post(L(`cms/entries/${t.id}/translations/${t.locale}/translate`), { version: t.version }, { preserveScroll: !0 }),
+                  onSelect: () => v.router.post(L(`cms/entries/${t.id}/translations/${t.locale}/translate`), { version: t.version }, { preserveScroll: !0 }),
                   children: [
                     /* @__PURE__ */ e.jsx(ye, {}),
                     " ",
-                    c.isDirty ? s("Save to translate") : s("Translate from :language", { language: i.find((n) => n.main)?.name ?? (P ? V(P) : s("the main language")) })
+                    c.isDirty ? s("Save to translate") : s("Translate from :language", { language: r.find((n) => n.main)?.name ?? (P ? V(P) : s("the main language")) })
                   ]
                 }
               ),
@@ -357,12 +357,12 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                 " ",
                 s("Share preview link…")
               ] }),
-              w.create && /* @__PURE__ */ e.jsxs(a.DropdownMenuItem, { title: s("Copy every language as a new draft"), onSelect: () => b.router.post(`${S}/duplicate`), children: [
+              w.create && /* @__PURE__ */ e.jsxs(a.DropdownMenuItem, { title: s("Copy every language as a new draft"), onSelect: () => v.router.post(`${S}/duplicate`), children: [
                 /* @__PURE__ */ e.jsx(ze, {}),
                 " ",
                 s("Duplicate")
               ] }),
-              U && /* @__PURE__ */ e.jsx(a.DropdownMenuItem, { asChild: !0, children: /* @__PURE__ */ e.jsxs(b.Link, { href: U, children: [
+              U && /* @__PURE__ */ e.jsx(a.DropdownMenuItem, { asChild: !0, children: /* @__PURE__ */ e.jsxs(v.Link, { href: U, children: [
                 /* @__PURE__ */ e.jsx(Es, {}),
                 " ",
                 s("Edit blueprint")
@@ -371,7 +371,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                 /* @__PURE__ */ e.jsx(Se, {}),
                 " ",
                 n.label
-              ] }) : /* @__PURE__ */ e.jsxs(b.Link, { href: n.href, children: [
+              ] }) : /* @__PURE__ */ e.jsxs(v.Link, { href: n.href, children: [
                 /* @__PURE__ */ e.jsx(Se, {}),
                 " ",
                 n.label
@@ -382,7 +382,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                   a.DropdownMenuItem,
                   {
                     className: "cms:text-destructive",
-                    onSelect: () => _(s('Move ":title" to the trash? It comes off the site; you can restore it.', { title: d.title }) + Te(m), () => b.router.delete(S), s("Move to trash")),
+                    onSelect: () => _(s('Move ":title" to the trash? It comes off the site; you can restore it.', { title: d.title }) + Te(m), () => v.router.delete(S), s("Move to trash")),
                     children: [
                       /* @__PURE__ */ e.jsx(Ce, {}),
                       " ",
@@ -397,7 +397,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
             /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", disabled: !0, "aria-describedby": "machine-translate-missing", children: [
               /* @__PURE__ */ e.jsx(ye, {}),
               " ",
-              s("Translate from :language", { language: i.find((n) => n.main)?.name ?? (P ? V(P) : s("the main language")) })
+              s("Translate from :language", { language: r.find((n) => n.main)?.name ?? (P ? V(P) : s("the main language")) })
             ] }),
             /* @__PURE__ */ e.jsx("span", { id: "machine-translate-missing", className: "cms:sr-only", children: s("Machine translation isn't set up on this site: ask your developer.") })
           ] }),
@@ -439,7 +439,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                 Y && /* @__PURE__ */ e.jsx(a.DropdownMenuItem, { onSelect: () => ee((/* @__PURE__ */ new Date()).toISOString()), children: s("Publish now") }),
                 t.status !== "draft" && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
                   /* @__PURE__ */ e.jsx(a.DropdownMenuSeparator, {}),
-                  /* @__PURE__ */ e.jsx(a.DropdownMenuItem, { onSelect: () => b.router.post(`${S}/unpublish`, O, { preserveScroll: !0 }), children: Y ? s("Unschedule (back to draft)") : s("Unpublish") })
+                  /* @__PURE__ */ e.jsx(a.DropdownMenuItem, { onSelect: () => v.router.post(`${S}/unpublish`, O, { preserveScroll: !0 }), children: Y ? s("Unschedule (back to draft)") : s("Unpublish") })
                 ] })
               ] })
             ] })
@@ -461,23 +461,23 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
         onCompare: () => xe(!0),
         onDiscard: () => _(
           s(`Discard the unpublished changes to ":title"? The editor goes back to the live version, as visitors see it. This can't be undone.`, { title: d.title }) + (c.isDirty ? ` ${s("Your unsaved edits are lost too.")}` : ""),
-          () => b.router.post(L(`cms/entries/${t.id}/translations/${t.locale}/discard`), { version: t.version }, { preserveScroll: !0 }),
+          () => v.router.post(L(`cms/entries/${t.id}/translations/${t.locale}/discard`), { version: t.version }, { preserveScroll: !0 }),
           s("Discard changes")
         )
       }
     ),
-    t && i.length > 1 && /* @__PURE__ */ e.jsx(
+    t && r.length > 1 && /* @__PURE__ */ e.jsx(
       Gs,
       {
         entryUrl: S,
         editUrl: `${q}/${t.id}/edit`,
         current: t.locale,
-        locales: i,
+        locales: r,
         canAdd: (w.create || w.translate === !0) && !t.trashed,
         canRemove: w.delete && !t.isMain && !t.trashed,
         onRemove: () => _(
           s('Remove the :language translation of ":title"? Its revisions go with it.', { language: V(t.locale), title: d.title }),
-          () => b.router.delete(`${S}/translations/${t.locale}`)
+          () => v.router.delete(`${S}/translations/${t.locale}`)
         )
       }
     ),
@@ -497,7 +497,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
             variant: "outline",
             size: "sm",
             disabled: c.processing,
-            onClick: () => _(s("Load the saved draft and discard your unsaved edits?"), () => b.router.reload({ onSuccess: G }), s("Load saved draft")),
+            onClick: () => _(s("Load the saved draft and discard your unsaved edits?"), G, s("Load saved draft")),
             children: s("Load saved draft")
           }
         ),
@@ -531,8 +531,8 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                 value: c.data.title,
                 "aria-invalid": C.title !== void 0,
                 onChange: (n) => {
-                  const v = n.target.value;
-                  c.setData((T) => ({ ...T, title: v, slug: ds(T.slug, T.title, v, t !== null && t.publishedAt === null && t.status === "draft") })), K("title");
+                  const b = n.target.value;
+                  c.setData((T) => ({ ...T, title: b, slug: ds(T.slug, T.title, b, t !== null && t.publishedAt === null && t.status === "draft") })), K("title");
                 }
               }
             ),
@@ -560,20 +560,20 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
             /* @__PURE__ */ e.jsx(z, { message: C.slug })
           ] })
         ] }) }) }),
-        /* @__PURE__ */ e.jsx(_e.Provider, { value: ie, children: /* @__PURE__ */ e.jsx(
+        /* @__PURE__ */ e.jsx(_e.Provider, { value: re, children: /* @__PURE__ */ e.jsx(
           Cs,
           {
             disabled: !D,
-            fields: r,
+            fields: i,
             values: c.data.data,
             errors: C,
             storageKey: `cms:entry:${l.handle}`,
             shared: o,
             sharedValues: u,
             changed: W,
-            mainLanguage: i.find((n) => n.main)?.name ?? (P ? V(P) : null),
-            onChange: (n, v) => {
-              c.setData("data", { ...c.data.data, [n]: v }), K(`data.${n}`);
+            mainLanguage: r.find((n) => n.main)?.name ?? (P ? V(P) : null),
+            onChange: (n, b) => {
+              c.setData("data", { ...c.data.data, [n]: b }), K(`data.${n}`);
             }
           }
         ) }),
@@ -602,12 +602,12 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
             presentation: J,
             taxonomies: g,
             value: c.data.terms,
-            labels: ie,
+            labels: re,
             errors: C,
             changed: W,
             disabled: !D || w.terms !== !0,
-            onChange: (n, v) => {
-              c.setData("terms", { ...c.data.terms, [n]: v }), K(`terms.${n}`);
+            onChange: (n, b) => {
+              c.setData("terms", { ...c.data.terms, [n]: b }), K(`terms.${n}`);
             }
           }
         )
@@ -642,7 +642,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                 size: "sm",
                 disabled: c.processing,
                 title: s("Take the request back, to keep working on it"),
-                onClick: () => b.router.post(`${S}/review/withdraw`, O, { preserveScroll: !0 }),
+                onClick: () => v.router.post(`${S}/review/withdraw`, O, { preserveScroll: !0 }),
                 children: s("Withdraw the request")
               }
             )
@@ -656,7 +656,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
               dated: X,
               processing: c.processing,
               onPublish: (n) => ee(n),
-              onUnpublish: () => b.router.post(`${S}/unpublish`, O, { preserveScroll: !0 })
+              onUnpublish: () => v.router.post(`${S}/unpublish`, O, { preserveScroll: !0 })
             }
           ),
           I?.is && /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: s("This is the site's homepage.") }),
@@ -669,13 +669,13 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
               className: "cms:mt-1 cms:self-start",
               onClick: () => _(
                 (I.current ? s('Make ":title" the homepage? Visitors to / will see it instead of ":current".', { title: d.title, current: I.current }) : s('Make ":title" the homepage? Visitors to / will see it.', { title: d.title })) + " " + s("Its own address will lead to / as well."),
-                () => b.router.post(`${S}/homepage`, {}, { preserveScroll: !0 }),
+                () => v.router.post(`${S}/homepage`, {}, { preserveScroll: !0 }),
                 s("Make this the homepage")
               ),
               children: s("Make this the homepage")
             }
           ),
-          i.find((n) => n.code === t.locale)?.outdated && /* @__PURE__ */ e.jsx("p", { className: "cms:text-amber-700 cms:dark:text-amber-400", children: P ? s("The :language version changed since this translation was last saved.", { language: V(P) }) : s("The main version changed since this translation was last saved.") })
+          r.find((n) => n.code === t.locale)?.outdated && /* @__PURE__ */ e.jsx("p", { className: "cms:text-amber-700 cms:dark:text-amber-400", children: P ? s("The :language version changed since this translation was last saved.", { language: V(P) }) : s("The main version changed since this translation was last saved.") })
         ] }),
         /* @__PURE__ */ e.jsxs(a.CollapsibleCard, { title: s("Used by"), titleClassName: "cms:text-base", storageKey: "cms:entry:used-by", contentClassName: "cms:flex cms:flex-col cms:gap-1 cms:text-sm", children: [
           m.length === 0 && /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: s("No other content links here.") }),
@@ -707,23 +707,23 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
             presentation: J,
             taxonomies: g,
             value: c.data.terms,
-            labels: ie,
+            labels: re,
             errors: C,
             changed: W,
             disabled: !D || w.terms !== !0,
-            onChange: (n, v) => {
-              c.setData("terms", { ...c.data.terms, [n]: v }), K(`terms.${n}`);
+            onChange: (n, b) => {
+              c.setData("terms", { ...c.data.terms, [n]: b }), K(`terms.${n}`);
             }
           }
         ),
         x !== null && l.comments && /* @__PURE__ */ e.jsx(Vs, { entryId: t.id, comments: x }),
         /* @__PURE__ */ e.jsxs(a.CollapsibleCard, { title: s("Revisions"), titleClassName: "cms:text-base", storageKey: "cms:entry:revisions", contentClassName: "cms:flex cms:flex-col cms:gap-2 cms:text-sm", children: [
-          h !== null && w.update && /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", size: "sm", onClick: () => b.router.post(L(`cms/entries/${t.id}/translations/${t.locale}/undo-restore`), {}, { preserveScroll: !0 }), children: [
+          h !== null && w.update && /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", size: "sm", onClick: () => v.router.post(L(`cms/entries/${t.id}/translations/${t.locale}/undo-restore`), {}, { preserveScroll: !0 }), children: [
             /* @__PURE__ */ e.jsx(oe, {}),
             " ",
             s("Undo the restore")
           ] }),
-          /* @__PURE__ */ e.jsx(b.Deferred, { data: "revisions", fallback: /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
+          /* @__PURE__ */ e.jsx(v.Deferred, { data: "revisions", fallback: /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
             /* @__PURE__ */ e.jsx(a.Skeleton, { className: "cms:h-8" }),
             /* @__PURE__ */ e.jsx(a.Skeleton, { className: "cms:h-8" })
           ] }), children: /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
@@ -745,7 +745,7 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
                     type: "button",
                     variant: "ghost",
                     size: "sm",
-                    onClick: () => b.router.post(L(`cms/entries/${t.id}/revisions/${n.id}/restore`), {}, { preserveScroll: !0 }),
+                    onClick: () => v.router.post(L(`cms/entries/${t.id}/revisions/${n.id}/restore`), {}, { preserveScroll: !0 }),
                     children: s("Restore")
                   }
                 )
@@ -761,9 +761,9 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
         open: ts,
         onClose: () => le(!1),
         by: t.review.by,
-        onSend: (n, v) => b.router.post(`${S}/review/send-back`, { ...O, note: n }, { preserveScroll: !0, onSuccess: () => {
-          le(!1), v();
-        }, onError: v })
+        onSend: (n, b) => v.router.post(`${S}/review/send-back`, { ...O, note: n }, { preserveScroll: !0, onSuccess: () => {
+          le(!1), b();
+        }, onError: b })
       }
     ),
     t && E && /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
@@ -812,14 +812,14 @@ function Ys({ collection: l, fields: r, locales: i = [], shared: o = [], sharedV
     )
   ] });
 }
-function Ws({ open: l, onClose: r, by: i, onSend: o }) {
-  const [u, t] = k.useState(""), [d, p] = k.useState(!1), x = b.usePage().props.errors ?? {};
+function Ws({ open: l, onClose: i, by: r, onSend: o }) {
+  const [u, t] = k.useState(""), [d, p] = k.useState(!1), x = v.usePage().props.errors ?? {};
   return k.useEffect(() => {
     l && t("");
-  }, [l]), /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (f) => !f && !d && r(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
+  }, [l]), /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (f) => !f && !d && i(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
     /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
       /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Send back without publishing") }),
-      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: i ? s(":name gets an email with your note, and the request is cleared. The draft stays as it is.", { name: i }) : s("The one who asked gets an email with your note, and the request is cleared. The draft stays as it is.") })
+      /* @__PURE__ */ e.jsx(a.DialogDescription, { children: r ? s(":name gets an email with your note, and the request is cleared. The draft stays as it is.", { name: r }) : s("The one who asked gets an email with your note, and the request is cleared. The draft stays as it is.") })
     ] }),
     /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
       /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "send-back-note", children: s("Note (optional)") }),
@@ -838,7 +838,7 @@ function Ws({ open: l, onClose: r, by: i, onSend: o }) {
       /* @__PURE__ */ e.jsx(z, { message: x.note })
     ] }),
     /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-      /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", disabled: d, onClick: r, children: s("Cancel") }),
+      /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", disabled: d, onClick: i, children: s("Cancel") }),
       /* @__PURE__ */ e.jsxs(a.Button, { type: "button", disabled: d, onClick: () => {
         p(!0), o(u, () => p(!1));
       }, children: [
@@ -849,19 +849,19 @@ function Ws({ open: l, onClose: r, by: i, onSend: o }) {
     ] })
   ] }) });
 }
-function Gs({ entryUrl: l, editUrl: r, current: i, locales: o, canAdd: u, canRemove: t, onRemove: d }) {
+function Gs({ entryUrl: l, editUrl: i, current: r, locales: o, canAdd: u, canRemove: t, onRemove: d }) {
   return /* @__PURE__ */ e.jsx(
     a.LanguageTabs,
     {
-      value: i,
+      value: r,
       languages: Ns(o, u, s, ps, V),
-      onValueChange: (p) => b.router.get(r, { locale: p }),
-      onAdd: (p) => b.router.post(`${l}/translations`, { locale: p }),
+      onValueChange: (p) => v.router.get(i, { locale: p }),
+      onAdd: (p) => v.router.post(`${l}/translations`, { locale: p }),
       actions: t ? /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "ghost", size: "sm", className: "cms:text-destructive", onClick: d, children: s("Remove this language") }) : void 0
     }
   );
 }
-function Js({ status: l, value: r, onChange: i, dated: o, processing: u, onPublish: t, onUnpublish: d }) {
+function Js({ status: l, value: i, onChange: r, dated: o, processing: u, onPublish: t, onUnpublish: d }) {
   const p = o.action !== "now", x = {
     now: s("Publish"),
     schedule: l === "scheduled" ? s("Reschedule") : s("Schedule"),
@@ -870,7 +870,7 @@ function Js({ status: l, value: r, onChange: i, dated: o, processing: u, onPubli
   }[o.action];
   return /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2 cms:border-t cms:border-border/60 cms:pt-3", children: [
     /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "entry-published-at", children: s("Publish date") }),
-    /* @__PURE__ */ e.jsx(a.DatePicker, { id: "entry-published-at", withTime: !0, className: "cms:max-w-none", value: r || null, onChange: (f) => i(f ?? "") }),
+    /* @__PURE__ */ e.jsx(a.DatePicker, { id: "entry-published-at", withTime: !0, className: "cms:max-w-none", value: i || null, onChange: (f) => r(f ?? "") }),
     /* @__PURE__ */ e.jsx("p", { className: "cms:text-xs cms:text-muted-foreground", children: l === "draft" ? s("Empty: now. A date in the future schedules it.") : s("The date shown as published. A date in the future takes it off the site until then.") }),
     /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-wrap cms:gap-2", children: [
       (l === "draft" || p) && /* @__PURE__ */ e.jsxs(a.Button, { type: "button", size: "sm", disabled: u, onClick: () => t(o.at), children: [
@@ -882,13 +882,13 @@ function Js({ status: l, value: r, onChange: i, dated: o, processing: u, onPubli
     ] })
   ] });
 }
-function Qs({ open: l, onClose: r, onSchedule: i, current: o, processing: u, rescheduling: t }) {
+function Qs({ open: l, onClose: i, onSchedule: r, current: o, processing: u, rescheduling: t }) {
   const [d, p] = k.useState("");
   k.useEffect(() => {
     l && p(Ee(us(o)));
   }, [l, o]);
   const x = d === "" ? null : new Date(d), f = x !== null && x.getTime() <= Date.now();
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (m) => !m && r(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
+  return /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (m) => !m && i(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
     /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
       /* @__PURE__ */ e.jsx(a.DialogTitle, { children: t ? s("Change the publish date") : s("Publish on a date") }),
       /* @__PURE__ */ e.jsx(a.DialogDescription, { children: s("The entry goes live then.") })
@@ -900,8 +900,8 @@ function Qs({ open: l, onClose: r, onSchedule: i, current: o, processing: u, res
       f && /* @__PURE__ */ e.jsx("p", { role: "alert", className: "cms:text-sm cms:text-amber-700 cms:dark:text-amber-400", children: s("This date has passed: the entry goes live now, dated :date.", { date: N(x.toISOString()) }) })
     ] }),
     /* @__PURE__ */ e.jsxs(a.DialogFooter, { children: [
-      /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: r, children: s("Cancel") }),
-      /* @__PURE__ */ e.jsx(a.Button, { type: "button", disabled: x === null || u, onClick: () => x && i(x.toISOString()), children: f ? s("Publish now, back-dated") : t ? s("Change the date") : s("Schedule") })
+      /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: i, children: s("Cancel") }),
+      /* @__PURE__ */ e.jsx(a.Button, { type: "button", disabled: x === null || u, onClick: () => x && r(x.toISOString()), children: f ? s("Publish now, back-dated") : t ? s("Change the date") : s("Schedule") })
     ] })
   ] }) });
 }
@@ -917,13 +917,13 @@ function et(l) {
 function Ae(l) {
   return l === "live" ? s("the live version") : l === "scheduled" ? s("the scheduled version") : l === "draft" || l === "trashed" ? s("the draft") : s("your changes");
 }
-function st({ state: l, entry: r, dirty: i, actions: o, onCompare: u, onDiscard: t }) {
-  const d = r.live, p = d?.publishedAt ? d.by ? s("the version published on :date by :name", { date: N(d.publishedAt), name: d.by }) : s("the version published on :date", { date: N(d.publishedAt) }) : s("the version last published"), x = {
+function st({ state: l, entry: i, dirty: r, actions: o, onCompare: u, onDiscard: t }) {
+  const d = i.live, p = d?.publishedAt ? d.by ? s("the version published on :date by :name", { date: N(d.publishedAt), name: d.by }) : s("the version published on :date", { date: N(d.publishedAt) }) : s("the version last published"), x = {
     draft: { title: s("Not published yet"), text: s("Only people who can edit see it."), tone: "muted" },
     offline: { title: s("Taken off the site"), text: s("Only people who can edit see it."), tone: "muted" },
-    scheduled: { title: s("Scheduled"), text: s("Goes live on :date.", { date: N(r.publishedAt) }), tone: "scheduled" },
-    "scheduled-changes": { title: s("Scheduled, with unpublished changes"), text: s("Goes live on :date with :version; your changes since aren't in it.", { date: N(r.publishedAt), version: p }), tone: "pending" },
-    live: { title: s("Live"), text: i ? s("Visitors see what was last published.") : s("Visitors see exactly this."), tone: "live" },
+    scheduled: { title: s("Scheduled"), text: s("Goes live on :date.", { date: N(i.publishedAt) }), tone: "scheduled" },
+    "scheduled-changes": { title: s("Scheduled, with unpublished changes"), text: s("Goes live on :date with :version; your changes since aren't in it.", { date: N(i.publishedAt), version: p }), tone: "pending" },
+    live: { title: s("Live"), text: r ? s("Visitors see what was last published.") : s("Visitors see exactly this."), tone: "live" },
     "live-changes": { title: s("Live, with unpublished changes"), text: s("Visitors still see :version.", { version: p }), tone: "pending" },
     trashed: { title: s("In the trash"), text: s("It's off the site. Restore it to edit it again."), tone: "trash" }
   }, { title: f, text: m, tone: h } = x[l], j = { muted: "cms:bg-muted-foreground/50", live: "cms:bg-emerald-500", pending: "cms:bg-amber-500", scheduled: "cms:bg-sky-500", trash: "cms:bg-destructive" }[h], y = h === "pending" ? "cms:border-amber-500/40 cms:bg-amber-500/5" : h === "live" ? "cms:border-emerald-500/30 cms:bg-emerald-500/5" : "cms:border-border cms:bg-card", $ = hs(l);
@@ -939,11 +939,11 @@ function st({ state: l, entry: r, dirty: i, actions: o, onCompare: u, onDiscard:
           /* @__PURE__ */ e.jsxs("div", { className: "cms:min-w-0 cms:text-sm", children: [
             /* @__PURE__ */ e.jsx("p", { className: "cms:font-medium", children: f }),
             /* @__PURE__ */ e.jsx("p", { className: "cms:text-muted-foreground", children: m }),
-            i && /* @__PURE__ */ e.jsx("p", { className: "cms:text-amber-700 cms:dark:text-amber-400", children: s("You have unsaved edits.") })
+            r && /* @__PURE__ */ e.jsx("p", { className: "cms:text-amber-700 cms:dark:text-amber-400", children: s("You have unsaved edits.") })
           ] })
         ] }),
         (o.viewLive || o.compare || o.preview || o.discard) && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-wrap cms:gap-2 cms:md:justify-end", children: [
-          o.viewLive && r.url && /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs("a", { href: r.url, target: "_blank", rel: "noopener noreferrer", children: [
+          o.viewLive && i.url && /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs("a", { href: i.url, target: "_blank", rel: "noopener noreferrer", children: [
             /* @__PURE__ */ e.jsx(_s, {}),
             " ",
             s("View live page")
@@ -956,10 +956,10 @@ function st({ state: l, entry: r, dirty: i, actions: o, onCompare: u, onDiscard:
           o.preview && /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", size: "sm", asChild: !0, children: /* @__PURE__ */ e.jsxs(
             "a",
             {
-              href: r.previewUrl,
+              href: i.previewUrl,
               target: "_blank",
               rel: "noopener noreferrer",
-              title: i ? s("Shows what's saved: save first to see your unsaved edits.") : s("Shows what's saved, as visitors would see it once published."),
+              title: r ? s("Shows what's saved: save first to see your unsaved edits.") : s("Shows what's saved, as visitors would see it once published."),
               children: [
                 /* @__PURE__ */ e.jsx(zs, {}),
                 " ",
@@ -977,24 +977,24 @@ function st({ state: l, entry: r, dirty: i, actions: o, onCompare: u, onDiscard:
     }
   );
 }
-function Me({ old: l, next: r, side: i }) {
-  if ((i === "old" ? l : r).trim() === "") return /* @__PURE__ */ e.jsx("span", { className: "cms:text-muted-foreground cms:italic", children: s("(empty)") });
-  const u = Ks(Os(l, r), i);
+function Me({ old: l, next: i, side: r }) {
+  if ((r === "old" ? l : i).trim() === "") return /* @__PURE__ */ e.jsx("span", { className: "cms:text-muted-foreground cms:italic", children: s("(empty)") });
+  const u = Ks(Os(l, i), r);
   return /* @__PURE__ */ e.jsx(e.Fragment, { children: u.map((t, d) => t.op === "same" ? /* @__PURE__ */ e.jsx(k.Fragment, { children: t.text }, d) : t.op === "removed" ? /* @__PURE__ */ e.jsx("del", { className: "cms:rounded-sm cms:bg-red-500/15 cms:text-red-900 cms:decoration-red-500/60 cms:dark:text-red-200", children: t.text }, d) : /* @__PURE__ */ e.jsx("ins", { className: "cms:rounded-sm cms:bg-emerald-500/20 cms:text-emerald-900 cms:no-underline cms:dark:text-emerald-200", children: t.text }, d)) });
 }
-function Le({ open: l, url: r, read: i, title: o, description: u, oldLabel: t, newLabel: d, same: p, onClose: x, dirty: f }) {
-  const [m, h] = k.useState(null), [j, y] = k.useState(!1), $ = k.useRef(i);
-  return $.current = i, k.useEffect(() => {
-    if (h(null), y(!1), !l || !r) return;
+function Le({ open: l, url: i, read: r, title: o, description: u, oldLabel: t, newLabel: d, same: p, onClose: x, dirty: f }) {
+  const [m, h] = k.useState(null), [j, y] = k.useState(!1), $ = k.useRef(r);
+  return $.current = r, k.useEffect(() => {
+    if (h(null), y(!1), !l || !i) return;
     let g = !0;
-    return fetch(r, { headers: { Accept: "application/json" }, credentials: "same-origin" }).then((M) => M.ok ? M.json() : Promise.reject(new Error(String(M.status)))).then((M) => {
+    return fetch(i, { headers: { Accept: "application/json" }, credentials: "same-origin" }).then((M) => M.ok ? M.json() : Promise.reject(new Error(String(M.status)))).then((M) => {
       g && h(M.fields.map((U) => $.current(U)));
     }).catch(() => {
       g && y(!0);
     }), () => {
       g = !1;
     };
-  }, [l, r]), /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (g) => !g && x(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { className: "cms:max-h-[85vh] cms:overflow-y-auto cms:sm:max-w-3xl", children: [
+  }, [l, i]), /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (g) => !g && x(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { className: "cms:max-h-[85vh] cms:overflow-y-auto cms:sm:max-w-3xl", children: [
     /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
       /* @__PURE__ */ e.jsx(a.DialogTitle, { children: o }),
       /* @__PURE__ */ e.jsxs(a.DialogDescription, { children: [
@@ -1030,11 +1030,11 @@ function Le({ open: l, url: r, read: i, title: o, description: u, oldLabel: t, n
     /* @__PURE__ */ e.jsx(a.DialogFooter, { children: /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: x, children: s("Close") }) })
   ] }) });
 }
-function tt({ open: l, onClose: r, url: i, expiresAt: o }) {
+function tt({ open: l, onClose: i, url: r, expiresAt: o }) {
   const u = () => {
-    navigator.clipboard?.writeText(i).then(() => a.toast.success(s("Link copied.")), () => a.toast.error(s("Couldn't copy: select the link and copy it.")));
+    navigator.clipboard?.writeText(r).then(() => a.toast.success(s("Link copied.")), () => a.toast.error(s("Couldn't copy: select the link and copy it.")));
   };
-  return /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (t) => !t && r(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
+  return /* @__PURE__ */ e.jsx(a.Dialog, { open: l, onOpenChange: (t) => !t && i(), children: /* @__PURE__ */ e.jsxs(a.DialogContent, { children: [
     /* @__PURE__ */ e.jsxs(a.DialogHeader, { children: [
       /* @__PURE__ */ e.jsx(a.DialogTitle, { children: s("Share preview link") }),
       /* @__PURE__ */ e.jsx(a.DialogDescription, { children: s("Anyone with this link sees what's saved, as the page would look published, without signing in. Visitors of the site don't see it.") })
@@ -1042,7 +1042,7 @@ function tt({ open: l, onClose: r, url: i, expiresAt: o }) {
     /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
       /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "preview-link", children: s("Preview link") }),
       /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:gap-2", children: [
-        /* @__PURE__ */ e.jsx(a.Input, { id: "preview-link", readOnly: !0, value: i, className: "cms:font-mono cms:text-xs", onFocus: (t) => t.target.select() }),
+        /* @__PURE__ */ e.jsx(a.Input, { id: "preview-link", readOnly: !0, value: r, className: "cms:font-mono cms:text-xs", onFocus: (t) => t.target.select() }),
         /* @__PURE__ */ e.jsxs(a.Button, { type: "button", variant: "outline", onClick: u, children: [
           /* @__PURE__ */ e.jsx(ze, {}),
           " ",
@@ -1055,10 +1055,10 @@ function tt({ open: l, onClose: r, url: i, expiresAt: o }) {
         s("It shows changes saved after you share it too.")
       ] })
     ] }),
-    /* @__PURE__ */ e.jsx(a.DialogFooter, { children: /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: r, children: s("Close") }) })
+    /* @__PURE__ */ e.jsx(a.DialogFooter, { children: /* @__PURE__ */ e.jsx(a.Button, { type: "button", variant: "outline", onClick: i, children: s("Close") }) })
   ] }) });
 }
-function He({ collection: l, value: r, error: i, onChange: o }) {
+function He({ collection: l, value: i, error: r, onChange: o }) {
   return /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:min-w-0 cms:flex-col cms:gap-2", children: [
     /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "parent", children: s("Parent") }),
     /* @__PURE__ */ e.jsx(
@@ -1068,18 +1068,18 @@ function He({ collection: l, value: r, error: i, onChange: o }) {
         multiple: !1,
         max: 1,
         collections: [l.handle],
-        invalid: i !== void 0,
-        value: r,
+        invalid: r !== void 0,
+        value: i,
         onChange: (u) => o(typeof u == "number" ? u : null)
       }
     ),
-    /* @__PURE__ */ e.jsx(z, { message: i })
+    /* @__PURE__ */ e.jsx(z, { message: r })
   ] });
 }
-function at({ entryUrl: l, collection: r, settings: i, templates: o, blueprints: u, disabled: t, values: d, errors: p, onChange: x, draftDirty: f, commentCount: m = null }) {
-  const h = u.length > 1 ? i.blueprint ?? u[0].handle : void 0, j = b.useForm({ blueprint: h ?? "" }), y = j.errors.blueprint, $ = ["parent_id", "template", "comments_closed"].some((g) => p[g] !== void 0) || y !== void 0;
+function at({ entryUrl: l, collection: i, settings: r, templates: o, blueprints: u, disabled: t, values: d, errors: p, onChange: x, draftDirty: f, commentCount: m = null }) {
+  const h = u.length > 1 ? r.blueprint ?? u[0].handle : void 0, j = v.useForm({ blueprint: h ?? "" }), y = j.errors.blueprint, $ = ["parent_id", "template", "comments_closed"].some((g) => p[g] !== void 0) || y !== void 0;
   return /* @__PURE__ */ e.jsx(a.CollapsibleCard, { title: s("Page settings"), titleClassName: "cms:text-base", storageKey: "cms:entry:page-settings", hasErrors: $, children: /* @__PURE__ */ e.jsxs("fieldset", { disabled: t, className: "cms:flex cms:min-w-0 cms:flex-col cms:gap-4 cms:text-sm", children: [
-    r.hierarchical && /* @__PURE__ */ e.jsx(He, { collection: r, value: d.parent_id, error: p.parent_id, onChange: (g) => x({ parent_id: g }) }),
+    i.hierarchical && /* @__PURE__ */ e.jsx(He, { collection: i, value: d.parent_id, error: p.parent_id, onChange: (g) => x({ parent_id: g }) }),
     u.length > 1 && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-2", children: [
       /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "blueprint", children: s("Blueprint") }),
       /* @__PURE__ */ e.jsxs(a.Select, { value: j.data.blueprint, onValueChange: (g) => j.setData("blueprint", g), children: [
@@ -1111,13 +1111,13 @@ function at({ entryUrl: l, collection: r, settings: i, templates: o, blueprints:
         value: d.template,
         onChange: (g) => x({ template: g }),
         lookup: o,
-        example: `cms.${r.handle}-landing`,
+        example: `cms.${i.handle}-landing`,
         automatic: s("Automatic uses the collection's template."),
         error: p.template,
         disabled: t
       }
     ),
-    r.comments && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-1 cms:border-t cms:border-border/60 cms:pt-4", children: [
+    i.comments && /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:flex-col cms:gap-1 cms:border-t cms:border-border/60 cms:pt-4", children: [
       /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:items-center cms:justify-between cms:gap-3", children: [
         /* @__PURE__ */ e.jsx(a.Label, { htmlFor: "comments-open", className: "cms:whitespace-nowrap", children: s("Accept new comments") }),
         /* @__PURE__ */ e.jsx(a.Switch, { id: "comments-open", checked: !d.comments_closed, onCheckedChange: (g) => x({ comments_closed: !g }) })
@@ -1126,15 +1126,15 @@ function at({ entryUrl: l, collection: r, settings: i, templates: o, blueprints:
     ] })
   ] }) });
 }
-function Pe({ presentation: l, taxonomies: r, value: i, labels: o, errors: u, changed: t, disabled: d, onChange: p }) {
-  if (r.length === 0) return null;
-  const x = t.some((h) => h.startsWith("terms.")), f = u.terms !== void 0 || r.some((h) => u[`terms.${h.handle}`] !== void 0), m = l?.organization ?? s("Taxonomies");
+function Pe({ presentation: l, taxonomies: i, value: r, labels: o, errors: u, changed: t, disabled: d, onChange: p }) {
+  if (i.length === 0) return null;
+  const x = t.some((h) => h.startsWith("terms.")), f = u.terms !== void 0 || i.some((h) => u[`terms.${h.handle}`] !== void 0), m = l?.organization ?? s("Taxonomies");
   return /* @__PURE__ */ e.jsx(a.CollapsibleCard, { title: x ? /* @__PURE__ */ e.jsxs(e.Fragment, { children: [
     m,
     /* @__PURE__ */ e.jsx(se, {})
   ] }) : m, titleClassName: "cms:text-base", storageKey: "cms:entry:taxonomies", hasErrors: f, children: /* @__PURE__ */ e.jsx(_e.Provider, { value: o, children: /* @__PURE__ */ e.jsxs("fieldset", { disabled: d, className: "cms:flex cms:min-w-0 cms:flex-col cms:gap-4 cms:text-sm", children: [
-    r.map((h) => {
-      const j = `terms-${h.handle}`, y = i[h.handle] ?? [], $ = u[`terms.${h.handle}`], g = l?.pickers[h.handle];
+    i.map((h) => {
+      const j = `terms-${h.handle}`, y = r[h.handle] ?? [], $ = u[`terms.${h.handle}`], g = l?.pickers[h.handle];
       return /* @__PURE__ */ e.jsxs("div", { className: "cms:flex cms:min-w-0 cms:flex-col cms:gap-2", children: [
         /* @__PURE__ */ e.jsxs(a.Label, { htmlFor: j, children: [
           h.title,

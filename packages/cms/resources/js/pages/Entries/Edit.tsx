@@ -407,7 +407,7 @@ function EntryEditor({ collection, fields, locales = [], shared = [], sharedValu
                     <span>{conflict ? t('Someone else saved this entry. Your unsaved edits are still here.') : errors.version}</span>
                     {conflict && <span className="cms:flex cms:flex-wrap cms:gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={form.processing}
-                            onClick={() => confirm(t('Load the saved draft and discard your unsaved edits?'), () => router.reload({ onSuccess: resetForm }), t('Load saved draft'))}>
+                            onClick={() => confirm(t('Load the saved draft and discard your unsaved edits?'), resetForm, t('Load saved draft'))}>
                             {t('Load saved draft')}
                         </Button>
                         {writable && <Button type="button" variant="destructive" size="sm" disabled={form.processing}
