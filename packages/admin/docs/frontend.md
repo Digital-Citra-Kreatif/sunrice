@@ -123,6 +123,8 @@ The prefix matters: your stylesheet loads after the panel's, so an unprefixed ut
 
 The CMS's own bundle (`packages/cms`) is a complete example.
 
+Scope any custom selectors to an element your plugin renders, for example `[data-shop-page] .shop-summary`. A registered stylesheet can remain in the document after Inertia navigation, so use the panel's shared variables as inputs and keep plugin-specific overrides inside that scope. For an app stylesheet shared by all panel pages, see [App theme stylesheet](branding.md#app-theme-stylesheet).
+
 ### Adding to another plugin's pages
 
 A bundle can add to pages another bundle provides: `->extends('Cms/')` loads it on those pages too, right after the bundle that provides them and before the page shows, without claiming any of them (several bundles may extend the same pages). The CMS uses it for plugins' field types: their inputs show in its entry editor once their bundle registers them (see the CMS's [field types](../../cms/docs/fields.md#an-input-of-its-own)).

@@ -106,6 +106,14 @@ final class AdminAssets
         return is_string($href) && $href !== '' ? $href : null;
     }
 
+    /** The app's panel theme, resolved with Laravel's asset URL. */
+    public static function themeStylesheet(): ?string
+    {
+        $path = config('sunrice-admin.theme.stylesheet');
+
+        return is_string($path) && trim($path) !== '' ? asset(trim($path)) : null;
+    }
+
     /** The font family the panel uses instead of Inter (config `sunrice-admin.font.family`), safe for a CSS string. */
     public static function fontFamily(): ?string
     {

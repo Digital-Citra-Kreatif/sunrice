@@ -63,7 +63,7 @@ function loadStyle(href: string): void {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href;
-    document.head.appendChild(link);
+    document.head.insertBefore(link, document.head.querySelector('link[data-sunrice-theme]'));
 }
 
 function preloadModule(href: string): void {

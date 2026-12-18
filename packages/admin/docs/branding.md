@@ -75,6 +75,36 @@ The admin layout turns the colour into CSS variables in a `<style>` block in the
 
 Only a validated `#rrggbb` colour and a font from the list are ever printed; anything else stored is ignored. Saving the section reloads the whole page so the new look shows.
 
+## App theme stylesheet
+
+Place a stylesheet in the Laravel app's `public/` directory and configure its asset path in `config/sunrice-admin.php`. The same stylesheet applies to sign-in, the Admin shell and plugin pages during both full page loads and Inertia navigation.
+
+```php
+'theme' => [
+    'stylesheet' => 'css/admin-theme.css',
+],
+```
+
+The link follows the Admin package stylesheet and the Branding variables. Plugin styles registered with `PluginBundle::style()` load when needed and are inserted before the theme link. At equal specificity and cascade layer, the app stylesheet wins. To override variables set by Branding, use its selectors `html:root` and `html.dark`.
+
+```css
+html:root {
+    --sunrice-font: "Georgia";
+    --radius: 0.75rem;
+    --primary: #315b43;
+    --primary-foreground: #fff;
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+}
+
+html.dark {
+    --primary: #a1d7aa;
+    --primary-foreground: #14251b;
+}
+```
+
+Use the [documented theme tokens](frontend.md#design-language) for colours, font and radius. The stylesheet uses Laravel's asset URL and the panel's existing [Content Security Policy](security.md#content-security-policy). Public CMS pages have their own layout and assets.
+
 ## In code
 
 The name people see is `$panel->brandName()` (`@api`): the branding's name, else `$panel->brand()`. Use it wherever a plugin names the panel (in an email, say); it reads the settings, one cached query per request for all sections. `$panel->getBrand()` is only the name given in code.
