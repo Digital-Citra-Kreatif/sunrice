@@ -230,8 +230,8 @@ class Media extends Model
     }
 
     /**
-     * Makes the URLs of its files (with the version), reading the disk and
-     * version once for all of them.
+     * Makes the URLs of its files with the original version and, for
+     * generated sizes, the committed size revision.
      *
      * @return Closure(string): string
      */
@@ -239,11 +239,14 @@ class Media extends Model
     {
         $disk = Storage::disk($this->disk);
         $version = $this->version;
+        $original = $this->path;
+        $revision = $this->size_revision;
 
-        return static function (string $path) use ($disk, $version): string {
+        return static function (string $path) use ($disk, $version, $original, $revision): string {
             $url = $disk->url($path);
+            $url .= (str_contains($url, '?') ? '&' : '?').'v='.$version;
 
-            return $url.(str_contains($url, '?') ? '&' : '?').'v='.$version;
+            return $path === $original || $revision === null ? $url : $url.'&size_revision='.rawurlencode($revision);
         };
     }
 
