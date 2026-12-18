@@ -30,29 +30,29 @@ final class SaveRecord
      */
     public function updateFromEditor(RegisteredResource $resource, Model $record, array $input, string $version, Closure $reloadAuthorized): array
     {
-        return $record->getConnection()->transaction(function () use ($resource, $record, $input, $version, $reloadAuthorized): array {
+        $saved = $record->getConnection()->transaction(function () use ($resource, $record, $input, $version, $reloadAuthorized): ?array {
             // Lock just the model row, so a resource's custom query can still use joins.
             $locked = $record->newModelQuery()->whereKey($record->getKey())->lockForUpdate()
                 ->toBase()->first([$record->getQualifiedKeyName()]);
             if ($locked === null) {
-                self::staleEdit();
+                return null;
             }
 
             $current = $reloadAuthorized();
             $values = EditVersion::values($resource->form()->fields('edit', $current), $current);
             if ($current->getKey() !== $record->getKey() || ! hash_equals(EditVersion::of($resource, $current, $values), $version)) {
-                self::staleEdit();
+                return null;
             }
 
             return [$current, $this->handle($resource, $current, $input, 'edit')];
         });
-    }
+        if ($saved === null) {
+            throw ValidationException::withMessages([
+                EditVersion::HEADER => __('This record changed after you opened it. Copy your edits before reloading to see the saved record.'),
+            ]);
+        }
 
-    private static function staleEdit(): never
-    {
-        throw ValidationException::withMessages([
-            EditVersion::HEADER => __('This record changed after you opened it. Copy your edits before reloading to see the saved record.'),
-        ]);
+        return $saved;
     }
 
     /**
