@@ -108,6 +108,27 @@ it('removes a language but never the main one', function () {
         ->and(fn () => app(DeleteTranslation::class)->handle($this->main))->toThrow(ValidationException::class, 'main language');
 });
 
+it('sends shared rich text as a display value and leaves it unchanged on a translation save', function () {
+    usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
+    actingAs(adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.update'));
+    $blueprint = Blueprint::query()->where('handle', 'product')->sole();
+    $blueprint->update(['fields' => [...$blueprint->fields, ['handle' => 'shared_copy', 'type' => 'rich_text', 'translatable' => false]]]);
+
+    $shared = '<p>Shared <strong>body</strong></p>';
+    $main = app(CreateEntry::class)->handle(Collection::query()->findOrFail($this->products->id), ['title' => 'Tea', 'data' => ['intro' => 'Fresh', 'price' => 20, 'shared_copy' => $shared]]);
+    $other = app(CreateTranslation::class)->handle($main->entry, 'id');
+
+    get(entryEditUrl($main->entry_id, 'id'))->assertInertia(fn (Assert $page) => $page
+        ->where('sharedValues.shared_copy', $shared)->where('values.data.shared_copy', $shared));
+    put("/admin/cms/entries/{$main->entry_id}", [
+        'locale' => 'id', 'version' => $other->version, 'title' => 'Teh',
+        'data' => ['intro' => 'Segar', 'shared_copy' => '<p>Local only</p>'],
+    ])->assertSessionHasNoErrors();
+
+    expect($main->refresh()->draft_data['shared_copy'])->toBe($shared)
+        ->and($other->refresh()->draft_data)->not->toHaveKey('shared_copy');
+});
+
 it('edits each language in the editor', function () {
     usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
     actingAs(adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.create', 'cms.entries.update', 'cms.entries.publish', 'cms.entries.delete'));
@@ -260,7 +281,7 @@ it('dates a translation as its entry when first published', function () {
         ->and(app(PublishEntry::class)->handle($id, now()->addDay())->published_at?->toDateTimeString())->toBe('2026-10-21 17:29:00');
 
     // The main language not published: now.
-    $tea = app(CreateEntry::class)->handle($this->products, ['title' => 'Tea', 'data' => ['intro' => 'Green', 'price' => 10]]);
+    $tea = app(CreateEntry::class)->handle(Collection::query()->findOrFail($this->products->id), ['title' => 'Tea', 'data' => ['intro' => 'Green', 'price' => 10]]);
     $teh = app(CreateTranslation::class)->handle($tea->entry, 'id');
     expect(app(PublishEntry::class)->handle($teh)->published_at?->toDateTimeString())->toBe('2026-10-20 17:29:00')
         ->and($main->published_at?->toDateTimeString())->toBe('2026-10-07 09:00:00');
