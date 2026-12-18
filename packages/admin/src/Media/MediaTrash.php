@@ -339,7 +339,7 @@ final class MediaTrash
     /**
      * @param  array<string, array{target: string, checksum: string}>  $copied
      * @param  array<string, string>  $snapshots
-     * @param  array<string, string>  $written
+     * @param  array<array-key, mixed>  $written
      */
     private function recoverReTrash(Media $original, Media $current, Filesystem $private, Filesystem $trash, array $copied, array $snapshots, array $written): bool
     {
@@ -350,6 +350,9 @@ final class MediaTrash
         }
 
         foreach ($written as $key => $checksum) {
+            if (! is_string($key) || ! is_string($checksum)) {
+                continue;
+            }
             $snapshot = $snapshots[$key] ?? null;
             MediaFileWrite::cleanUp(function () use ($trash, $copied, $key, $snapshot, $checksum): void {
                 if ($snapshot === null) {
