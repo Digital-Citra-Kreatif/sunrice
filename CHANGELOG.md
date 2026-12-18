@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Inline errors sit one grid gap below the field when it has no warning.
 - The Admin, CMS and plugin SDK development tools require Vite 7.3.8 or later in the 7.x series to address CVE-2026-140097. Update existing plugin workspaces and restart running development servers.
 - CMS plugin cards reopen to show inline errors when a save is rejected while the card is collapsed.
 - Editing or pasting rich text keeps heading levels, tables with header and merged cells, and subscript, superscript and highlights in the panel and CMS.

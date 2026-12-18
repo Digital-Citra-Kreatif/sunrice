@@ -93,7 +93,7 @@ function sectionCards({ sections, data, saved, errors, storageKey, revealField, 
                             value={typeof data[field.name] === 'string' ? String(data[field.name]) : ''} />
                     )}
                     <FieldHelp field={field} data={data} />
-                    <div aria-live="polite" className="grid gap-2">
+                    <div aria-live="polite" className="grid gap-2 empty:sr-only">
                         {onSaved && (
                             <div id={`field-${field.name}-saved-warning`} className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
                                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

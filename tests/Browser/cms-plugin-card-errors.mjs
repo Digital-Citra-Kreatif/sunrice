@@ -99,6 +99,12 @@ try {
     await expectError(primary, primaryError, 'Second rejection');
     await expectError(secondary, secondaryError, 'Secondary rejection');
     if (screenshots) await page.screenshot({ path: join(screenshots, 'visible-card-errors.png') });
+    for (const [control, error] of [[primary, primaryError], [secondary, secondaryError]]) {
+        const inputBox = await control.boundingBox();
+        const errorBox = await error.boundingBox();
+        const gap = Math.round(errorBox.y - inputBox.y - inputBox.height);
+        assert.equal(gap, 8, 'An empty warning should not add a second grid gap');
+    }
 
     await primary.fill('Another correction');
     await primaryError.waitFor({ state: 'detached' });
