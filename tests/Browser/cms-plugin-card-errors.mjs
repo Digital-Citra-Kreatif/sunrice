@@ -20,6 +20,7 @@ const cardUrl = base + '/admin/cms/fixture-editor-card';
 const values = { fixture_primary: 'Saved primary', fixture_secondary: 'Saved secondary' };
 const fields = Object.keys(values).map(name => ({
     kind: 'field', type: 'text', name, label: name, span: 1,
+    help: name === 'fixture_primary' ? 'This description wraps to a second line in the sidebar.' : null,
 }));
 const dataScript = /(<script\b[^>]*data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/;
 
@@ -99,12 +100,18 @@ try {
     await expectError(primary, primaryError, 'Second rejection');
     await expectError(secondary, secondaryError, 'Secondary rejection');
     if (screenshots) await page.screenshot({ path: join(screenshots, 'visible-card-errors.png') });
-    for (const [control, error] of [[primary, primaryError], [secondary, secondaryError]]) {
-        const inputBox = await control.boundingBox();
-        const errorBox = await error.boundingBox();
-        const gap = Math.round(errorBox.y - inputBox.y - inputBox.height);
-        assert.equal(gap, 8, 'An empty warning should not add a second grid gap');
+    const help = card.locator('#field-fixture_primary-help');
+    const nextLabel = card.locator('label[for="field-fixture_secondary"]');
+    async function gap(above, below) {
+        const a = await above.boundingBox();
+        const b = await below.boundingBox();
+        return Math.round(b.y - a.y - a.height);
     }
+    assert.equal(await gap(primary, help), 4);
+    assert.equal(await gap(help, primaryError), 4);
+    assert.equal(await gap(primaryError, nextLabel), 20);
+    assert.equal(await gap(secondary, secondaryError), 8);
+    assert.ok((await primary.getAttribute('aria-describedby')).split(' ').includes(await help.getAttribute('id')));
 
     await primary.fill('Another correction');
     await primaryError.waitFor({ state: 'detached' });
