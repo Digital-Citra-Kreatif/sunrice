@@ -10,5 +10,5 @@ final class PreservedMediaBackup
     /** @var array<string, true> */
     public array $writes = [];
 
-    public function __construct(public readonly int $version, public readonly string $checksum) {}
+    public function __construct(public readonly int $version, public readonly string $checksum, public readonly bool $created = false) {}
 }

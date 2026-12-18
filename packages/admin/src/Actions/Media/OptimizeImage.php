@@ -132,7 +132,7 @@ final class OptimizeImage
 
             return;
         }
-        MediaFileWrite::removeOnTrashRollback($media, $disk, $path, $checksum);
+        MediaFileWrite::removeOnTrashRollback($media, $disk, $path, $checksum, newBackup: true);
         try {
             if (! $disk->put($path, $original) || MediaFileWrite::checksum($disk, $path) !== $checksum) {
                 throw new RuntimeException('The original image backup could not be verified.');
