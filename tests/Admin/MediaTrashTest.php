@@ -158,6 +158,40 @@ it('keeps ambiguous legacy bytes and metadata even if only variant keys overlap'
     $public->assertMissing($files);
 });
 
+it('preserves both layouts when partial record trash has a legacy original', function () {
+    $media = trashable();
+    $files = $media->files();
+    $public = Storage::disk('public');
+    $legacy = "sunrice-media-trash/{$media->path}";
+    $scopedVariant = inTrash($media)[1];
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $variant = $public->get($files[1]);
+    $trash->put($legacy, $original);
+    $trash->put($scopedVariant, $variant);
+    $public->delete($files);
+    $media->forceFill(['deleted_at' => now()])->save();
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and(fn () => app(DeleteMedia::class)->handle($media))->toThrow(ValidationException::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($trash->get($legacy))->toBe($original)
+        ->and($trash->get($scopedVariant))->toBe($variant);
+    $public->assertMissing($files);
+});
+
+it('does not restore variants alone when there is no original in the trash', function () {
+    $media = trashable();
+    $media->delete();
+    $trash = Storage::disk('local');
+    $trash->delete(inTrash($media)[0]);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class, 'The original is missing from the trash.')
+        ->and($media->fresh()->trashed())->toBeTrue();
+    $trash->assertExists(array_slice(inTrash($media), 1));
+    Storage::disk('public')->assertMissing($media->files());
+});
+
 it('moves nothing and changes nothing when a file can\'t be moved', function () {
     $media = trashable();
     $files = $media->files();

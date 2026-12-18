@@ -53,7 +53,7 @@ final class DeleteMedia
         $disk = $media->disk;
         $media->forceDelete();
         Storage::disk($disk)->delete($files);
-        $trash->forget($trashFiles);
+        $trash->forget($media, $trashFiles);
         $this->activity->record('deleted', 'media', $media, $media->title ?? $media->filename);
         MediaDeleted::dispatch($media, true);
     }
