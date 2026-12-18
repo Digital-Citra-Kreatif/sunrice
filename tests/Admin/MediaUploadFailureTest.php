@@ -6,10 +6,12 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Events\MediaUploaded;
+use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 
 beforeEach(function () {
@@ -64,3 +66,37 @@ it('removes an upload if its caller rolls back before generating sizes', functio
         ->and($disk->allFiles())->toBe([]);
     Event::assertNotDispatched(MediaUploaded::class);
 });
+
+it('publishes the upload event and starts variants after the outermost caller commits', function (bool $queued) {
+    config(['sunrice-admin.media.queue' => $queued]);
+    if ($queued) {
+        Queue::fake();
+    }
+    $events = [];
+    Event::listen(MediaUploaded::class, function (MediaUploaded $event) use (&$events): void {
+        $events[] = [$event->media->id, count($event->media->sizes)];
+    });
+    $disk = Storage::disk('public');
+
+    $media = DB::transaction(function () use (&$events, $disk, $queued): Media {
+        $media = DB::transaction(fn (): Media => app(UploadMedia::class)->handle(
+            UploadedFile::fake()->image('photo.jpg', 600, 400),
+        ));
+        expect($events)->toBe([])
+            ->and($disk->allFiles())->toBe([$media->path]);
+        if ($queued) {
+            Queue::assertNotPushed(GenerateImageSizes::class);
+        }
+
+        return $media;
+    });
+
+    expect($events)->toBe([[$media->id, $queued ? 0 : 3]]);
+    if ($queued) {
+        Queue::assertPushed(GenerateImageSizes::class, fn (GenerateImageSizes $job): bool => $job->mediaId === $media->id);
+        expect($disk->allFiles())->toBe([$media->path]);
+    } else {
+        $disk->assertExists($media->refresh()->files());
+        expect($disk->allFiles())->toEqualCanonicalizing($media->files());
+    }
+})->with(['sync sizes' => false, 'queued sizes' => true]);
