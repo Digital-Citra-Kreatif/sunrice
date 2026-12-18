@@ -481,24 +481,38 @@ it('gives listing pages SEO of their own, per language', function () {
 });
 
 it('adds alternate locales, article times and X card tags', function () {
+    $publishedAt = now()->startOfSecond();
+    $this->travelTo($publishedAt);
     $image = seoImage();
     $this->blog->update(['dated' => true]);
     $hello = seoPost($this->blog, 'Hello', ['seo' => ['description' => 'Words', 'image' => $image->id]]);
     $id = app(CreateTranslation::class)->handle($hello->entry, 'id');
     app(SaveDraft::class)->handle($id, ['title' => 'Halo', 'slug' => 'halo']);
     app(PublishEntry::class)->handle($id);
+    $draftAt = $publishedAt->copy()->addMinute();
+    $this->travelTo($draftAt);
+    app(SaveDraft::class)->handle($hello, ['title' => 'Draft title']);
     $hello->refresh();
+    expect($hello->updated_at?->toIso8601String())->toBe($draftAt->toIso8601String());
+    auth()->logout();
 
     get('/blog/hello')->assertOk()
         ->assertSee('<meta property="og:locale" content="en_US">', false)
         ->assertSee('<meta property="og:locale:alternate" content="id_ID">', false)
         ->assertDontSee('og:locale:alternate" content="en', false)
         ->assertDontSee('x-default" content', false)
-        ->assertSee('<meta property="article:published_time" content="'.$hello->published_at?->toIso8601String().'">', false)
-        ->assertSee('<meta property="article:modified_time" content="'.$hello->updated_at?->toIso8601String().'">', false)
+        ->assertSee('<meta property="article:published_time" content="'.$publishedAt->toIso8601String().'">', false)
+        ->assertSee('<meta property="article:modified_time" content="'.$publishedAt->toIso8601String().'">', false)
         ->assertSee('<meta name="twitter:title" content="Hello">', false)
         ->assertSee('<meta name="twitter:description" content="Words">', false)
         ->assertSee('<meta name="twitter:image" content="'.$image->url().'">', false);
+
+    $republishedAt = $draftAt->copy()->addMinute();
+    $this->travelTo($republishedAt);
+    app(PublishEntry::class)->handle($hello);
+    get('/blog/hello')->assertOk()
+        ->assertSee('<meta property="article:published_time" content="'.$publishedAt->toIso8601String().'">', false)
+        ->assertSee('<meta property="article:modified_time" content="'.$republishedAt->toIso8601String().'">', false);
 
     // Not dated: no article times.
     $this->blog->update(['dated' => false]);
