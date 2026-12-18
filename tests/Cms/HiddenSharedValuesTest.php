@@ -27,6 +27,7 @@ use Sunrice\Cms\Models\Revision;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
 
 /*
  * A field switched from translated to shared: what other languages stored
@@ -127,6 +128,35 @@ it('keeps another language\'s value of a field made shared through every save, o
         ->and($id->data)->not->toHaveKey('code');
     get(entryEditUrl($main->entry_id, 'id'))->assertInertia(fn (Assert $page) => $page->where('values.data.tagline', 'Diseduh baru'));
     get('/id/menu/'.$id->slug)->assertOk()->assertSee('Diseduh baru')->assertDontSee('Brewed daily');
+});
+
+it('keeps a saved translation value out of sight when other changes are discarded', function () {
+    actingAs(adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.update'));
+    Blueprint::query()->create(['handle' => 'dish', 'title' => 'Dish', 'fields' => []]);
+    saveDishBlueprint(true);
+    $dishes = Collection::query()->create(['handle' => 'dishes', 'title' => 'Dishes', 'blueprint' => 'dish', 'route' => '/menu/{slug}']);
+    $main = app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($dishes, ['title' => 'Coffee', 'data' => ['tagline' => 'Brewed daily']]));
+    $id = app(CreateTranslation::class)->handle($main->entry, 'id');
+    app(SaveDraft::class)->handle($id, ['title' => 'Kopi', 'data' => ['intro' => 'Kuat', 'tagline' => 'Diseduh setiap hari']]);
+    app(PublishEntry::class)->handle(idDish($main));
+    app(SaveDraft::class)->handle(idDish($main), ['data' => ['tagline' => 'Diseduh baru']]);
+
+    saveDishBlueprint(false);
+    $id = idDish($main);
+    expect($id->hasUnpublishedChanges())->toBeFalse()
+        ->and($id->completeData(draft: true)['tagline'])->toBe('Brewed daily');
+    app(SaveDraft::class)->handle($id, ['data' => ['intro' => 'Kuat sekali']]);
+    $id = idDish($main);
+    post("/admin/cms/entries/{$main->entry_id}/translations/id/discard", ['version' => $id->version])
+        ->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success');
+    $id = idDish($main);
+    expect($id->hasUnpublishedChanges())->toBeFalse()
+        ->and($id->draft_data['intro'])->toBe('Kuat');
+
+    saveDishBlueprint(true);
+    $id = idDish($main);
+    expect($id->completeData(draft: true)['tagline'])->toBe('Diseduh baru')
+        ->and($id->completeData()['tagline'])->toBe('Diseduh setiap hari');
 });
 
 it('keeps another language\'s values of shared fields inside groups, rows and blocks, by id', function () {

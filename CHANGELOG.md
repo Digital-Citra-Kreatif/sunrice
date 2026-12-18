@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
 
 ## 0.8.17 (2026-12-16)
