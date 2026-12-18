@@ -387,7 +387,7 @@ it('trashes, and permanently deletes with its files', function () {
     expect(Media::query()->count())->toBe(0)->and(Media::withTrashed()->count())->toBe(1);
     // Offline in the trash: on the private disk, not the public one (tests/Admin/MediaTrashTest).
     Storage::disk('public')->assertMissing($files);
-    Storage::disk('local')->assertExists(array_map(fn (string $path) => "sunrice-media-trash/{$path}", $files));
+    Storage::disk('local')->assertExists(array_map(fn (string $path) => "sunrice-media-trash-records/{$media->id}/{$path}", $files));
 
     app(DeleteMedia::class)->handle($media);
     expect(Media::withTrashed()->count())->toBe(0)

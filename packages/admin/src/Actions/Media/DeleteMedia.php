@@ -10,6 +10,7 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Events\MediaDeleted;
 use Sunrice\Admin\Events\MediaDeleting;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaFilesNotMoved;
 use Sunrice\Admin\Media\MediaTrash;
 use Sunrice\Admin\Media\MediaUsages;
 
@@ -39,6 +40,12 @@ final class DeleteMedia
             throw ValidationException::withMessages(['media' => __(':file is used by :places. Delete it anyway?', ['file' => $media->filename, 'places' => $places])]);
         }
         MediaDeleting::dispatch($media, true);
+        $trash = app(MediaTrash::class);
+        try {
+            $trashFiles = $trash->filesForDeletion($media);
+        } catch (MediaFilesNotMoved) {
+            throw ValidationException::withMessages(['media' => __(':file could not be deleted because its trash files have uncertain ownership.', ['file' => $media->filename])]);
+        }
         OptimizeImage::forgetBackup($media);
         $files = $media->files();
         // Explicitly, not by the foreign key's cascade: not every connection enforces it.
@@ -46,7 +53,7 @@ final class DeleteMedia
         $disk = $media->disk;
         $media->forceDelete();
         Storage::disk($disk)->delete($files);
-        app(MediaTrash::class)->forget($media);
+        $trash->forget($trashFiles);
         $this->activity->record('deleted', 'media', $media, $media->title ?? $media->filename);
         MediaDeleted::dispatch($media, true);
     }

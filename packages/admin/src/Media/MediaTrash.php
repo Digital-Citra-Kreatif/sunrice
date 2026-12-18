@@ -12,8 +12,8 @@ use Throwable;
 /**
  * Keeps the files of media in the trash off the public disk: moving a
  * file to the trash moves its original and sizes to the private trash
- * disk (config `media.trash_disk`, `local`) under `media.trash_directory`,
- * at the same path inside it, and restoring moves them back. A move is
+ * disk (config `media.trash_disk`, `local`) under a separate directory for
+ * each media record, and restoring moves them back. A move is
  * all or nothing: every file is copied first, and the originals are
  * deleted only once all copies are there; if anything fails, what was
  * done is undone and MediaFilesNotMoved is thrown.
@@ -25,9 +25,9 @@ use Throwable;
 final class MediaTrash
 {
     /** Where a file of the media library is kept while it's in the trash. */
-    public static function path(string $path): string
+    public static function path(Media $media, string $path): string
     {
-        return MediaConfig::trashDirectory().'/'.ltrim($path, '/');
+        return MediaConfig::trashDirectory().'-records/'.$media->id.'/'.ltrim($path, '/');
     }
 
     /**
@@ -40,7 +40,7 @@ final class MediaTrash
      */
     public function hide(Media $media): int
     {
-        return $this->move($media, Storage::disk($media->disk), Storage::disk(MediaConfig::trashDisk()), $this->pairs($media, toTrash: true));
+        return $this->move($media, Storage::disk($media->disk), Storage::disk(MediaConfig::trashDisk()), $this->paths($media));
     }
 
     /**
@@ -52,30 +52,61 @@ final class MediaTrash
      */
     public function reveal(Media $media): int
     {
-        return $this->move($media, Storage::disk(MediaConfig::trashDisk()), Storage::disk($media->disk), $this->pairs($media, toTrash: false));
+        $trash = Storage::disk(MediaConfig::trashDisk());
+
+        return $this->move($media, $trash, Storage::disk($media->disk), array_flip($this->paths($media, $trash)));
     }
 
-    /** Deletes its files from the trash (DeleteMedia deletes them from its disk). */
-    public function forget(Media $media): void
+    /** @return list<string> private keys that can be deleted with this record */
+    public function filesForDeletion(Media $media): array
     {
-        Storage::disk(MediaConfig::trashDisk())->delete(array_map(self::path(...), $media->files()));
+        return array_values($this->paths($media, $media->trashed() ? Storage::disk(MediaConfig::trashDisk()) : null));
+    }
+
+    /** @param list<string> $paths */
+    public function forget(array $paths): void
+    {
+        Storage::disk(MediaConfig::trashDisk())->delete($paths);
     }
 
     /**
-     * @return array<string, string> from => to
+     * @return array<string, string> live path => private key
      */
-    private function pairs(Media $media, bool $toTrash): array
+    private function paths(Media $media, ?Filesystem $legacyDisk = null): array
     {
-        $pairs = [];
+        $paths = [];
         foreach ($media->files() as $path) {
-            if ($toTrash) {
-                $pairs[$path] = self::path($path);
-            } else {
-                $pairs[self::path($path)] = $path;
-            }
+            $paths[$path] = self::path($media, $path);
+        }
+        if ($legacyDisk === null || array_any($paths, $legacyDisk->exists(...))) {
+            return $paths;
         }
 
-        return $pairs;
+        $legacy = array_map(fn (string $path): string => MediaConfig::trashDirectory().'/'.ltrim($path, '/'), array_keys($paths));
+        if (! array_any($legacy, $legacyDisk->exists(...))) {
+            return $paths;
+        }
+
+        // Legacy keys never recorded a disk or media ID. Check both live and
+        // trashed records, including historical variant paths.
+        $this->assertLegacyOwnership($media);
+
+        return array_combine(array_keys($paths), $legacy);
+    }
+
+    private function assertLegacyOwnership(Media $media): void
+    {
+        $files = array_map(self::legacyIdentity(...), $media->files());
+        foreach (Media::withTrashed()->whereKeyNot($media->id)->select(['id', 'path', 'sizes'])->cursor() as $candidate) {
+            if (array_intersect($files, array_map(self::legacyIdentity(...), $candidate->files())) !== []) {
+                throw $this->failed($media, new MediaFilesNotMoved('More than one media record can own a legacy trash file.'));
+            }
+        }
+    }
+
+    private static function legacyIdentity(string $path): string
+    {
+        return strtolower(ltrim($path, '/'));
     }
 
     /**
