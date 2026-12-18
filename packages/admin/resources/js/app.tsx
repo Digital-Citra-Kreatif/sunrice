@@ -1,6 +1,6 @@
 import '../css/admin.css';
-import type * as React from 'react';
-import { config, createInertiaApp, router } from '@inertiajs/react';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { config, createInertiaApp, router, usePage } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import { Direction } from 'radix-ui';
 import { initializeAppearance } from '@/hooks/use-appearance';
@@ -23,6 +23,18 @@ config.set('visitOptions', (_href, options) => (viewTransitions && !options.pres
 // own too, loaded with the first page that has it, so the main script stays small (a sign-in page needs neither).
 const corePages = import.meta.glob<{ default: PageComponent }>('./pages/**/*.tsx');
 const appLayout = () => import('@/layouts/AppLayout').then((module) => module.default);
+const directionalPages = new WeakSet<PageComponent>();
+
+function PanelDirection({ children }: { children: ReactNode }) {
+    const { locale, direction } = usePage<SharedProps>().props.sunrice;
+
+    useLayoutEffect(() => {
+        document.documentElement.lang = locale.replaceAll('_', '-');
+        document.documentElement.dir = direction;
+    }, [locale, direction]);
+
+    return <Direction.Provider dir={direction}>{children}</Direction.Provider>;
+}
 
 let brand = 'Admin';
 
@@ -36,21 +48,19 @@ createInertiaApp({
         const layout = appLayout(); // alongside the page, not after it
         const component = core ? (await core()).default : await pluginPage(name, props?.sunrice?.bundles ?? []);
 
-        if (!component.bare && component.layout === undefined) {
-            const AppLayout = await layout;
-            component.layout = (child: React.ReactNode) => <AppLayout>{child}</AppLayout>;
+        const AppLayout = !component.bare && component.layout === undefined ? await layout : undefined;
+        if (!directionalPages.has(component)) {
+            const renderLayout = component.layout ?? ((child: ReactNode) => AppLayout ? <AppLayout>{child}</AppLayout> : child);
+            // The layout is inside Inertia's page context, including on bare auth pages.
+            component.layout = (child: ReactNode) => <PanelDirection>{renderLayout(child)}</PanelDirection>;
+            directionalPages.add(component);
         }
 
         return component;
     },
     setup({ el, App, props }) {
         trackPanelPath((props.initialPage.props as Partial<SharedProps>).sunrice?.path);
-        const direction = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
-        createRoot(el).render(
-            <Direction.Provider dir={direction}>
-                <App {...props} />
-            </Direction.Provider>,
-        );
+        createRoot(el).render(<App {...props} />);
     },
     progress: { color: '#71717a' },
 });

@@ -11,6 +11,7 @@ use Sunrice\Admin\Support\PanelLocale;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
 use function Pest\Laravel\put;
 
 beforeEach(function () {
@@ -83,6 +84,34 @@ it('uses the default panel direction for a locale cookie outside the configured 
     $this->withCookie(PanelLocale::COOKIE, 'ar')->get('/admin/login')
         ->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
 });
+
+it('shares the resolved panel locale and direction before login after login and after logout', function (
+    string $guestLocale, string $guestDirection, string $userLocale, string $userDirection,
+) {
+    config([
+        'sunrice-admin.locales' => ['en' => 'English', 'ar' => 'Arabic'],
+        'sunrice-admin.locale' => $guestLocale,
+        'sunrice-admin.rtl_locales' => ['ar'],
+        'sunrice-admin.auth.two_factor' => false,
+        'sunrice-admin.auth.password_uncompromised' => false,
+    ]);
+    $user = adminUser(Panel::ACCESS);
+    $user->forceFill(['password' => 'Panel-direction-fixture42!'])->save();
+    app(Preferences::class)->set($user, PanelLocale::PREFERENCE, $userLocale);
+
+    get('/admin/login')->assertInertia(fn (Assert $page) => $page
+        ->where('sunrice.locale', $guestLocale)->where('sunrice.direction', $guestDirection));
+    post('/admin/login', ['email' => $user->email, 'password' => 'Panel-direction-fixture42!'])
+        ->assertRedirect('/admin');
+    get('/admin')->assertInertia(fn (Assert $page) => $page
+        ->where('sunrice.locale', $userLocale)->where('sunrice.direction', $userDirection));
+    post('/admin/logout')->assertRedirect('/admin/login');
+    get('/admin/login')->assertInertia(fn (Assert $page) => $page
+        ->where('sunrice.locale', $guestLocale)->where('sunrice.direction', $guestDirection));
+})->with([
+    'LTR guest and RTL preference' => ['en', 'ltr', 'ar', 'rtl'],
+    'RTL guest and LTR preference' => ['ar', 'rtl', 'en', 'ltr'],
+]);
 
 it('says a permission\'s label with its placeholders in the panel\'s language, and keeps the English label', function () {
     app()->setLocale('id');
