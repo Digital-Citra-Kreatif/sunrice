@@ -52,6 +52,7 @@
 - Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image.
 
 - Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
+- Standard select triggers match text inputs' text size on small screens.
 - Media selection is visible on touch screens and uses a larger tap target. The drag-to-folder hint appears when the primary pointer supports precise hovering.
 - Media tiles use their visible file title and size as the name of the button that opens their details.
 - Closing Media details returns keyboard focus to the selected tile or to the media type filter when the tile was removed.

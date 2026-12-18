@@ -192,6 +192,8 @@ Admin and CMS pages inherit a centered shell capped at `max-w-screen-2xl`. Its c
 
 `PageHeader` uses the shared `sunrice-page-title` utility. Its title size is `clamp(1.5rem, 2vw, 1.875rem)` with a weight of 500 and a line height of 1.25. The title scales from 24px to 30px at a 16px root font size.
 
+Standard text inputs and select triggers are 40px high. Their text is 16px below the `md` breakpoint and 14px from `md` up at the default root font size. A compact select trigger uses 32px height and 14px text.
+
 Standard form actions use 40px buttons. The page header back action and compact icon buttons use 32px where space is limited. A centered dialog groups a short task with 24px content padding and an 18px title. A sheet opens from an edge for details or editing and uses 16px header and footer padding. Choose the overlay that fits the task and let shared controls keep their own spacing inside it.
 
 The panel's stylesheet also ships a few plain classes, usable unprefixed from any bundle:
