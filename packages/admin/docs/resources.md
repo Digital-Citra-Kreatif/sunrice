@@ -209,7 +209,7 @@ An image with a caption (plain text, typed in the toolbar's **Caption**; shown u
 <figure class="sunrice-img sunrice-img-w-50 sunrice-img-left"><img src="/storage/media/saw.jpg" alt="A saw" class="rounded" data-media-id="7"><figcaption>An old saw</figcaption></figure>
 ```
 
-Emptying the caption makes it a plain `<img>` again, with all its classes; images without a caption are saved exactly as before. The editor also reads figures from elsewhere (`<figure><img><figcaption>`, with or without classes; the caption's formatting becomes plain text). `RichText` keeps `<figure>` and `<figcaption>` (the figure's `class` held to the same classes by `RichTextImageClasses`, which now also covers `figure`; the caption to text and the inline formatting).
+Emptying the caption makes it a plain `<img>` again, with all its classes; images without a caption are saved exactly as before. The editor also reads figures from elsewhere (`<figure><img><figcaption>`, with or without classes; inline formatting in a pasted caption is kept until its text is replaced in the image menu). `RichText` keeps `<figure>` and `<figcaption>` (the figure's `class` held to the same classes by `RichTextImageClasses`, which now also covers `figure`; the caption to text and the inline formatting).
 
 Image styles of your own (rounded corners, a shadow, a frame) are listed in config, `class => label`:
 

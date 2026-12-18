@@ -110,3 +110,9 @@ it('holds a figure\'s classes to the image classes and its caption to inline for
         ->and(RichText::sanitize('<figure class="wp-block-image"><img src="/a.jpg"><figcaption>Hi</figcaption></figure>'))
         ->toBe('<figure><img src="/a.jpg" /><figcaption>Hi</figcaption></figure>');
 });
+
+it('keeps allowed inline formatting in an image caption', function () {
+    $html = '<figure class="sunrice-img sunrice-img-w-50"><img src="/image.jpg" alt="Team"><figcaption>Photo by <em>Jane</em> and <strong>Sam</strong></figcaption></figure>';
+
+    expect(RichText::sanitize($html))->toBe(str_replace('alt="Team">', 'alt="Team" />', $html));
+});
