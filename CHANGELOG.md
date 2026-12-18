@@ -18,6 +18,7 @@
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
+- The frontend guide records the default Admin corner-radius scale, which the CMS shares.
 - Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails.
 
