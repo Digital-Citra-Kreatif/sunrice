@@ -386,18 +386,32 @@ final class MediaController
      * @param  Collection<int, MediaFolder>  $folders
      * @return list<array{id: int, name: string, depth: int}>
      */
-    private static function tree(Collection $folders, ?int $parent = null, int $depth = 0): array
+    private static function tree(Collection $folders): array
     {
-        $tree = [];
-        if ($depth > 20) {
-            return $tree;
-        }
-        foreach ($folders->where('parent_id', $parent) as $folder) {
-            $tree[] = ['id' => $folder->id, 'name' => $folder->name, 'depth' => $depth];
-            $tree = [...$tree, ...self::tree($folders, $folder->id, $depth + 1)];
+        $children = [];
+        foreach ($folders as $folder) {
+            $children[$folder->parent_id ?? 0][] = $folder;
         }
 
+        $tree = [];
+        self::appendTree($tree, $children, 0, 0);
+
         return $tree;
+    }
+
+    /**
+     * @param  list<array{id: int, name: string, depth: int}>  $tree
+     * @param  array<int, list<MediaFolder>>  $children
+     */
+    private static function appendTree(array &$tree, array $children, int $parent, int $depth): void
+    {
+        if ($depth > 20) {
+            return;
+        }
+        foreach ($children[$parent] ?? [] as $folder) {
+            $tree[] = ['id' => $folder->id, 'name' => $folder->name, 'depth' => $depth];
+            self::appendTree($tree, $children, $folder->id, $depth + 1);
+        }
     }
 
     private static function userId(Request $request): ?string

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
+
 ## 0.8.17 (2026-12-16)
 
 - **CMS site `GET`/`HEAD` requests no longer overwrite concurrent session writes.** Previously `Sunrice\Cms\Site\StartSessionWhenNeeded` delegated every request with an existing session cookie directly to Laravel's `StartSession`, which unconditionally wrote its initial in-memory session snapshot back at the end of the request—erasing concurrent writes such as intended redirect URLs or flash messages saved while a slow page render, filter fetch, or background XHR was in flight. For `GET` and `HEAD` requests with an existing session cookie, `StartSessionWhenNeeded` now skips saving when nothing persistent changed (with a periodic touch every quarter of `session.lifetime` so browsing-only visitors stay signed in), and otherwise reloads the latest session from storage, applies only the request's own diff while preserving concurrent writes and concurrent flash data, and avoids resurrecting concurrently invalidated sessions.

@@ -78,6 +78,32 @@ it('browses folders, searches everywhere and filters by type', function () {
     get('/admin/media?type=nope')->assertSessionHasErrors('type');
 });
 
+it('lists media move destinations in sibling name order through depth twenty', function () {
+    $other = MediaFolder::query()->create(['name' => 'Other']);
+    $archive = MediaFolder::query()->create(['name' => 'Archive']);
+    $zebra = MediaFolder::query()->create(['name' => 'Zebra', 'parent_id' => $archive->id]);
+    $alpha = MediaFolder::query()->create(['name' => 'Alpha', 'parent_id' => $archive->id]);
+    $parent = $alpha;
+    $tree = [
+        ['id' => $archive->id, 'name' => 'Archive', 'depth' => 0],
+        ['id' => $alpha->id, 'name' => 'Alpha', 'depth' => 1],
+    ];
+    for ($depth = 2; $depth <= 20; $depth++) {
+        $parent = MediaFolder::query()->create(['name' => "Level {$depth}", 'parent_id' => $parent->id]);
+        $tree[] = ['id' => $parent->id, 'name' => $parent->name, 'depth' => $depth];
+    }
+    $beyond = MediaFolder::query()->create(['name' => 'Level 21', 'parent_id' => $parent->id]);
+    $tree[] = ['id' => $zebra->id, 'name' => 'Zebra', 'depth' => 1];
+    $tree[] = ['id' => $other->id, 'name' => 'Other', 'depth' => 0];
+    mediaUser('view', 'update');
+
+    get("/admin/media?folder={$parent->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('tree', $tree)
+        ->where('folders', [['id' => $beyond->id, 'name' => 'Level 21']])
+        ->has('path', 21)
+        ->where('path.20', ['id' => $parent->id, 'name' => 'Level 20']));
+});
+
 it('uploads into a folder, edits details and replaces the file', function () {
     $folder = MediaFolder::query()->create(['name' => 'Logos']);
     mediaUser('view', 'upload');
