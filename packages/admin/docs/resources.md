@@ -99,6 +99,8 @@ public static function query(): Builder
 
 ## Forms
 
+The resource editor checks that its saved values are still current before writing. A stale form keeps the unsaved values visible so the editor can copy them before reloading. This works with Eloquent models without timestamps and uses the model's own database connection.
+
 | Field | Stored as | Options |
 | --- | --- | --- |
 | Any field | | `->showWhen('route')` shows it only while another field is filled in (switched on, chosen, typed in), `->showWhen('kind', 'link')` while it holds that value; it's only hidden on screen, what it holds is still sent and checked; `->showWhenChanged('tags')` shows it on an edit form once that field differs from its saved value ("Also remove …" when a list changes) |

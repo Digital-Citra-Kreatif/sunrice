@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Actions\Resources;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Sunrice\Admin\Resources\EditVersion;
 use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Toggle;
 use Sunrice\Admin\Resources\RegisteredResource;
@@ -22,6 +23,38 @@ use Sunrice\Admin\Support\Say;
  */
 final class SaveRecord
 {
+    /**
+     * @param  array<mixed>  $input
+     * @param  Closure(): Model  $reloadAuthorized  reload through the resource's query and policy
+     * @return array{Model, list<string>}
+     */
+    public function updateFromEditor(RegisteredResource $resource, Model $record, array $input, string $version, Closure $reloadAuthorized): array
+    {
+        return $record->getConnection()->transaction(function () use ($resource, $record, $input, $version, $reloadAuthorized): array {
+            // Lock just the model row, so a resource's custom query can still use joins.
+            $locked = $record->newModelQuery()->whereKey($record->getKey())->lockForUpdate()
+                ->toBase()->first([$record->getQualifiedKeyName()]);
+            if ($locked === null) {
+                self::staleEdit();
+            }
+
+            $current = $reloadAuthorized();
+            $values = EditVersion::values($resource->form()->fields('edit', $current), $current);
+            if ($current->getKey() !== $record->getKey() || ! hash_equals(EditVersion::of($resource, $current, $values), $version)) {
+                self::staleEdit();
+            }
+
+            return [$current, $this->handle($resource, $current, $input, 'edit')];
+        });
+    }
+
+    private static function staleEdit(): never
+    {
+        throw ValidationException::withMessages([
+            EditVersion::HEADER => __('This record changed after you opened it. Copy your edits before reloading to see the saved record.'),
+        ]);
+    }
+
     /**
      * @param  array<mixed>  $input  the form's values (anything else is ignored)
      * @param  'create'|'edit'  $operation
@@ -59,7 +92,7 @@ final class SaveRecord
         // Only declared fields are written, whatever else the request sends.
         $present = array_values(array_filter($fields, fn (Field $field) => array_key_exists($field->name, $validated) || $field instanceof Toggle));
         $before = $record->exists ? array_map(fn (Field $field) => json_encode($field->formValue($record)), $present) : [];
-        DB::transaction(function () use ($record, $present, $validated): void {
+        $record->getConnection()->transaction(function () use ($record, $present, $validated): void {
             foreach ($present as $field) {
                 if (! $field->isSavedAfterRecord()) {
                     $field->fill($record, $validated[$field->name] ?? null);

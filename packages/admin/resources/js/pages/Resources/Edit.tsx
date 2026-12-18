@@ -21,6 +21,7 @@ interface Props {
     record: { id: string | number; key: string; title: string } | null;
     sections: SectionInfo[];
     values: Record<string, FieldValue>;
+    editVersion: string | null;
     can: { delete: boolean };
     /** The resource's own Delete (a row action keyed "delete", with its questions), if it has one. */
     deleteAction?: ActionInfo | null;
@@ -28,17 +29,20 @@ interface Props {
     aside?: InfoCard[];
 }
 
+const editVersionHeader = 'X-Sunrice-Edit-Version';
+
 export default function ResourceEdit(props: Props) {
     // A new form per record: creating one opens its edit page with a fresh form, not what was typed.
     return <ResourceForm key={resourceFormKey(props.resource, props.record)} {...props} />;
 }
 
-function ResourceForm({ resource, record, sections, values, can, deleteAction = null, aside = [] }: Props) {
+function ResourceForm({ resource, record, sections, values, editVersion, can, deleteAction = null, aside = [] }: Props) {
     const base = adminUrl(resource.path);
     const title = record ? record.title : t('New :resource', { resource: resource.singularLabel.toLowerCase() });
     useBreadcrumbs([{ label: resource.label, href: base }, { label: title }]);
     const [confirm, confirmDialog] = useConfirm();
     const form = useForm<Record<string, FieldValue>>(values);
+    const [loadedVersion, setLoadedVersion] = React.useState(editVersion);
     // Creating: fields filled from another one (slugFrom) follow it until typed in.
     const typed = React.useRef(new Set<string>());
     const fields = React.useMemo(() => sections.flatMap((section) => section.fields), [sections]);
@@ -55,8 +59,9 @@ function ResourceForm({ resource, record, sections, values, can, deleteAction = 
         if (form.processing) return;
         if (record) {
             // Saved: the server's values are the new data and baseline (a password typed isn't kept).
-            form.put(`${base}/${record.key}`, { preserveScroll: true, onSuccess: (page) => {
+            form.put(`${base}/${record.key}`, { preserveScroll: true, headers: loadedVersion ? { [editVersionHeader]: loadedVersion } : {}, onSuccess: (page) => {
                 const fresh = savedValues(page.props as Record<string, unknown>, form.data);
+                if (typeof page.props.editVersion === 'string') setLoadedVersion(page.props.editVersion);
                 form.setDefaults(fresh);
                 form.setData(fresh);
             } });
@@ -104,6 +109,10 @@ function ResourceForm({ resource, record, sections, values, can, deleteAction = 
                     </>
                 }
             />
+
+            {form.errors[editVersionHeader] && (
+                <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{form.errors[editVersionHeader]}</p>
+            )}
 
             <ResourcePathContext value={resource.path}>
                 <FormSections sections={sections} data={form.data} saved={record ? values : undefined} errors={form.errors} storageKey={`sunrice:resource:${resource.key}`} onChange={change} />
