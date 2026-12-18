@@ -14,6 +14,7 @@
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
 - Sitemaps omit modification dates for term pages because the date of a term edit can be older than changes to its list of entries.
 - Structured data uses the language of the content shown when an entry or term page falls back to the main language.
+- Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified.
 - Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes.
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.

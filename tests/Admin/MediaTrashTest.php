@@ -38,7 +38,7 @@ function trashable(string $name = 'report.jpg'): Media
 /** @return list<string> where its files are kept in the trash */
 function inTrash(Media $media): array
 {
-    return array_map(fn (string $path) => "sunrice-media-trash/{$path}", $media->files());
+    return array_map(fn (string $path) => "sunrice-media-trash-records/{$media->id}/{$path}", $media->files());
 }
 
 it('takes a trashed file and all its sizes offline, and restores every one to its path', function () {
@@ -70,7 +70,7 @@ it('keeps them on the private local disk by default, or the disk and folder conf
 
     $media->delete();
     Storage::disk('public')->assertMissing($media->files());
-    Storage::disk('vault')->assertExists(array_map(fn (string $path) => "bin/{$path}", $media->files()));
+    Storage::disk('vault')->assertExists(array_map(fn (string $path) => "bin-records/{$media->id}/{$path}", $media->files()));
     expect(Storage::disk('local')->allFiles())->toBe([]);
 });
 
@@ -83,6 +83,113 @@ it('permanently deletes a trashed file from the private disk', function () {
     expect(Storage::disk('local')->allFiles())->toBe([])
         ->and(Storage::disk('public')->allFiles())->toBe([])
         ->and(Media::withTrashed()->count())->toBe(0);
+});
+
+it('keeps separate trash bytes for the same relative paths on two disks', function () {
+    $media = trashable();
+    $otherDisk = Storage::fake('other');
+    $other = $media->replicate()->forceFill(['disk' => 'other']);
+    $other->save();
+    $public = Storage::disk('public');
+    $firstContents = array_map($public->get(...), $media->files());
+    $otherContents = [];
+    foreach ($other->files() as $path) {
+        $otherContents[] = "different bytes for {$path}";
+        $otherDisk->put($path, "different bytes for {$path}");
+    }
+
+    $media->delete();
+    $other->delete();
+    $trash = Storage::disk('local');
+    expect(array_map($trash->get(...), inTrash($media)))->toBe($firstContents)
+        ->and(array_map($trash->get(...), inTrash($other)))->toBe($otherContents);
+
+    $other->restore();
+    $media->restore();
+    expect(array_map($public->get(...), $media->files()))->toBe($firstContents)
+        ->and(array_map($otherDisk->get(...), $other->files()))->toBe($otherContents)
+        ->and($trash->allFiles())->toBe([]);
+});
+
+it('keeps an unambiguous legacy trash entry restorable and deletable', function (bool $delete) {
+    $media = trashable();
+    $files = $media->files();
+    $public = Storage::disk('public');
+    $contents = array_map($public->get(...), $files);
+    $trash = Storage::disk('local');
+    foreach ($files as $index => $path) {
+        $trash->put("sunrice-media-trash/{$path}", $contents[$index]);
+    }
+    $public->delete($files);
+    $media->forceFill(['deleted_at' => now()])->save();
+
+    if ($delete) {
+        app(DeleteMedia::class)->handle($media);
+        expect($media->fresh())->toBeNull();
+        $public->assertMissing($files);
+    } else {
+        expect($media->restore())->toBeTrue()
+            ->and(array_map($public->get(...), $files))->toBe($contents);
+    }
+    expect($trash->allFiles())->toBe([]);
+})->with(['restore' => false, 'permanent delete' => true]);
+
+it('keeps ambiguous legacy bytes and metadata even if only variant keys overlap', function () {
+    $media = trashable();
+    $files = $media->files();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    Storage::fake('other');
+    $other = $media->replicate()->forceFill(['disk' => 'other', 'path' => 'other.jpg', 'sizes' => ['thumbnail' => $files[1]]]);
+    $other->save();
+    foreach ($files as $path) {
+        $trash->put("sunrice-media-trash/{$path}", "legacy bytes for {$path}");
+    }
+    $public->delete($files);
+    $media->forceFill(['deleted_at' => now()])->save();
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and(fn () => app(DeleteMedia::class)->handle($media))->toThrow(ValidationException::class);
+    expect($media->fresh()->trashed())->toBeTrue()
+        ->and($other->fresh())->not->toBeNull();
+    foreach ($files as $path) {
+        expect($trash->get("sunrice-media-trash/{$path}"))->toBe("legacy bytes for {$path}");
+    }
+    $public->assertMissing($files);
+});
+
+it('preserves both layouts when partial record trash has a legacy original', function () {
+    $media = trashable();
+    $files = $media->files();
+    $public = Storage::disk('public');
+    $legacy = "sunrice-media-trash/{$media->path}";
+    $scopedVariant = inTrash($media)[1];
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $variant = $public->get($files[1]);
+    $trash->put($legacy, $original);
+    $trash->put($scopedVariant, $variant);
+    $public->delete($files);
+    $media->forceFill(['deleted_at' => now()])->save();
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and(fn () => app(DeleteMedia::class)->handle($media))->toThrow(ValidationException::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($trash->get($legacy))->toBe($original)
+        ->and($trash->get($scopedVariant))->toBe($variant);
+    $public->assertMissing($files);
+});
+
+it('does not restore variants alone when there is no original in the trash', function () {
+    $media = trashable();
+    $media->delete();
+    $trash = Storage::disk('local');
+    $trash->delete(inTrash($media)[0]);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class, 'The original is missing from the trash.')
+        ->and($media->fresh()->trashed())->toBeTrue();
+    $trash->assertExists(array_slice(inTrash($media), 1));
+    Storage::disk('public')->assertMissing($media->files());
 });
 
 it('moves nothing and changes nothing when a file can\'t be moved', function () {
