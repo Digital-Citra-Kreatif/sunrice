@@ -6,6 +6,7 @@
 - Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
+- Structured data uses the language of the content shown when an entry or term page falls back to the main language.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
 
