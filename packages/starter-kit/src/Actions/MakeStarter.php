@@ -7,12 +7,15 @@ namespace Sunrice\StarterKit\Actions;
 use FilesystemIterator;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Cms\Structure\MediaReference;
 use Sunrice\Cms\Structure\StructureExporter;
 use Sunrice\Cms\Support\Locales;
 use Sunrice\StarterKit\Starter;
+use Sunrice\StarterKit\StarterWriteFailed;
+use Throwable;
 
 /**
  * Makes a starter from the site as it is: its structure, content and
@@ -44,7 +47,8 @@ final class MakeStarter
     /**
      * @param  list<string>  $public  folders of public/ to take ("site": its CSS, fonts and images)
      *
-     * @throws InvalidArgumentException when the name isn't valid, or the folder isn't empty (without $force)
+     * @throws InvalidArgumentException when the name or destination is invalid, or the folder isn't empty (without $force)
+     * @throws StarterWriteFailed when the starter cannot be written and published
      */
     public function handle(string $name, string $directory, string $title = '', string $description = '', array $public = [], bool $force = false): Starter
     {
@@ -58,13 +62,39 @@ final class MakeStarter
             }
         }
         $directory = rtrim($directory, '/');
-        if (is_dir($directory) && (new FilesystemIterator($directory))->valid() && ! $force) {
-            throw new InvalidArgumentException("{$directory} isn't empty: choose another folder, or replace it with --force.");
+        $existing = $this->destination($directory, $force);
+        $parent = dirname($directory);
+        $this->files->ensureDirectoryExists($parent);
+        $stage = $parent.'/.sunrice-starter-'.Str::uuid();
+        if (! $this->files->makeDirectory($stage, force: true)) {
+            throw new StarterWriteFailed("Couldn't create a staging folder next to {$directory}.");
         }
-        if (is_dir($directory)) {
-            $this->files->deleteDirectory($directory, preserve: true);
+
+        try {
+            $this->build($stage, $name, $title, $description, $public);
+            Starter::load($stage);
+            $this->publish($stage, $directory, $existing, $force);
+        } finally {
+            if (is_dir($stage)) {
+                $this->files->deleteDirectory($stage);
+            }
         }
-        $this->files->ensureDirectoryExists($directory);
+
+        return Starter::load($directory);
+    }
+
+    /** @param list<string> $public */
+    private function build(string $directory, string $name, string $title, string $description, array $public): void
+    {
+        $stage = realpath($directory);
+        $sources = [...array_map(fn (string $folder): string => resource_path("views/{$folder}"), self::VIEWS), ...array_map(public_path(...), $public), lang_path()];
+        foreach ($sources as $source) {
+            $sourcePath = realpath($source);
+            if ($stage !== false && $sourcePath !== false
+                && ($stage === $sourcePath || str_starts_with($stage, $sourcePath.DIRECTORY_SEPARATOR))) {
+                throw new StarterWriteFailed("Choose an output folder outside {$source}.");
+            }
+        }
 
         // The export keeps some maps as objects; as arrays here, to walk them (an empty one is written [], read the same on import).
         $site = json_decode(json_encode($this->exporter->export(content: true, settings: true), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
@@ -88,7 +118,53 @@ final class MakeStarter
             'locales' => Locales::all(),
         ]);
 
-        return Starter::load($directory);
+    }
+
+    /** @return array{device: int, inode: int}|null */
+    private function destination(string $directory, bool $force): ?array
+    {
+        clearstatcache(true, $directory);
+        if ($directory === '' || in_array(basename($directory), ['.', '..'], true)
+            || is_link($directory) || (file_exists($directory) && ! is_dir($directory))) {
+            throw new InvalidArgumentException("{$directory} isn't a regular starter folder.");
+        }
+        if (! is_dir($directory)) {
+            return null;
+        }
+        if (! $force && (new FilesystemIterator($directory))->valid()) {
+            throw new InvalidArgumentException("{$directory} isn't empty: choose another folder, or replace it with --force.");
+        }
+        $stat = stat($directory);
+        if ($stat === false) {
+            throw new StarterWriteFailed("Couldn't inspect the starter folder {$directory}.");
+        }
+
+        return ['device' => $stat['dev'], 'inode' => $stat['ino']];
+    }
+
+    /** @param array{device: int, inode: int}|null $existing */
+    private function publish(string $stage, string $directory, ?array $existing, bool $force): void
+    {
+        if ($this->destination($directory, $force) !== $existing) {
+            throw new StarterWriteFailed("The starter folder changed while building {$directory}.");
+        }
+        $previous = $existing === null ? null : $stage.'-previous';
+        if ($previous !== null && ! $this->files->moveDirectory($directory, $previous)) {
+            throw new StarterWriteFailed("Couldn't move the previous starter folder {$directory}.");
+        }
+        try {
+            if (! $this->files->moveDirectory($stage, $directory)) {
+                throw new StarterWriteFailed("Couldn't publish the starter to {$directory}.");
+            }
+        } catch (Throwable $e) {
+            if ($previous !== null && ! $this->files->moveDirectory($previous, $directory)) {
+                throw new StarterWriteFailed("Couldn't publish the starter. The previous folder is at {$previous}.", previous: $e);
+            }
+            throw $e;
+        }
+        if ($previous !== null) {
+            $this->files->deleteDirectory($previous);
+        }
     }
 
     /**
@@ -120,7 +196,7 @@ final class MakeStarter
             }
             $bytes = $disk->get($media->path);
             if ($bytes === null) {
-                continue;
+                throw new StarterWriteFailed("Couldn't read the media file {$media->filename}.");
             }
             // Its name as uploaded ("pool.jpg"), unless another file has it.
             $name = basename($media->filename) !== '' && ! in_array(basename($media->filename), $names, true) ? basename($media->filename) : basename($media->path);
@@ -131,7 +207,7 @@ final class MakeStarter
                 $name = $stem.'-'.$suffix.$extension;
             }
             $this->files->ensureDirectoryExists("{$directory}/media");
-            $this->files->put("{$directory}/media/{$name}", $bytes);
+            $this->writeFile("{$directory}/media/{$name}", $bytes);
             $names[$key] = $name;
             $details[$name] = array_filter([
                 'title' => $media->title,
@@ -165,7 +241,12 @@ final class MakeStarter
     private function copyFolder(string $from, string $to): void
     {
         if (is_dir($from)) {
-            $this->files->copyDirectory($from, $to);
+            if (! $this->files->copyDirectory($from, $to)) {
+                throw new StarterWriteFailed("Couldn't copy starter files from {$from}.");
+            }
+            foreach ($this->files->allFiles($from, true) as $file) {
+                $this->verifyCopy($file->getPathname(), "{$to}/{$file->getRelativePathname()}");
+            }
         }
     }
 
@@ -182,13 +263,31 @@ final class MakeStarter
                 continue;
             }
             $this->files->ensureDirectoryExists(dirname("{$to}/{$relative}"));
-            $this->files->copy($file->getPathname(), "{$to}/{$relative}");
+            if (! $this->files->copy($file->getPathname(), "{$to}/{$relative}")) {
+                throw new StarterWriteFailed("Couldn't copy the translation file {$relative}.");
+            }
+            $this->verifyCopy($file->getPathname(), "{$to}/{$relative}");
         }
     }
 
     /** @param  array<mixed>  $data */
     private function writeJson(string $file, array $data): void
     {
-        $this->files->put($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
+        $this->writeFile($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
+    }
+
+    private function writeFile(string $file, string $bytes): void
+    {
+        if ($this->files->put($file, $bytes) !== strlen($bytes) || @hash_file('sha256', $file) !== hash('sha256', $bytes)) {
+            throw new StarterWriteFailed("Couldn't verify the starter file {$file}.");
+        }
+    }
+
+    private function verifyCopy(string $source, string $file): void
+    {
+        $checksum = @hash_file('sha256', $source);
+        if ($checksum === false || @hash_file('sha256', $file) !== $checksum) {
+            throw new StarterWriteFailed("Couldn't verify the copied starter file {$file}.");
+        }
     }
 }

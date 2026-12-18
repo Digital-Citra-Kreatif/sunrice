@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
 use Sunrice\StarterKit\Actions\MakeStarter;
+use Sunrice\StarterKit\StarterWriteFailed;
 
 /**
  * sunrice:make-starter: makes a starter from this site (see MakeStarter).
@@ -35,7 +36,7 @@ final class MakeStarterCommand extends Command
         $public = $this->option('public');
         try {
             $starter = $make->handle($name, $directory, $text($this->option('title')), $text($this->option('description')), array_values(array_filter(Arr::wrap($public), 'is_string')), (bool) $this->option('force'));
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|StarterWriteFailed $e) {
             $this->components->error($e->getMessage());
 
             return self::FAILURE;
