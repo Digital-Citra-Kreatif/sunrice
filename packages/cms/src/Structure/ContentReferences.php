@@ -337,7 +337,7 @@ final class ContentReferences
 
         $matches = Media::query()->where('path', $key)->limit(2)->get(['id']);
         if ($matches->isNotEmpty()) {
-            return $matches->count() === 1 ? $matches->first()?->id : null;
+            return $matches->count() === 1 ? $matches->sole()->id : null;
         }
 
         // A starter uses the packaged filename verbatim, even when the name
@@ -346,7 +346,7 @@ final class ContentReferences
         if (! str_contains($key, '/')) {
             $matches = Media::query()->where('filename', $basename)->limit(2)->get(['id']);
             if ($matches->isNotEmpty()) {
-                return $matches->count() === 1 ? $matches->first()?->id : null;
+                return $matches->count() === 1 ? $matches->sole()->id : null;
             }
         }
 
@@ -357,7 +357,7 @@ final class ContentReferences
             ->orWhereRaw("path LIKE ? ESCAPE '!'", ['%/__________-'.$suffix])
             ->limit(2)->get(['id']);
 
-        return $matches->count() === 1 ? $matches->first()?->id : null;
+        return $matches->count() === 1 ? $matches->sole()->id : null;
     }
 
     public static function entrySlug(Entry $entry): string
