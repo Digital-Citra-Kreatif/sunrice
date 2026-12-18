@@ -11,6 +11,7 @@ The panel fires Laravel events (`Sunrice\Admin\Events`, all `@api`) for what hap
 | Event | When | Properties | Can stop |
 | --- | --- | --- | --- |
 | `MediaUploaded` | A file was added to the media library (`UploadMedia`). Its image sizes may still be being made on the queue. | `media` | |
+| `MediaSizesPublished` | A verified image size generation committed. This covers queued, synchronous and manual generation. | `media` | |
 | `MediaUpdated` | A file's details changed (`UpdateMedia`: title, alt text, caption, their translations; not when nothing changed), or its file was replaced (`ReplaceMedia`, `changed` is `["file"]`). | `media`, `changed` | |
 | `MediaDeleting` | Before a file goes to the trash (`TrashMedia`, `permanent` false) or is deleted for good (`DeleteMedia`, `permanent` true), after the panel's own checks. In a bulk action, a refused file stops the action there (the files before it are done). | `media`, `permanent` | Yes, under `media` |
 | `MediaDeleted` | A file went to the trash (its files off the public disk), or was deleted for good (the record and files gone; the model still holds its attributes). | `media`, `permanent` | |

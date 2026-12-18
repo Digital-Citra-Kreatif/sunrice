@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
+use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
@@ -25,6 +27,8 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Models\Fieldset;
 use Sunrice\Cms\Models\GlobalSet;
 use Sunrice\Cms\Models\Taxonomy;
+use Sunrice\Cms\Site\PageCache;
+use Sunrice\Cms\Support\SiteCache;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
@@ -281,6 +285,36 @@ describe('on the site', function () {
 
         get('/blog/hello')->assertOk()->assertSee('srcset="'.e($media->srcset()).'"', false)->assertSee('loading="lazy"', false);
         expect($post->refresh()->data)->toBe($stored)->and($stored['body'])->not->toContain('srcset');
+    });
+
+    it('refreshes kept responsive HTML only once queued variants commit', function () {
+        config(['sunrice-cms.cache.pages' => true]);
+        expect(PageCache::enabled())->toBeTrue();
+        Storage::fake('public');
+        $media = richImage(sizes: []);
+        Storage::disk('public')->put($media->path, UploadedFile::fake()->image('photo.jpg', 2400, 1600)->getContent());
+        richPost($this->blog, 'Queued image', richHtml($media));
+        get('/blog/queued-image')->assertOk()->assertDontSee('srcset="', false);
+        get('/blog/queued-image')->assertOk()->assertDontSee('srcset="', false);
+        $versions = app(SiteCache::class);
+        $initialPages = $versions->version(SiteCache::PAGES);
+        $initialRoutes = $versions->version(SiteCache::ROUTES);
+        $job = new GenerateImageSizes($media->id);
+
+        DB::beginTransaction();
+        try {
+            expect($job->handle())->toBeTrue()
+                ->and($versions->version(SiteCache::PAGES))->toBe($initialPages);
+        } finally {
+            DB::rollBack();
+        }
+        expect($versions->version(SiteCache::PAGES))->toBe($initialPages)
+            ->and($media->fresh()->sizes)->toBe([]);
+
+        expect($job->handle())->toBeTrue()
+            ->and($versions->version(SiteCache::PAGES))->toBe($initialPages + 1)
+            ->and($versions->version(SiteCache::ROUTES))->toBe($initialRoutes);
+        get('/blog/queued-image')->assertOk()->assertSee('srcset="'.e($media->refresh()->srcset()).'"', false);
     });
 
     it('shows a draft\'s images responsive in its preview', function () {
