@@ -16,13 +16,13 @@ use Throwable;
 final class MediaFileWrite
 {
     /** @return bool whether there was a file to preserve */
-    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null): bool
+    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null, bool $matchSizeRevision = false): bool
     {
         $media = clone $media;
         $path ??= $media->path;
         if ($allowMissing && ! $disk->exists($path)) {
-            $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path): void {
-                if (self::ownsVersion($current, $media)) {
+            $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $matchSizeRevision): void {
+                if (self::ownsVersion($current, $media, $matchSizeRevision)) {
                     self::delete($disk, $path);
                 }
             }));
@@ -40,11 +40,11 @@ final class MediaFileWrite
             throw $e;
         }
 
-        $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
-            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
+        $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision): void {
+            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
-                if (self::ownsVersion($current, $media)) {
+                if (self::ownsVersion($current, $media, $matchSizeRevision)) {
                     self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
                 }
                 self::delete($recoveryDisk, $recoveryPath);
@@ -55,10 +55,11 @@ final class MediaFileWrite
         return true;
     }
 
-    private static function ownsVersion(?Media $current, Media $previous): bool
+    private static function ownsVersion(?Media $current, Media $previous, bool $matchSizeRevision): bool
     {
         return $current !== null && $current->version === $previous->version
-            && $current->disk === $previous->disk && $current->path === $previous->path && ! $current->trashed();
+            && $current->disk === $previous->disk && $current->path === $previous->path && ! $current->trashed()
+            && (! $matchSizeRevision || $current->size_revision === $previous->size_revision);
     }
 
     public static function lock(Media $media): ?Media

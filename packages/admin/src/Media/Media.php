@@ -45,6 +45,7 @@ use Throwable;
  * @property string|null $caption
  * @property array<string, array{alt?: string, caption?: string}>|null $translations alt text and caption in the content's other languages (Panel::contentLocales())
  * @property array<string, string> $sizes name => path
+ * @property string|null $size_revision
  * @property int $version
  * @property string|null $uploaded_by
  * @property Carbon|null $created_at

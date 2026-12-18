@@ -156,7 +156,7 @@ After changing `image_sizes`, run `php artisan sunrice:media-sizes` (or `--id=12
 
 Changing the upload disk leaves existing records on their original disks. If those files use a different public host, keep its origin in `sunrice-admin.media.trusted_origins` so previews still load after the switch. The current upload disk's public origin is included automatically. These sources allow the browser to request media that the configured host already serves.
 
-Queued image size jobs make up to three attempts when storage cannot supply the original. Manual regeneration reports each unreadable original and exits with a failure status after trying the remaining images.
+Image size generation verifies stored bytes before publishing the new sizes. A storage failure rolls back that generation, leaving the original and previously generated sizes available. Queued jobs make up to three attempts when storage cannot supply the original or write a size. Synchronous uploads keep their original if generation fails. Manual regeneration reports these failures and exits with a failure status after trying the remaining images.
 
 ## What's refused
 
