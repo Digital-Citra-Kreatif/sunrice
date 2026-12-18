@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Sunrice\Admin\Media\ImageDimensions;
 use Sunrice\Admin\Media\ImageSizePublication;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
@@ -108,7 +109,7 @@ final class GenerateImageSizes implements ShouldQueue
                     $image->scaleDown($size['width'], $size['height']);
                 }
                 $path = "{$base}-{$name}.{$extension}";
-                $variants[$name] = ['path' => $path, 'bytes' => (string) $image->encodeByExtension($extension)];
+                $variants[$name] = ['path' => $path, 'crop' => $size['crop'], 'bytes' => (string) $image->encodeByExtension($extension)];
             } catch (Throwable $e) {
                 Log::warning('Sunrice: can\'t make an image size', ['media' => $media->id, 'size' => $name, 'error' => $e->getMessage()]);
 
@@ -123,7 +124,7 @@ final class GenerateImageSizes implements ShouldQueue
         }
     }
 
-    /** @param array<string, array{path: string, bytes: string}> $variants */
+    /** @param array<string, array{path: string, crop: bool, bytes: string}> $variants */
     private function publish(Media $media, Filesystem $disk, string $sourceHash, array $variants): bool
     {
         return $media->getConnection()->transaction(function () use ($media, $disk, $sourceHash, $variants): bool {
@@ -136,9 +137,14 @@ final class GenerateImageSizes implements ShouldQueue
             }
 
             $sizes = [];
-            foreach ($variants as $name => ['path' => $path, 'bytes' => $bytes]) {
+            $dimensions = [];
+            foreach ($variants as $name => ['path' => $path, 'crop' => $crop, 'bytes' => $bytes]) {
                 $this->writeVariant($current, $disk, $path, $bytes);
                 $sizes[$name] = $path;
+                $measured = ImageDimensions::fromBytes($bytes);
+                if ($measured !== null) {
+                    $dimensions[$name] = ['path' => $path, 'width' => $measured[0], 'height' => $measured[1], 'crop' => $crop];
+                }
             }
 
             // A path may still be used by another size or by the original.
@@ -151,7 +157,7 @@ final class GenerateImageSizes implements ShouldQueue
                     }
                 }
             }
-            if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString()])->saveQuietly()) {
+            if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString(), 'size_dimensions' => $dimensions])->saveQuietly()) {
                 throw new RuntimeException('Could not save the image size metadata.');
             }
 

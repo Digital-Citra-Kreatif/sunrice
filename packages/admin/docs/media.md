@@ -29,7 +29,7 @@ When the media disk is a local disk served through a link in `filesystems.links`
 
 Turn the page off with `$panel->mediaLibrary(false)`; the library still works from code.
 
-New uploads, replacements and original restores record a JPEG's displayed width and height when its EXIF orientation swaps the axes. The original file keeps its exact bytes. GD also applies the JPEG orientation when making image sizes or optimizing an image, even if the native EXIF reader is unavailable. To rebuild older derivatives on a GD host, run `php artisan sunrice:media-sizes --id=<media id>`. Rows created earlier retain their saved original dimensions until the image is replaced or restored.
+New uploads, replacements and original restores record a JPEG's displayed width and height when its EXIF orientation swaps the axes. The original file keeps its exact bytes. GD also applies the JPEG orientation when making image sizes or optimizing an image, even if the native EXIF reader is unavailable. To rebuild older derivatives on a GD host, run `php artisan sunrice:media-sizes --id=<media id>`. Use `sunrice:media-sizes --measure` to update the stored dimensions of older originals.
 
 ## Where files are used
 
@@ -117,7 +117,11 @@ URLs end in `?v=<version>`, so a replaced file is fetched again rather than serv
 
 `ReplaceMedia` verifies the new bytes before updating the record and keeps the old sizes and optimization backup until the database commits. Replacing in place uses a writable private trash disk for a temporary recovery copy when the previous file exists. A missing file can be replaced at the same path, and rolling back that repair removes the new file. If a replacement rolls back and the media disk still prevents writing, its recovery copy remains on the trash disk. The application log records its recovery path and the original disk and path.
 
-`srcset()` gives the value of an `<img srcset>`: each size's URL with its width, worked out from the size's settings and the original's dimensions, and the original's. Without names it uses the sizes that keep the picture's proportions (`fit`, not `crop`); sizes as wide as the original, or as one already listed, are left out, and files that can't have sizes (SVGs, documents) give `''`:
+`srcset()` gives an `<img srcset>` value from the stored width of each measured size and the original. Without names it uses proportional sizes. Equal-width candidates are listed once, and files that cannot have sizes give `''`. For measured records, editing `image_sizes` affects widths only after the stored files change. Older rows with null measurements continue to use their previous estimates from the configured sizes and recorded original dimensions. These estimates may be inaccurate if those settings changed or the original dimensions were recorded before EXIF handling.
+
+`php artisan sunrice:media-sizes --measure --id=12` records the actual dimensions of the original and its existing variants, including the displayed dimensions of EXIF JPEGs. It keeps file bytes, names, URLs and known crop flags for matching paths. Remove `--id` to measure all active images. The command reports unreadable files and keeps existing measurements when any file in that record cannot be measured. To change the generated sizes, run `sunrice:media-sizes` without `--measure`.
+
+Pause image workers during deployment, install the update and run `php artisan migrate` before resuming them. The migration adds a nullable column without rewriting existing images. Run `--measure` after migration to replace legacy estimates, starting with sites that changed their size configuration or have older oriented JPEGs. To roll back, pause workers again, revert the application code and roll back the migration before restarting workers. This removes the measurements and keeps the image files.
 
 ```blade
 <img src="{{ $media->url('medium') }}" srcset="{{ $media->srcset() }}" sizes="(min-width: 50rem) 50rem, 100vw" alt="{{ $media->altIn() }}">
