@@ -257,3 +257,18 @@ it('gives pages whose address takes another entry\'s slug their fields', functio
         ->toContain('<loc>'.url('/id/units/tower-id/unit-4').'</loc>')
         ->toContain('hreflang="id" href="'.url('/id/units/tower-id/unit-4').'"');
 });
+
+it('applies term filters to shared and collection sitemap URLs and preload pages', function () {
+    $hidden = mapTerm('Members');
+    $open = mapTerm('News');
+    $this->tags->collections()->attach($this->blog->id, ['term_pages' => true, 'term_route' => '/blog/tags/{slug}']);
+    mapPost('Announcement', [], ['terms' => ['tags' => [$hidden->id, $open->id]]]);
+    Content::sitemapTermsUsing(fn ($query) => $query->whereNotIn('term_id', [$hidden->id]));
+
+    $xml = get('/sitemap.xml')->assertOk();
+    $urls = array_column(iterator_to_array(app(Sitemap::class)->pages(), false), 'url');
+    foreach (['/tags/', '/blog/tags/'] as $prefix) {
+        $xml->assertSee(url($prefix.'news'), false)->assertDontSee(url($prefix.'members'), false);
+        expect($urls)->toContain(url($prefix.'news'))->not->toContain(url($prefix.'members'));
+    }
+});

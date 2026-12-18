@@ -272,6 +272,17 @@ final class Content
     }
 
     /**
+     * Narrow public term URLs in the sitemap and preload list, including collection routes.
+     * Apply the same rule to all locales of a term, independently of the current visitor.
+     *
+     * @param  Closure(Builder<TermTranslation>): mixed  $hook
+     */
+    public static function sitemapTermsUsing(Closure $hook): void
+    {
+        app(SeoHooks::class)->termsUsing($hook);
+    }
+
+    /**
      * Pages of a plugin's own for the sitemap (the app's routes the CMS
      * doesn't know): the hook returns their full URLs, each a string or
      * `['loc' => …, 'lastmod' => DateTimeInterface|string|null]`. Read
