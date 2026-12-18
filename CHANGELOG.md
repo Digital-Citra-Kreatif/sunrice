@@ -18,6 +18,7 @@
 - Publishing a new slug for a live entry redirects its former fallback URLs to its new fallback URLs in the same languages.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
 - Image size jobs retry when the original cannot be read from storage. Manual regeneration reports the unreadable image and exits with a failure status.
+- The default share image picker includes its field label in the Choose and Change buttons' accessible names. Admin's `MediaPickerInput` accepts a `triggerLabelId` for this association.
 - Sitemaps omit modification dates for term pages because the date of a term edit can be older than changes to its list of entries.
 - Structured data uses the language of the content shown when an entry or term page falls back to the main language.
 - Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified.

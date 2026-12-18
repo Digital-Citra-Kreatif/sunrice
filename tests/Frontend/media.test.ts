@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { formatBytes, mediaKind, uploadProblem } from '../../packages/admin/resources/js/components/media/format.ts';
 
@@ -20,4 +21,15 @@ test('tells the kind of a file', () => {
     assert.equal(mediaKind('image/svg+xml'), 'image');
     assert.equal(mediaKind('video/mp4'), 'video');
     assert.equal(mediaKind('application/pdf'), 'document');
+});
+
+test('labels the SEO share image picker trigger with its action and field name', () => {
+    const settings = readFileSync(new URL('../../packages/cms/resources/js/pages/Seo/Edit.tsx', import.meta.url), 'utf8');
+    const picker = readFileSync(new URL('../../packages/admin/resources/js/components/media/media-picker.tsx', import.meta.url), 'utf8');
+
+    assert.match(settings, /<Label id="seo-image-label" htmlFor="seo-image-trigger">.*Default share image/);
+    assert.match(settings, /<MediaPickerInput id="seo-image" triggerLabelId="seo-image-label"/);
+    assert.match(picker, /const triggerId = triggerLabelId \? `\$\{id\}-trigger`/);
+    assert.match(picker, /<Button id=\{triggerId\} aria-label=\{triggerLabelId \? triggerText : undefined\}/);
+    assert.match(picker, /aria-labelledby=\{triggerLabelId \? `\$\{triggerId\} \$\{triggerLabelId\}`/);
 });
