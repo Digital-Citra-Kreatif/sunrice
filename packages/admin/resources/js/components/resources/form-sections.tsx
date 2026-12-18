@@ -110,7 +110,7 @@ function sectionCards({ sections, data, saved, errors, storageKey, revealField, 
                             </p>
                         )}
                     </div>
-                    <InputError id={errorId} message={error} />
+                    <InputError id={errorId} message={error} className={field.help && !onSaved && !warning ? "-mt-1" : undefined} />
                     {field.type === 'password' && field.confirmed === true && (
                         // Password::confirmed(): the same again, as "{name}_confirmation".
                         <PasswordConfirmation field={field} value={data[`${field.name}_confirmation`] ?? null}

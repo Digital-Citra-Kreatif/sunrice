@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Process;
 
-it('shows plugin card errors directly below their fields on rejection', function () {
+it('keeps plugin card errors close to descriptions and separate from the next field', function () {
     $url = getenv('SUNRICE_BROWSER_TEST_URL');
     if ($url === false || $url === '') {
         $this->markTestSkipped('Set SUNRICE_BROWSER_TEST_URL to a local workbench to run the browser regression.');
