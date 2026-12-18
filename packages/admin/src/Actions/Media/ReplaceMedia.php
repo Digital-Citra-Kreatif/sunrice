@@ -15,6 +15,7 @@ use Sunrice\Admin\Events\MediaUpdated;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\OptimizationRecovery;
 
 /**
  * Replaces a media file's content. The same kind of file keeps its path,
@@ -71,6 +72,7 @@ final class ReplaceMedia
             if ($disk->putFileAs(dirname($path), $file, basename($path)) === false || MediaFileWrite::checksum($disk, $path) !== $checksum) {
                 throw ValidationException::withMessages(['file' => __('The replacement could not be stored.')]);
             }
+            OptimizationRecovery::rememberVerifiedWrite($previous, $disk, $path, $checksum);
             if ($path === $previous->path) {
                 // An optimizer in this transaction must back up the replacement,
                 // even though the old backup still needs to survive rollback.

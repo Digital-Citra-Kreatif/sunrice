@@ -10,6 +10,7 @@ use Sunrice\Admin\Media\ImageDimensions;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\OptimizationRecovery;
 
 /**
  * Puts back the original OptimizeImage kept, and deletes the backup
@@ -45,6 +46,7 @@ final class RestoreOriginalImage
             if (! $disk->put($media->path, $original) || MediaFileWrite::checksum($disk, $media->path) !== $checksum) {
                 throw new RuntimeException('The restored image could not be verified.');
             }
+            OptimizationRecovery::rememberVerifiedWrite($media, $disk, $media->path, $checksum);
             if (! $media->forceFill([
                 'size' => strlen($original),
                 'width' => $dimensions[0],
