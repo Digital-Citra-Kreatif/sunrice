@@ -23,6 +23,7 @@ use Sunrice\Admin\Media\MediaFileWrite;
 use Sunrice\Admin\Media\MediaImage;
 use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
+use Sunrice\Admin\Media\VariantRecovery;
 use Throwable;
 use WeakMap;
 
@@ -69,8 +70,21 @@ final class GenerateImageSizes implements ShouldQueue
 
     public function handle(): bool
     {
-        $media = Media::query()->find($this->mediaId);
-        if ($media === null || ! $media->isResizable()) {
+        $media = Media::withTrashed()->find($this->mediaId);
+        if ($media === null) {
+            return false;
+        }
+        try {
+            $media->getConnection()->transaction(function () use ($media): void {
+                $current = MediaFileWrite::lock($media);
+                if ($current !== null) {
+                    VariantRecovery::recover($current);
+                }
+            });
+        } catch (Throwable $e) {
+            throw new MediaSizeWriteFailed('Unpublished image sizes could not be recovered.', previous: $e);
+        }
+        if ($media->trashed() || ! $media->isResizable()) {
             return false;
         }
         if ($media->width !== null && $media->height !== null && $media->width * $media->height > MediaConfig::maxPixels()) {
@@ -137,29 +151,38 @@ final class GenerateImageSizes implements ShouldQueue
                 return false;
             }
 
-            $sizes = [];
-            $dimensions = [];
-            foreach ($variants as $name => ['path' => $path, 'crop' => $crop, 'bytes' => $bytes]) {
-                $this->writeVariant($current, $disk, $path, $bytes);
-                $sizes[$name] = $path;
-                $measured = ImageDimensions::fromBytes($bytes);
-                if ($measured !== null) {
-                    $dimensions[$name] = ['path' => $path, 'width' => $measured[0], 'height' => $measured[1], 'crop' => $crop];
-                }
+            $intent = VariantRecovery::prepare($current, $disk, $variants);
+            if ($intent !== null) {
+                VariantRecovery::track($current, $intent);
             }
-
-            // A path may still be used by another size or by the original.
-            foreach (array_unique(array_diff($current->sizes, $sizes, [$current->path])) as $stale) {
-                if ($disk->exists($stale)) {
-                    MediaFileWrite::preserve($current, $disk, 'variants', path: $stale, matchSizeRevision: true);
-                    MediaFileWrite::delete($disk, $stale);
-                    if ($disk->exists($stale)) {
-                        throw new RuntimeException("Could not remove image size {$stale}.");
+            try {
+                $sizes = [];
+                $dimensions = [];
+                foreach ($variants as $name => ['path' => $path, 'crop' => $crop, 'bytes' => $bytes]) {
+                    $this->writeVariant($current, $disk, $path, $bytes);
+                    $sizes[$name] = $path;
+                    $measured = ImageDimensions::fromBytes($bytes);
+                    if ($measured !== null) {
+                        $dimensions[$name] = ['path' => $path, 'width' => $measured[0], 'height' => $measured[1], 'crop' => $crop];
                     }
                 }
-            }
-            if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString(), 'size_dimensions' => $dimensions])->saveQuietly()) {
-                throw new RuntimeException('Could not save the image size metadata.');
+                // A path may still be used by another size or by the original.
+                foreach (array_unique(array_diff($current->sizes, $sizes, [$current->path])) as $stale) {
+                    if ($disk->exists($stale)) {
+                        MediaFileWrite::preserve($current, $disk, 'variants', path: $stale, matchSizeRevision: true);
+                        MediaFileWrite::delete($disk, $stale);
+                        if ($disk->exists($stale)) {
+                            throw new RuntimeException("Could not remove image size {$stale}.");
+                        }
+                    }
+                }
+                if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString(), 'size_dimensions' => $dimensions])->saveQuietly()) {
+                    throw new RuntimeException('Could not save the image size metadata.');
+                }
+            } finally {
+                if ($intent !== null) {
+                    VariantRecovery::settle($current, $intent);
+                }
             }
 
             if ($sizes !== [] || $current->wasChanged('sizes')) {

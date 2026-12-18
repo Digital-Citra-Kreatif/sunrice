@@ -16,6 +16,7 @@ use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaFileWrite;
 use Sunrice\Admin\Media\OptimizationRecovery;
+use Sunrice\Admin\Media\VariantRecovery;
 
 /**
  * Replaces a media file's content. The same kind of file keeps its path,
@@ -46,6 +47,7 @@ final class ReplaceMedia
             if ($media === null || $media->trashed()) {
                 throw (new ModelNotFoundException)->setModel(Media::class, [$id]);
             }
+            VariantRecovery::recover($media);
             $previous = clone $media;
             $oldExtension = pathinfo($previous->path, PATHINFO_EXTENSION);
             $extension = strtolower($file->getClientOriginalExtension());

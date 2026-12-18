@@ -223,3 +223,5 @@ location ^~ /storage/media/ {
 ```
 
 Check with `curl -I https://your-app.example/storage/media/…/logo.svg`. **Stronger still:** serve media from an origin of its own (`media.your-app.example`, a CDN, or an S3 bucket's domain: set the disk's `url`), so a file there can never act on your app's domain, whatever its headers. The panel serves no media through PHP; the Help pages' images it does serve are PNG, JPEG, GIF, WebP or AVIF only, with `nosniff`.
+
+If a worker stops while writing new sizes, the private trash disk keeps a small ownership record under `variant-intents`. Regeneration, replacement and trash reconcile it under the media lock. If an object has changed independently, or the storage binding has changed, the operation reports the mismatch and retains the intent. Verify the applicable disk, recorded path and SHA-256 before moving the file or retiring that record. Uploads and unpublished sizes created before these records existed require manual inventory.

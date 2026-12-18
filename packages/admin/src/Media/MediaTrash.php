@@ -51,6 +51,7 @@ final class MediaTrash
     public function hide(Media $media, bool $recoverOnRollback = false): int
     {
         try {
+            VariantRecovery::recover($media);
             $source = $this->mediaDisk($media);
             $trash = Storage::disk(MediaConfig::trashDisk());
         } catch (Throwable $e) {

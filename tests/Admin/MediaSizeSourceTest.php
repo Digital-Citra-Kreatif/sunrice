@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\VariantRecovery;
 use Sunrice\Tests\Admin\Fixtures\DeferredMediaTransactionCallbacks;
 
 use function Pest\Laravel\artisan;
@@ -405,3 +407,175 @@ it('preserves measured dimensions, size revision and bytes across combined rollb
         ->and($disk->allFiles())->toEqualCanonicalizing($paths)
         ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
 })->with(['regenerate', 'jpg', 'png']);
+
+it('cleans a verified crashed generation before replacing its source extension', function () {
+    $media = mediaWithoutImageBytes();
+    $public = Storage::disk('public');
+    $public->put($media->path, UploadedFile::fake()->image('photo.jpg', 600, 400)->getContent());
+    $variant = UploadedFile::fake()->image('thumbnail.jpg', 200, 200)->getContent();
+    $key = 'media/photo-thumbnail.jpg';
+    $unrelated = 'media/photo-unrelated.jpg';
+    $public->put($unrelated, $variant);
+    expect(VariantRecovery::prepare($media, $public, [['path' => $key, 'bytes' => $variant]]))->not->toBeNull();
+    $public->put($key, $variant);
+
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('replacement.png', 300, 320));
+
+    $public->assertMissing($key);
+    expect($public->get($unrelated))->toBe($variant)
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+    $public->assertExists($media->refresh()->files());
+});
+
+it('removes a verified crashed generation before moving its source into the trash', function () {
+    $media = mediaWithoutImageBytes();
+    $public = Storage::disk('public');
+    $original = UploadedFile::fake()->image('photo.jpg', 600, 400)->getContent();
+    $public->put($media->path, $original);
+    $key = 'media/photo-thumbnail.jpg';
+    $variant = UploadedFile::fake()->image('thumbnail.jpg', 200, 200)->getContent();
+    VariantRecovery::prepare($media, $public, [['path' => $key, 'bytes' => $variant]]);
+    $public->put($key, $variant);
+
+    expect($media->delete())->toBeTrue();
+    $public->assertMissing([$media->path, $key]);
+    expect(Storage::disk('sunrice-test-trash')->allFiles())->toBe(['sunrice-media-trash-records/'.$media->id.'/'.$media->path]);
+
+    expect($media->restore())->toBeTrue()->and($public->get($media->path))->toBe($original);
+    $public->assertMissing($key);
+});
+
+it('keeps a reclaimed or modified variant during interrupted generation cleanup', function (bool $reclaimed) {
+    $media = mediaWithoutImageBytes();
+    $public = Storage::disk('public');
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $public, [['path' => $key, 'bytes' => 'planned bytes']]);
+    $bytes = $reclaimed ? 'planned bytes' : 'unrelated live bytes';
+    $public->put($key, $bytes);
+    if ($reclaimed) {
+        $media->forceFill(['sizes' => ['thumbnail' => $key]])->save();
+    }
+
+    $recover = fn () => DB::transaction(function () use ($media): void {
+        VariantRecovery::recover(MediaFileWrite::lock($media));
+    });
+    if ($reclaimed) {
+        $recover();
+        expect(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+    } else {
+        expect($recover)->toThrow(RuntimeException::class, 'no longer matches the intent')
+            ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
+    }
+
+    expect($public->get($key))->toBe($bytes);
+})->with(['same bytes now published by a newer generation' => true, 'different unrelated bytes' => false]);
+
+it('keeps exact matching objects on a rebound alias until an interrupted intent is verified', function () {
+    $media = mediaWithoutImageBytes();
+    $old = Storage::disk('public');
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $old, [['path' => $key, 'bytes' => 'exact planned bytes']]);
+    $old->put($key, 'exact planned bytes');
+
+    $rebound = Storage::fake('rebound');
+    $rebound->put($key, 'exact planned bytes');
+    Storage::set('public', $rebound);
+
+    expect(fn () => DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media))))
+        ->toThrow(RuntimeException::class, 'The storage binding changed')
+        ->and($old->get($key))->toBe('exact planned bytes')
+        ->and($rebound->get($key))->toBe('exact planned bytes')
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
+});
+
+it('protects a matching variant claimed through a second alias for the same root', function () {
+    $media = mediaWithoutImageBytes();
+    $disk = Storage::disk('public');
+    config(['filesystems.disks.same_root' => $disk->getConfig()]);
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $disk, [['path' => $key, 'bytes' => 'exact planned bytes']]);
+    $disk->put($key, 'exact planned bytes');
+    Media::query()->create([
+        'disk' => 'same_root', 'path' => $key, 'filename' => 'photo-thumbnail.jpg', 'mime_type' => 'image/jpeg', 'size' => 19,
+    ]);
+
+    DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media)));
+    expect($disk->get($key))->toBe('exact planned bytes')
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+});
+
+it('keeps an interrupted variant intent while its local storage root is unavailable', function () {
+    $media = mediaWithoutImageBytes();
+    $disk = Storage::disk('public');
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $disk, [['path' => $key, 'bytes' => 'exact planned bytes']]);
+    $disk->put($key, 'exact planned bytes');
+    $root = $disk->path('');
+    $offline = rtrim($root, DIRECTORY_SEPARATOR).'-offline';
+    rename($root, $offline);
+
+    try {
+        expect(fn () => DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media))))
+            ->toThrow(RuntimeException::class, 'The storage root is unavailable')
+            ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
+    } finally {
+        rename($offline, $root);
+    }
+
+    DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media)));
+    $disk->assertMissing($key);
+    expect(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+});
+
+it('recovers a later interrupted write to a path introduced in the same transaction', function (bool $changedOutside) {
+    $database = tempnam(sys_get_temp_dir(), 'sunrice-variant-restart-');
+    expect($database)->toBeString();
+    $writer = 'variant_writer_fixture';
+    $restart = 'variant_restart_fixture';
+    $settings = ['driver' => 'sqlite', 'database' => $database, 'prefix' => '', 'foreign_key_constraints' => true];
+    config(["database.connections.{$writer}" => $settings, "database.connections.{$restart}" => $settings]);
+
+    try {
+        $media = DB::usingConnection($writer, function (): Media {
+            Schema::clearResolvedInstance('db.schema');
+            $migrations = dirname(__DIR__, 2).'/packages/admin/database/migrations/';
+            (require $migrations.'2026_01_01_000003_create_sunrice_media_tables.php')->up();
+            (require $migrations.'2026_01_01_000012_add_sunrice_media_size_revision.php')->up();
+            (require $migrations.'2026_01_01_000013_record_sunrice_image_size_dimensions.php')->up();
+
+            return mediaWithoutImageBytes()->setConnection(DB::getDefaultConnection());
+        });
+        Schema::clearResolvedInstance('db.schema');
+
+        $disk = Storage::disk('public');
+        $private = Storage::disk('sunrice-test-trash');
+        $key = 'media/photo-thumbnail.jpg';
+        $first = VariantRecovery::prepare($media, $disk, [['path' => $key, 'bytes' => 'first generation']]);
+        expect($first)->not->toBeNull();
+        VariantRecovery::track($media, $first);
+        $disk->put($key, 'first generation');
+
+        $pending = (clone $media)->forceFill(['sizes' => ['thumbnail' => $key]]);
+        $second = VariantRecovery::prepare($pending, $disk, [['path' => $key, 'bytes' => 'second generation']]);
+        expect($second)->not->toBeNull();
+        $disk->put($key, $changedOutside ? 'unrelated bytes' : 'second generation');
+
+        // The new connection sees committed rows and manifests, with no in-memory registrations.
+        $restartedMedia = (clone $media)->setConnection($restart);
+        $recover = fn () => DB::connection($restart)->transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($restartedMedia)));
+        if ($changedOutside) {
+            expect($recover)->toThrow(RuntimeException::class, 'no longer matches')
+                ->and($disk->get($key))->toBe('unrelated bytes')
+                ->and($private->allFiles())->toHaveCount(2);
+        } else {
+            $recover();
+            $disk->assertMissing($key);
+            expect($private->allFiles())->toBe([]);
+        }
+    } finally {
+        Schema::clearResolvedInstance('db.schema');
+        DB::purge($restart);
+        DB::purge($writer);
+        unlink($database);
+    }
+})->with(['later owned bytes' => false, 'unrelated bytes' => true]);

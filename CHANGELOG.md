@@ -34,6 +34,7 @@
 - Structured data uses the language of the content shown when an entry or term page falls back to the main language.
 - Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified. Moving to trash also requires the original on its configured disk. Failed moves keep a verified destination copy when the source cannot be recovered. Rolling back a trash or restore transaction also moves the files back to their prior locations.
 - Cached CMS pages update their responsive image markup after verified image sizes commit.
+- Interrupted image size jobs record new variant paths privately before writing. Later regeneration, replacement or trash removes abandoned copies whose bytes and ownership still match.
 - Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes. Admin and CMS policies can allow explicitly trusted media origins when the library contains files from multiple public disks.
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Resource edit forms refuse to overwrite a record that changed after the form opened, including models without timestamps. Unsaved edits remain visible so they can be copied before reloading.
