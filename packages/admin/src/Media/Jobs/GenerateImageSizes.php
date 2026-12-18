@@ -15,13 +15,14 @@ use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
 use Intervention\Image\ImageManager;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
+use Sunrice\Admin\Media\MediaSourceUnavailable;
 use Throwable;
 
 /**
  * Makes an image's sizes (config `sunrice-admin.media.image_sizes`),
  * decoding the original once, as {path}-{size}.{ext} next to it, and
- * deletes sizes that are no longer configured. If the image can't be
- * read, or there is no image library, the media keeps only its original.
+ * deletes sizes that are no longer configured. Storage read failures are
+ * retried on the queue. A decode failure leaves the original available.
  * Media in the trash gets none: its files are off the public disk.
  *
  * @internal
@@ -31,6 +32,8 @@ final class GenerateImageSizes implements ShouldQueue
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+
+    public int $tries = 3;
 
     public function __construct(public readonly int $mediaId) {}
 
@@ -44,7 +47,12 @@ final class GenerateImageSizes implements ShouldQueue
             // Once the upload commits: a worker would not find a file whose transaction is still open.
             self::dispatch($media->id)->afterCommit();
         } else {
-            self::dispatchSync($media->id);
+            try {
+                self::dispatchSync($media->id);
+            } catch (MediaSourceUnavailable $e) {
+                // The original has already been saved by the caller.
+                Log::warning($e->getMessage(), ['media' => $media->id, 'disk' => $media->disk]);
+            }
         }
     }
 
@@ -60,15 +68,20 @@ final class GenerateImageSizes implements ShouldQueue
             return;
         }
 
-        $disk = Storage::disk($media->disk);
+        try {
+            $disk = Storage::disk($media->disk);
+            $original = $disk->get($media->path);
+        } catch (Throwable $e) {
+            throw new MediaSourceUnavailable('The original image could not be read from storage.', previous: $e);
+        }
+        if ($original === null) {
+            throw new MediaSourceUnavailable('The original image could not be read from storage.');
+        }
+
         $extension = strtolower(pathinfo($media->path, PATHINFO_EXTENSION)) ?: 'jpg';
         $base = substr($media->path, 0, -(strlen($extension) + 1));
 
         try {
-            $original = $disk->get($media->path);
-            if ($original === null) {
-                return;
-            }
             $source = (new ImageManager(extension_loaded('imagick') ? new ImagickDriver : new GdDriver))->read($original);
         } catch (Throwable $e) {
             Log::warning('Sunrice: can\'t make image sizes', ['media' => $media->id, 'error' => $e->getMessage()]);
