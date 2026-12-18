@@ -311,7 +311,7 @@ it('recovers the original size generation after two regenerations roll back toge
 
     DB::beginTransaction();
     foreach ([130, 160] as $width) {
-        $sizes = ['thumbnail' => [$width, $width, 'crop']];
+        $sizes = ['thumbnail' => [$width, $width, 'crop'], 'new-in-both-generations' => [$width, null]];
         if ($width === 160) {
             $sizes['second-generation-only'] = [180, null];
         }

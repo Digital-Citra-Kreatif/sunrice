@@ -7,12 +7,14 @@ namespace Sunrice\Admin\Media\Jobs;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Connection;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Sunrice\Admin\Media\ImageSizePublication;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\MediaFileWrite;
@@ -20,6 +22,7 @@ use Sunrice\Admin\Media\MediaImage;
 use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
 use Throwable;
+use WeakMap;
 
 /**
  * Makes an image's sizes (config `sunrice-admin.media.image_sizes`),
@@ -37,6 +40,9 @@ final class GenerateImageSizes implements ShouldQueue
     use Queueable;
 
     public int $tries = 3;
+
+    /** @var WeakMap<Connection, array<string, ImageSizePublication>>|null */
+    private static ?WeakMap $newPaths = null;
 
     public function __construct(public readonly int $mediaId) {}
 
@@ -156,39 +162,69 @@ final class GenerateImageSizes implements ShouldQueue
     private function writeVariant(Media $media, Filesystem $disk, string $path, string $bytes): void
     {
         $existing = $disk->exists($path);
-        $publication = new class
-        {
-            public ?string $checksum = null;
-        };
+        $connection = $media->getConnection();
+        $key = $media->id.':'.spl_object_id($disk).':'.$path;
+        $publication = self::$newPaths[$connection][$key] ?? null;
         if ($existing) {
             MediaFileWrite::preserve($media, $disk, 'variants', path: $path, matchSizeRevision: true);
-        } else {
-            // The database can roll back to an earlier generation than the
-            // immediately preceding one. A brand-new path is owned by this
-            // write if its exact bytes remain and the restored row has no claim on it.
-            $media = clone $media;
-            $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $publication): void {
-                MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $publication): void {
-                    if ($publication->checksum !== null && $current !== null && $current->disk === $media->disk
-                        && $current->path === $media->path && $current->version <= $media->version
-                        && ! in_array($path, $current->files(), true) && $disk->exists($path)
-                        && MediaFileWrite::checksum($disk, $path) === $publication->checksum) {
-                        MediaFileWrite::delete($disk, $path);
-                    }
-                }, $path);
-            });
+        } elseif ($publication === null) {
+            $publication = $this->trackNewPath($media, $disk, $path, $key);
         }
 
+        $writtenHash = null;
         try {
             $saved = $disk->put($path, $bytes);
         } finally {
             // A write can throw or return false after leaving bytes behind.
-            if (! $existing && $disk->exists($path)) {
-                $publication->checksum = MediaFileWrite::checksum($disk, $path);
+            if ($publication !== null && $disk->exists($path)) {
+                $writtenHash = MediaFileWrite::checksum($disk, $path);
+                $publication->checksums[$writtenHash] = true;
             }
         }
-        if (! $saved || ($existing ? MediaFileWrite::checksum($disk, $path) : $publication->checksum) !== hash('sha256', $bytes)) {
+        if (! $saved || ($publication === null ? MediaFileWrite::checksum($disk, $path) : $writtenHash) !== hash('sha256', $bytes)) {
             throw new RuntimeException("Could not verify image size {$path}.");
+        }
+    }
+
+    private function trackNewPath(Media $media, Filesystem $disk, string $path, string $key): ImageSizePublication
+    {
+        $media = clone $media;
+        $connection = $media->getConnection();
+        $publication = new ImageSizePublication;
+        self::$newPaths ??= new WeakMap;
+        $paths = self::$newPaths[$connection] ?? [];
+        $paths[$key] = $publication;
+        self::$newPaths[$connection] = $paths;
+
+        $connection->afterCommit(fn () => self::forgetPublication($connection, $key, $publication));
+        $connection->afterRollBack(function () use ($connection, $key, $media, $disk, $path, $publication): void {
+            self::forgetPublication($connection, $key, $publication);
+            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $publication): void {
+                // A later generation in this same transaction may have written
+                // different bytes to this new key. Verify that it is still one
+                // of those owned writes and the restored row has no claim on it.
+                if ($current !== null && $current->disk === $media->disk && $current->path === $media->path
+                    && $current->version <= $media->version && ! in_array($path, $current->files(), true)
+                    && $disk->exists($path) && isset($publication->checksums[MediaFileWrite::checksum($disk, $path)])) {
+                    MediaFileWrite::delete($disk, $path);
+                }
+            }, $path);
+        });
+
+        return $publication;
+    }
+
+    private static function forgetPublication(Connection $connection, string $key, ImageSizePublication $publication): void
+    {
+        if (self::$newPaths === null || (self::$newPaths[$connection][$key] ?? null) !== $publication) {
+            return;
+        }
+        $paths = self::$newPaths[$connection];
+        unset($paths[$key]);
+        if ($paths === []) {
+            unset(self::$newPaths[$connection]);
+        } else {
+            self::$newPaths[$connection] = $paths;
         }
     }
 }
