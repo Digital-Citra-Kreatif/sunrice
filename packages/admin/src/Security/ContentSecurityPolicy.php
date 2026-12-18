@@ -158,6 +158,48 @@ final class ContentSecurityPolicy
         return self::origin($url);
     }
 
+    /**
+     * The upload disk's origin and trusted origins configured for media
+     * served elsewhere. Only the image and media directives use this list.
+     *
+     * @return list<string>
+     */
+    public static function mediaOrigins(): array
+    {
+        $default = self::mediaOrigin();
+        $origins = $default === null ? [] : [$default];
+        $configured = config('sunrice-admin.media.trusted_origins', []);
+        foreach (is_array($configured) ? $configured : [] as $value) {
+            if (is_string($value) && ($origin = self::trustedMediaOrigin($value)) !== null) {
+                $origins[] = $origin;
+            }
+        }
+
+        return array_values(array_unique($origins));
+    }
+
+    private static function trustedMediaOrigin(string $value): ?string
+    {
+        $value = trim($value);
+        $parts = parse_url($value);
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])
+            || ! in_array(strtolower($parts['scheme']), ['http', 'https'], true)
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])
+            || ! in_array($parts['path'] ?? '', ['', '/'], true)
+            || ($parts['port'] ?? 1) < 1) {
+            return null;
+        }
+
+        $host = $parts['host'];
+        if (filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
+            && (! str_starts_with($host, '[') || ! str_ends_with($host, ']')
+                || filter_var(substr($host, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false)) {
+            return null;
+        }
+
+        return self::origin($value);
+    }
+
     /** A keyword ('self'), a scheme (data:), a host source, a nonce or hash, or report-uri's path: never what could end the directive or the header. */
     private static function validSource(string $source): bool
     {

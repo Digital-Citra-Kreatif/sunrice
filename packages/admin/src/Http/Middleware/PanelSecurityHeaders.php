@@ -119,10 +119,8 @@ final class PanelSecurityHeaders
                 $policy->add('style-src', ContentSecurityPolicy::origin($style));
             }
         }
-        // The media disk (S3, a CDN): its images and videos.
-        if (($media = ContentSecurityPolicy::mediaOrigin()) !== null && $media !== $self) {
-            $policy->add('img-src', $media)->add('media-src', $media);
-        }
+        $media = array_diff(ContentSecurityPolicy::mediaOrigins(), [$self]);
+        $policy->add('img-src', $media)->add('media-src', $media);
         // A web font from elsewhere (Settings → Branding, sunrice-admin.font.stylesheet).
         try {
             $font = Branding::make()->fontOrigin();

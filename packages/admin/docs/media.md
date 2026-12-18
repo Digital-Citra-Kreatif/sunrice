@@ -136,6 +136,7 @@ In `config/sunrice-admin.php` under `media`:
 | --- | --- | --- |
 | `disk` / `directory` | `public` / `media` | Where files go: `{directory}/{Y}/{m}/{random}-{name}.{ext}`. The `public` disk needs `php artisan storage:link`. |
 | `trash_disk` / `trash_directory` | `local` / `sunrice-media-trash` | Private disk and base directory for legacy trash and the new per-record storage (see [The trash](#the-trash)). |
+| `trusted_origins` | `[]` | Additional HTTP(S) origins allowed by the admin and CMS site content security policies for images, video and audio. Use exact origins such as `https://media.example.com`. |
 | `max_upload_kb` | `20480` | The largest upload; PHP's `upload_max_filesize` and `post_max_size` cap it too. |
 | `allowed_extensions` | images, documents, audio, video, fonts | What may be uploaded. |
 | `image_sizes` | `thumbnail` 300×300 crop, `medium` 800 wide, `large` 1600 wide | `name => [width, height, 'crop' or 'fit']`. `fit` scales down only; `null` leaves a side free. |
@@ -144,6 +145,8 @@ In `config/sunrice-admin.php` under `media`:
 | `optimize` | 2560 × 2560, quality 82, backups on `local` | Defaults of `sunrice:optimize-images` (see above). |
 
 After changing `image_sizes`, run `php artisan sunrice:media-sizes` (or `--id=12 --id=15` for some): it makes the new sizes and deletes ones that are gone. Sizes need PHP's GD or Imagick extension (Imagick is used when present); without one, or for a file it can't read, media keeps only its original.
+
+Changing the upload disk leaves existing records on their original disks. If those files use a different public host, keep its origin in `sunrice-admin.media.trusted_origins` so previews still load after the switch. The current upload disk's public origin is included automatically. These sources allow the browser to request media that the configured host already serves.
 
 ## What's refused
 

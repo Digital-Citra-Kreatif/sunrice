@@ -98,6 +98,20 @@ it('allows the media disk, the assets\' origin and the captcha', function () {
     expect((string) Blade::render('{!! app(\Sunrice\Admin\Security\Captcha::class)->widget() !!}'))->toContain('nonce="'.SiteCsp::nonce().'" async defer');
 });
 
+it('uses trusted legacy media origins in the enabled site policy', function () {
+    config([
+        'sunrice-cms.site.csp.enabled' => true,
+        'filesystems.disks.public.url' => '/storage',
+        'sunrice-admin.media.trusted_origins' => ['https://legacy.example.com', 'https://*.example.com'],
+    ]);
+    $policy = (string) get('/blog/hello')->assertOk()->headers->get('Content-Security-Policy');
+
+    expect($policy)->toContain("img-src 'self' data: https://legacy.example.com;")
+        ->toContain("media-src 'self' https://legacy.example.com;")
+        ->not->toContain('https://*.example.com');
+    expect(substr_count($policy, 'https://legacy.example.com'))->toBe(2);
+});
+
 it('renders again a page kept before the placeholders were per page, instead of serving it with a dead nonce', function () {
     config(['sunrice-cms.site.csp.enabled' => true, 'sunrice-cms.cache.pages' => true, 'responsecache.debug.enabled' => true, 'app.debug' => true]);
     app(ResponseCache::class)->clear();

@@ -16,7 +16,7 @@
 - Sitemaps omit modification dates for term pages because the date of a term edit can be older than changes to its list of entries.
 - Structured data uses the language of the content shown when an entry or term page falls back to the main language.
 - Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified.
-- Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes.
+- Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes. Admin and CMS policies can allow explicitly trusted media origins when the library contains files from multiple public disks.
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
