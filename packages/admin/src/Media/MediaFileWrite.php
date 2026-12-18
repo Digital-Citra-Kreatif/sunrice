@@ -15,40 +15,44 @@ use Throwable;
 /** @internal */
 final class MediaFileWrite
 {
-    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false): void
+    /** @return bool whether there was a file to preserve */
+    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null): bool
     {
         $media = clone $media;
-        if ($allowMissing && ! $disk->exists($media->path)) {
-            $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk): void {
+        $path ??= $media->path;
+        if ($allowMissing && ! $disk->exists($path)) {
+            $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path): void {
                 if (self::ownsVersion($current, $media)) {
-                    self::delete($disk, $media->path);
+                    self::delete($disk, $path);
                 }
             }));
 
-            return;
+            return false;
         }
 
         $recoveryDisk = Storage::disk(MediaConfig::trashDisk());
         $recoveryPath = MediaConfig::trashDirectory().'/'.$directory.'/'.Str::uuid();
-        $mediaChecksum = self::checksum($disk, $media->path);
+        $mediaChecksum = self::checksum($disk, $path);
         try {
-            self::copy($disk, $media->path, $recoveryDisk, $recoveryPath, $mediaChecksum);
+            self::copy($disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum);
         } catch (Throwable $e) {
             self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media);
             throw $e;
         }
 
-        $media->getConnection()->afterRollBack(function () use ($media, $disk, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
-            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
+        $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
+            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
                 if (self::ownsVersion($current, $media)) {
-                    self::copy($recoveryDisk, $recoveryPath, $disk, $media->path, $mediaChecksum);
+                    self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
                 }
                 self::delete($recoveryDisk, $recoveryPath);
             }, $recoveryPath);
         });
         $media->getConnection()->afterCommit(fn () => self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media, $recoveryPath));
+
+        return true;
     }
 
     private static function ownsVersion(?Media $current, Media $previous): bool

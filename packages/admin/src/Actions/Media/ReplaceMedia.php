@@ -69,6 +69,17 @@ final class ReplaceMedia
             if ($disk->putFileAs(dirname($path), $file, basename($path)) === false || MediaFileWrite::checksum($disk, $path) !== $checksum) {
                 throw ValidationException::withMessages(['file' => __('The replacement could not be stored.')]);
             }
+            if ($path === $previous->path) {
+                // An optimizer in this transaction must back up the replacement,
+                // even though the old backup still needs to survive rollback.
+                [$backupDisk, $backupPath] = OptimizeImage::backupLocation($previous);
+                if ($backupDisk === $disk && ltrim($backupPath, '/') === ltrim($path, '/')) {
+                    throw new RuntimeException('The optimization backup must have a different storage location from the media file.');
+                }
+                if (MediaFileWrite::preserve($previous, $backupDisk, 'replacement-backups', allowMissing: true, path: $backupPath)) {
+                    MediaFileWrite::delete($backupDisk, $backupPath);
+                }
+            }
             if (! $media->forceFill([
                 'path' => $path,
                 'filename' => $file->getClientOriginalName() !== '' ? mb_substr($file->getClientOriginalName(), 0, 250) : $media->filename,
@@ -108,10 +119,12 @@ final class ReplaceMedia
             foreach (array_diff($previous->files(), $keep) as $oldPath) {
                 MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($disk, $oldPath), $previous);
             }
-            MediaFileWrite::cleanUp(function () use ($previous): void {
-                [$backupDisk, $backupPath] = OptimizeImage::backupLocation($previous);
-                MediaFileWrite::delete($backupDisk, $backupPath);
-            }, $previous);
+            if ($previous->path !== $media->path) {
+                MediaFileWrite::cleanUp(function () use ($previous): void {
+                    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($previous);
+                    MediaFileWrite::delete($backupDisk, $backupPath);
+                }, $previous);
+            }
 
             return $isCurrent && ! $current->trashed() ? $current : null;
         });
