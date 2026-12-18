@@ -5,6 +5,7 @@
 - The starter header and 404 page link to the homepage under its configured language prefix. Sites with published templates can build the home link from `Sunrice\Cms\Support\Locales::prefix(Locales::current())`, using `/` when the prefix is empty.
 - Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
+- The site's default share image is used when the page's mapped share image cannot be displayed.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
 - Structured data uses the language of the content shown when an entry or term page falls back to the main language.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.

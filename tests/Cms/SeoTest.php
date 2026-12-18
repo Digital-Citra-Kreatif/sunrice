@@ -343,6 +343,33 @@ it('fills in a term page\'s SEO from the fields its taxonomy names', function ()
     expect(Seo::forTerm($news->translations()->firstOrFail())['description'])->toBe('All the news');
 });
 
+it('uses the configured default when the first mapped media item cannot be shared as an image', function () {
+    $default = seoImage();
+    $cover = seoImage();
+    $own = seoImage();
+    $pdf = seoImage('application/pdf');
+    Blueprint::query()->create(['handle' => 'article', 'title' => 'Article', 'fields' => [
+        ['handle' => 'cover', 'type' => 'media', 'config' => ['multiple' => true]],
+    ]]);
+    actingAs(adminUser(Panel::ACCESS, 'cms.settings.site', 'cms.collections.update'));
+    $this->blog->update(['blueprint' => 'article']);
+    put('/admin/settings/seo', [
+        'site' => ['noindex' => false, 'appendName' => true, 'separator' => '|', 'image' => $default->id],
+        'mappings' => [['kind' => 'collection', 'id' => $this->blog->id, 'image' => 'cover']],
+    ])->assertSessionHasNoErrors();
+    auth()->logout();
+
+    seoPost($this->blog->refresh(), 'PDF first', ['data' => ['cover' => [$pdf->id, $cover->id]]]);
+    seoPost($this->blog, 'Image first', ['data' => ['cover' => [$cover->id, $pdf->id]]]);
+    seoPost($this->blog, 'Explicit image', ['data' => ['cover' => [$cover->id]], 'seo' => ['image' => $own->id]]);
+
+    foreach (['pdf-first' => $default, 'image-first' => $cover, 'explicit-image' => $own] as $slug => $expected) {
+        get('/blog/'.$slug)->assertOk()
+            ->assertSee('<meta property="og:image" content="'.$expected->url().'">', false)
+            ->assertSee('<meta name="twitter:image" content="'.$expected->url().'">', false);
+    }
+});
+
 it('sets the site\'s SEO and each collection\'s and taxonomy\'s SEO fields in Settings → SEO', function () {
     Blueprint::query()->create(['handle' => 'article', 'title' => 'Article', 'fields' => [
         ['handle' => 'headline', 'type' => 'text', 'label' => 'Headline'],
