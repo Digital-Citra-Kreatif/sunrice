@@ -152,6 +152,7 @@ final class MediaTrash
         // Verify every copy before removing anything from the source disk.
         $copied = [];
         $created = [];
+        $snapshots = [];
         try {
             foreach ($pairs as $source => $target) {
                 if (! $from->exists($source)) {
@@ -173,8 +174,16 @@ final class MediaTrash
                     self::copy($from, $to, $source, $target, $checksum);
                 }
                 $copied[$source] = ['target' => $target, 'checksum' => $checksum];
+                if ($restoring && $recoverOnRollback) {
+                    // A later replacement in the same transaction can overwrite
+                    // the live copy before the restore is rolled back.
+                    $snapshot = MediaConfig::trashDirectory().'/restore-transactions/'.Str::uuid();
+                    $snapshots[$source] = $snapshot;
+                    self::copy($from, $from, $source, $snapshot, $checksum);
+                }
             }
         } catch (Throwable $e) {
+            $this->discardSnapshots($media, $from, $snapshots);
             foreach ($created as $target => ['source' => $source, 'checksum' => $checksum]) {
                 MediaFileWrite::cleanUp(function () use ($restoring, $from, $to, $source, $target, $checksum, $copied): void {
                     if (! $restoring) {
@@ -219,11 +228,12 @@ final class MediaTrash
                 }
                 MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, $removeCopy, $restoring), $media, $target);
             }
+            $this->discardSnapshots($media, $from, $snapshots);
             throw $this->failed($media, $e);
         }
 
         if ($recoverOnRollback) {
-            $this->recoverOnRollback($media, $from, $to, $copied, $created, $restoring);
+            $this->recoverOnRollback($media, $from, $to, $copied, $created, $snapshots, $restoring);
         }
 
         return count($copied);
@@ -232,25 +242,79 @@ final class MediaTrash
     /**
      * @param  array<string, array{target: string, checksum: string}>  $copied
      * @param  array<string, array{source: string, checksum: string}>  $created
+     * @param  array<string, string>  $snapshots
      */
-    private function recoverOnRollback(Media $media, Filesystem $from, Filesystem $to, array $copied, array $created, bool $restoring): void
+    private function recoverOnRollback(Media $media, Filesystem $from, Filesystem $to, array $copied, array $created, array $snapshots, bool $restoring): void
     {
         $media = clone $media;
-        $media->getConnection()->afterRollBack(function () use ($media, $from, $to, $copied, $created, $restoring): void {
-            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $restoring): void {
-                if ($current === null || $current->version !== $media->version
-                    || $current->disk !== $media->disk || $current->path !== $media->path
-                    || $current->getRawOriginal($current->getDeletedAtColumn()) !== $media->getRawOriginal($media->getDeletedAtColumn())
-                    || $current->files() !== $media->files()) {
+        $connection = $media->getConnection();
+        $connection->afterCommit(fn () => $this->discardSnapshots($media, $from, $snapshots));
+        $connection->afterRollBack(function () use ($media, $from, $to, $copied, $created, $snapshots, $restoring): void {
+            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $snapshots, $restoring): void {
+                if ($current === null || $current->version > $media->version || $current->disk !== $media->disk
+                    || $current->getRawOriginal($current->getDeletedAtColumn()) !== $media->getRawOriginal($media->getDeletedAtColumn())) {
+                    $this->discardDuplicateSnapshots($media, $from, $to, $copied, $snapshots);
+
                     return;
                 }
+                $sameFiles = $current->files() === $media->files() && $current->size === $media->size
+                    && $current->mime_type === $media->mime_type && $current->width === $media->width && $current->height === $media->height;
 
                 foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
-                    $removeCopy = $restoring || isset($created[$target]);
-                    MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, $removeCopy, $restoring), $media, $target);
+                    if ($restoring && $sameFiles) {
+                        $snapshot = $snapshots[$source];
+                        MediaFileWrite::cleanUp(function () use ($from, $to, $source, $target, $snapshot, $checksum): void {
+                            if (! $from->exists($source)) {
+                                self::copy($from, $from, $snapshot, $source, $checksum);
+                            }
+                            if (MediaFileWrite::checksum($from, $source) !== $checksum) {
+                                throw new MediaFilesNotMoved("The private trash key {$source} changed before recovery.");
+                            }
+                            MediaFileWrite::delete($from, $snapshot);
+                            self::removeCopy($to, $target, $checksum);
+                        }, $media, $snapshot);
+                    } elseif (! $restoring && $sameFiles) {
+                        MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, isset($created[$target]), false), $media, $target);
+                    } elseif (! $restoring && $current->version < $media->version && isset($created[$target])) {
+                        // An earlier replacement rolled back first. Its old live
+                        // files are already back, or this key no longer belongs to it.
+                        MediaFileWrite::cleanUp(function () use ($current, $from, $to, $source, $target, $checksum): void {
+                            if (! in_array($source, $current->files(), true) || $from->exists($source)) {
+                                self::removeCopy($to, $target, $checksum);
+                            }
+                        }, $media, $target);
+                    }
+                }
+                if ($restoring && ! $sameFiles) {
+                    $this->discardDuplicateSnapshots($media, $from, $to, $copied, $snapshots);
                 }
             });
         });
+    }
+
+    /** @param array<string, string> $snapshots */
+    private function discardSnapshots(Media $media, Filesystem $disk, array $snapshots): void
+    {
+        foreach ($snapshots as $snapshot) {
+            MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($disk, $snapshot), $media, $snapshot);
+        }
+    }
+
+    /**
+     * @param  array<string, array{target: string, checksum: string}>  $copied
+     * @param  array<string, string>  $snapshots
+     */
+    private function discardDuplicateSnapshots(Media $media, Filesystem $from, Filesystem $to, array $copied, array $snapshots): void
+    {
+        foreach ($snapshots as $source => $snapshot) {
+            ['target' => $target, 'checksum' => $checksum] = $copied[$source];
+            MediaFileWrite::cleanUp(function () use ($from, $to, $source, $target, $snapshot, $checksum): void {
+                if (($from->exists($source) && MediaFileWrite::checksum($from, $source) === $checksum)
+                    || ($to->exists($target) && MediaFileWrite::checksum($to, $target) === $checksum)) {
+                    MediaFileWrite::delete($from, $snapshot);
+                }
+            }, $media, $snapshot);
+        }
     }
 
     private function undoCopy(Media $media, Filesystem $from, Filesystem $to, string $source, string $target, string $checksum, bool $removeCopy, bool $restoring): void

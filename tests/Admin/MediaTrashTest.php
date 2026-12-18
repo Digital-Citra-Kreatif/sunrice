@@ -161,6 +161,60 @@ it('keeps the newer replacement when trash rollback cleanup is delayed', functio
         ->and(array_map($public->get(...), $media->files()))->toBe($replacement);
 });
 
+it('unwinds replacing then trashing media in one caller rollback', function (string $extension) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $contents = array_map($public->get(...), $files);
+
+    DB::beginTransaction();
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image("second.{$extension}", 410, 420));
+    $media->refresh()->delete();
+    DB::rollBack();
+
+    expect($media->fresh()->trashed())->toBeFalse()
+        ->and(array_map($public->get(...), $files))->toBe($contents)
+        ->and($public->allFiles())->toEqualCanonicalizing($files)
+        ->and($private->allFiles())->toBe([]);
+})->with(['jpg', 'png']);
+
+it('restores live bytes on rollback if the caller bumped the version before trash', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $contents = array_map($public->get(...), $media->files());
+
+    DB::beginTransaction();
+    $media->increment('version');
+    $media->delete();
+    DB::rollBack();
+
+    expect($media->fresh()->version)->toBe(1)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and(array_map($public->get(...), $media->files()))->toBe($contents)
+        ->and($private->allFiles())->toBe([]);
+});
+
+it('unwinds restoring then replacing media in one caller rollback', function (string $extension) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $paths = inTrash($media);
+    $media->delete();
+    $contents = array_map($private->get(...), $paths);
+
+    DB::beginTransaction();
+    expect($media->restore())->toBeTrue();
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image("new.{$extension}", 420, 410));
+    DB::rollBack();
+
+    expect($media->fresh()->trashed())->toBeTrue()
+        ->and(array_map($private->get(...), $paths))->toBe($contents)
+        ->and($private->allFiles())->toEqualCanonicalizing($paths)
+        ->and($public->allFiles())->toBe([]);
+})->with(['jpg', 'png']);
+
 it('rolls files back when a model listener fails after the row is soft deleted or restored', function (bool $restoring) {
     $media = trashable();
     $public = Storage::disk('public');
@@ -577,7 +631,7 @@ it('moves the recovery copy off the public disk if another private key can be ve
     });
     $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))->andReturnFalse();
     if ($alternateWrite !== 'success') {
-        $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => $path !== $privateKey), Mockery::type('resource'))
+        $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => str_starts_with($path, 'sunrice-media-trash-recovery/')), Mockery::type('resource'))
             ->andReturnUsing(function (string $path, $stream) use ($trash, $alternateWrite): false {
                 if ($alternateWrite !== 'failed') {
                     $trash->writeStream($path, $stream);
