@@ -32,6 +32,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkMediaPickerSearch } from './media-picker-search.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -147,6 +148,16 @@ const pages = [
     { name: 'media', path: '/admin/media' },
     { name: 'media-selection', path: '/admin/media', then: checkMediaSelection },
     { name: 'media-details', path: '/admin/media', then: clickFirst('button[aria-label^="Open "]') },
+    { name: 'media-picker-search-seo', path: '/admin/settings/seo', then: (page) => checkMediaPickerSearch(page, {
+        trigger: page.getByRole('button', { name: /^(Choose|Change) Default share image$/ }),
+        field: page.locator('#seo-twitter'),
+        draft: 'browsercheck',
+    }) },
+    { name: 'media-picker-search-branding', path: '/admin/settings/branding', then: (page) => checkMediaPickerSearch(page, {
+        trigger: page.locator('#field-logo').getByRole('button', { name: /^(Choose|Change)$/ }),
+        field: page.locator('#field-tagline'),
+        draft: 'Browser search regression',
+    }) },
     { name: 'activity', path: '/admin/activity' },
     { name: 'ai-access', path: '/admin/ai' },
     { name: 'dialog', path: '/admin/ai', then: clickFirst('button:has-text("New token")') },

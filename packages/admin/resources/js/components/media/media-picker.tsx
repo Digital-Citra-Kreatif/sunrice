@@ -118,6 +118,7 @@ function PickerDialog({ multiple, remaining, types, exclude, onClose, onPick }: 
     const [uploading, setUploading] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
     const fileInput = React.useRef<HTMLInputElement>(null);
+    const composingSearch = React.useRef(false);
 
     const load = React.useCallback(async (page: number) => {
         setLoading(true);
@@ -185,10 +186,17 @@ function PickerDialog({ multiple, remaining, types, exclude, onClose, onPick }: 
                             <ChevronLeft />{data.path.at(-2)?.name ?? t('Media')}
                         </Button>
                     )}
-                    <form className="relative min-w-48 flex-1" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); }}>
-                        <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input type="search" aria-label={t('Search media')} placeholder={t('Search everywhere…')} className="pl-8" value={search}
+                    <form className="flex min-w-48 flex-1 gap-2" onSubmit={(e) => {
+                        e.preventDefault();
+                        // React submit events bubble through the dialog portal to the enclosing form.
+                        e.stopPropagation();
+                        if (!composingSearch.current) setQuery(search.trim());
+                    }}>
+                        <Input type="search" aria-label={t('Search media')} placeholder={t('Search everywhere…')} value={search}
+                            onCompositionStart={() => { composingSearch.current = true; }}
+                            onCompositionEnd={() => { composingSearch.current = false; }}
                             onChange={(e) => { setSearch(e.target.value); if (e.target.value === '') setQuery(''); }} />
+                        <Button type="submit" variant="outline" size="icon" aria-label={t('Search')}><Search /></Button>
                     </form>
                     {data?.canUpload && (
                         <>

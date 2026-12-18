@@ -60,6 +60,7 @@ it('gives the picker media by id in order, and pages of a folder or search', fun
     $trips = MediaFolder::query()->create(['name' => 'Trips']);
     $a = pickable('a.jpg');
     $b = pickable('b.jpg', $trips);
+    $b->update(['title' => '旅行資料']);
     $menu = pickable('menu.pdf');
     actingAs(adminUser(Panel::ACCESS));
     getJson('/admin/media/picker')->assertForbidden();
@@ -75,6 +76,8 @@ it('gives the picker media by id in order, and pages of a folder or search', fun
         ->assertJsonPath('nextPage', null);
     getJson("/admin/media/picker?folder={$trips->id}")->assertJsonPath('path.0.name', 'Trips')->assertJsonPath('items.0.id', $b->id);
     getJson('/admin/media/picker?search=menu')->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $menu->id)->assertJsonPath('folders', []);
+    getJson('/admin/media/picker?search='.rawurlencode('資料'))->assertOk()
+        ->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $b->id);
     getJson('/admin/media/picker?types[]=nope')->assertUnprocessable();
 });
 
