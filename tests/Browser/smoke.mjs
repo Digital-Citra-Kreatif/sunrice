@@ -70,6 +70,18 @@ const clickFirst = (selector) => async (page) => {
     await page.waitForTimeout(450);
 };
 
+async function checkMobileNavigation(page) {
+    const trigger = page.locator('[data-sidebar="trigger"]');
+    const drawer = page.locator('[data-sidebar="sidebar"][data-mobile="true"]');
+    await trigger.press('Enter');
+    await drawer.waitFor();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'detached' });
+    await trigger.and(page.locator(':focus')).waitFor();
+    await trigger.press('Enter');
+    await drawer.waitFor();
+}
+
 async function checkMediaSelection(page) {
     const selection = page.getByRole('checkbox', { name: /^Select / }).first();
     await selection.waitFor();
@@ -198,7 +210,7 @@ const pages = [
     { name: 'guide', path: '/admin/guide' },
     { name: 'guide-page', path: '/admin/guide/website/entries' },
     { name: 'command-palette', path: '/admin', then: async (page) => { await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(450); } },
-    { name: 'mobile-nav', path: '/admin', mobileOnly: true, then: clickFirst('[data-sidebar="trigger"]') },
+    { name: 'mobile-nav', path: '/admin', mobileOnly: true, then: checkMobileNavigation },
     { name: 'not-found', path: '/admin/this-page-does-not-exist', status: 404 },
 ];
 
