@@ -228,7 +228,10 @@ it('keeps the terms with each revision, compares them, and restores them', funct
     ]]);
 
     // Restored: as terms not published yet; undone: the earlier ones back.
-    post("/admin/cms/entries/{$note->entry_id}/revisions/{$first->id}/restore")->assertSessionHasNoErrors();
+    $loaded = get(entryEditUrl($note->entry_id))->assertOk()->viewData('page')['props'];
+    post("/admin/cms/entries/{$note->entry_id}/revisions/{$first->id}/restore", [
+        'version' => $loaded['entry']['version'], 'terms_version' => $loaded['termsVersion'],
+    ])->assertSessionHasNoErrors();
     expect($note->entry->fresh()?->draftTermIds())->toBe([$this->php->id])
         ->and(liveTerms($note))->toEqualCanonicalizing([$this->laravel->id, $this->guide->id]);
     post("/admin/cms/entries/{$note->entry_id}/translations/en/undo-restore")->assertSessionHasNoErrors();
@@ -238,6 +241,64 @@ it('keeps the terms with each revision, compares them, and restores them', funct
     $first->forceFill(['terms' => null])->save();
     app(RestoreRevision::class)->handle($first->fresh());
     expect($note->entry->fresh()?->draft_terms)->toBeNull();
+});
+
+it('refuses a revision restore over shared terms saved from another language', function () {
+    $note = liveNote(['tags' => [$this->php->id]]);
+    $other = app(CreateTranslation::class)->handle($note->entry, 'id');
+    $revision = $note->revisions()->sole();
+    $entryUrl = "/admin/cms/entries/{$note->entry_id}";
+    $loaded = get(entryEditUrl($note->entry_id))->assertOk()->viewData('page')['props'];
+    put($entryUrl, ['locale' => 'id', 'title' => 'Halo', 'version' => $other->version, 'terms' => ['tags' => [$this->laravel->id]], 'terms_base' => ['tags' => [$this->php->id]]])
+        ->assertSessionHasNoErrors();
+    expect($note->refresh()->version)->toBe($loaded['entry']['version']);
+
+    $response = post("{$entryUrl}/revisions/{$revision->id}/restore", [
+        'version' => $loaded['entry']['version'],
+        'terms_version' => $loaded['termsVersion'],
+    ]);
+    expect($note->entry->fresh()->draftTermIds())->toBe([$this->laravel->id])
+        ->and($note->refresh()->version)->toBe($loaded['entry']['version']);
+    $response->assertSessionHasErrors('version');
+});
+
+it('refuses to undo a restore over shared terms saved from another language', function () {
+    $note = liveNote(['tags' => [$this->php->id]]);
+    $other = app(CreateTranslation::class)->handle($note->entry, 'id');
+    $revision = $note->revisions()->sole();
+    $entryUrl = "/admin/cms/entries/{$note->entry_id}";
+    $note = app(SaveDraft::class)->handle($note, ['title' => 'Before restore', 'terms' => ['tags' => [$this->laravel->id]]]);
+    post("{$entryUrl}/revisions/{$revision->id}/restore", ['version' => $note->version])->assertSessionHasNoErrors();
+    expect($note->entry->fresh()->draftTermIds())->toBe([$this->php->id])
+        ->and($note->refresh()->draft_title)->toBe('Hello');
+    $restoredVersion = $note->version;
+
+    put($entryUrl, ['locale' => 'id', 'title' => 'Halo', 'version' => $other->version, 'terms' => ['tags' => [], 'format' => [$this->guide->id]], 'terms_base' => ['tags' => [$this->php->id], 'format' => []]])
+        ->assertSessionHasNoErrors();
+    expect($note->refresh()->version)->toBe($restoredVersion);
+    $response = post("{$entryUrl}/translations/en/undo-restore", ['version' => $restoredVersion]);
+    expect($note->entry->fresh()->draftTermIds())->toBe([$this->guide->id])
+        ->and($note->refresh()->draft_title)->toBe('Hello')
+        ->and($note->version)->toBe($restoredVersion);
+    $response->assertSessionHasErrors('version');
+});
+
+it('undoes a text-only restore without replacing a newer shared taxonomy choice', function () {
+    $note = liveNote(['tags' => [$this->php->id]]);
+    $other = app(PublishEntry::class)->handle(app(SaveDraft::class)->handle(app(CreateTranslation::class)->handle($note->entry, 'id'), ['title' => 'Halo']));
+    $revision = $other->revisions()->sole();
+    $revision->forceFill(['terms' => null])->save(); // A revision kept before terms were included.
+    $other = app(SaveDraft::class)->handle($other, ['title' => 'Halo lagi']);
+    $entryUrl = "/admin/cms/entries/{$note->entry_id}";
+
+    post("{$entryUrl}/revisions/{$revision->id}/restore", ['version' => $other->version])->assertSessionHasNoErrors();
+    expect($other->refresh()->draft_title)->toBe('Halo');
+    put($entryUrl, ['title' => 'Hello', 'version' => $note->version, 'terms' => ['tags' => [$this->laravel->id]], 'terms_base' => ['tags' => [$this->php->id]]])
+        ->assertSessionHasNoErrors();
+
+    post("{$entryUrl}/translations/id/undo-restore", ['version' => $other->version])->assertSessionHasNoErrors();
+    expect($other->refresh()->draft_title)->toBe('Halo lagi')
+        ->and($note->entry->fresh()->draftTermIds())->toBe([$this->laravel->id]);
 });
 
 it('creates an entry with its terms from the editor', function () {

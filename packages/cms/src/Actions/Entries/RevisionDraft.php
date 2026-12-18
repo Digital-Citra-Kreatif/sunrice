@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Cms\Actions\Entries;
 
 use Illuminate\Validation\ValidationException;
+use Sunrice\Cms\Models\Entry;
 use Sunrice\Cms\Models\EntryTranslation;
 
 /** @internal Locks the draft while a revision or an undo snapshot replaces it. */
@@ -18,5 +19,31 @@ final class RevisionDraft
         }
 
         $translation->setRawAttributes($stored->getAttributes(), true);
+    }
+
+    /** @return list<int> */
+    public static function lockTerms(Entry $entry): array
+    {
+        $stored = Entry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail(['draft_terms']);
+        $entry->draft_terms = $stored->draft_terms;
+        $entry->syncOriginalAttribute('draft_terms');
+
+        return $entry->draftTermIds();
+    }
+
+    /** @param list<int> $terms */
+    public static function termsVersion(array $terms): string
+    {
+        sort($terms);
+
+        return hash('sha256', implode(',', $terms));
+    }
+
+    /** @param list<int> $terms */
+    public static function checkTerms(array $terms, ?string $version): void
+    {
+        if ($version !== null && self::termsVersion($terms) !== $version) {
+            throw ValidationException::withMessages(['version' => __('Someone else changed this entry\'s terms. Reload to see them.')]);
+        }
     }
 }
