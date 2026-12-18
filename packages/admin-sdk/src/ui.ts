@@ -338,6 +338,8 @@ export const RichTextEditor = m.RichTextEditor as ComponentType<{
     images?: boolean;
     /** The image styles to offer in an image's toolbar ({class, label}; the CMS's and RichText's fields carry them as `imageStyles`). */
     imageStyles?: { class: string; label: string }[];
+    /** Enable audience tools when the panel supplies roles. */
+    audienceControls?: boolean;
     disabled?: boolean;
 }>;
 export const Select = m.Select as AnyComponent;

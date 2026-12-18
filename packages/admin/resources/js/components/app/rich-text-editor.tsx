@@ -11,8 +11,8 @@ import { Superscript } from '@tiptap/extension-superscript';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import Image from '@tiptap/extension-image';
 import {
-    AlignCenter, AlignLeft, AlignRight, ArrowRight, Bold, Code, ExternalLink, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, Minus, Quote, Redo2,
-    SquareArrowOutUpRight, StretchHorizontal, Strikethrough, Trash2, TriangleAlert, Underline, Undo2, Unlink, X,
+    AlignCenter, AlignLeft, AlignRight, ArrowRight, Bold, Code, ExternalLink, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, Lock, Minus, Quote, Redo2,
+    SquareArrowOutUpRight, StretchHorizontal, Strikethrough, Trash2, TriangleAlert, Underline, Undo2, Unlink, Users, X,
 } from 'lucide-react';
 import { MediaPickerInput } from '@/components/media/media-picker';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,7 @@ import type { SharedProps } from '@/types';
 import { cn } from '@/lib/utils';
 import { IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageFloatSide, imageStylesOf, isStyleClass, parseImageClass, toggleStyle, type ImageAlignment, type ImageStyle, type ImageWidth } from '@/lib/image-presets';
 import { richTextBaseline } from '@/lib/rich-text-baseline';
+import { AUDIENCE_SECTION, AudienceDialog, AudienceSection, PAYWALL_DIVIDER, PaywallDivider, insertPaywallDivider } from './rich-text-audience';
 import type { RichTextEditorProps } from './rich-text';
 import { t } from '@/lib/i18n';
 
@@ -172,10 +173,15 @@ const RichTable = Table.extend({
  * clean the HTML (including imported headings, tables and semantic marks).
  * Loaded on demand through RichTextEditor in rich-text.tsx.
  */
-export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false, direction = 'auto' }: RichTextEditorProps) {
+export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false, direction = 'auto', audienceControls }: RichTextEditorProps) {
     const styles = React.useMemo(() => imageStylesOf(imageStyles), [imageStyles]);
     const [dialog, setDialog] = React.useState<'image' | null>(null);
-    const linkSources = usePage<SharedProps>().props.sunrice?.richTextLinks ?? [];
+    // The paywall divider and audience blocks, only where the site offers audience roles.
+    const props = usePage<SharedProps & { sunriceAudienceRoles?: string[] }>().props;
+    const audienceRoles = props.sunriceAudienceRoles;
+    const audience = !!audienceControls && Array.isArray(audienceRoles);
+    const [audienceOpen, setAudienceOpen] = React.useState(false);
+    const linkSources = props.sunrice?.richTextLinks ?? [];
     const linkMenu = React.useRef<LinkMenuHandle | null>(null);
     // The value it opened with (the editor reads `value` once, too).
     const [baseline] = React.useState(() => richTextBaseline(value));
@@ -188,6 +194,8 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
             Highlight, Subscript, Superscript,
             LinkTarget,
             LibraryImage,
+            // Keep saved restrictions intact when the plugin is temporarily disabled.
+            ...(audienceControls ? [PaywallDivider, AudienceSection] : []),
         ],
         content: value,
         editable: !disabled,
@@ -214,22 +222,24 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
 
     return (
         <div className={cn('rounded-lg border border-input/80 bg-card shadow-xs transition-[border-color,box-shadow] duration-150 ease-out-quart focus-within:border-ring/70 focus-within:ring-4 focus-within:ring-ring-glow dark:bg-input/20', invalid && 'border-destructive focus-within:ring-destructive/20', disabled && 'opacity-60')}>
-            {editor && !disabled && <Toolbar editor={editor} onLink={() => linkMenu.current?.open()} onImage={images ? () => setDialog('image') : null} />}
+            {editor && !disabled && <Toolbar editor={editor} audience={audience} onLink={() => linkMenu.current?.open()} onImage={images ? () => setDialog('image') : null} onAudience={() => setAudienceOpen(true)} />}
             <EditorContent editor={editor} />
             {editor && !disabled && <ImageMenu editor={editor} styles={styles} />}
             {editor && !disabled && <LinkMenu ref={linkMenu} editor={editor} sources={linkSources} />}
             {editor && <ImageDialog editor={editor} open={dialog === 'image'} onClose={() => setDialog(null)} />}
+            {editor && audience && <AudienceDialog editor={editor} roles={audienceRoles ?? []} open={audienceOpen} onClose={() => setAudienceOpen(false)} />}
         </div>
     );
 }
 
-function Toolbar({ editor, onLink, onImage }: { editor: Editor; onLink: () => void; onImage: (() => void) | null }) {
+function Toolbar({ editor, onLink, onImage, audience = false, onAudience }: { editor: Editor; onLink: () => void; onImage: (() => void) | null; audience?: boolean; onAudience?: () => void }) {
     const state = useEditorState({
         editor,
         selector: ({ editor: e }) => ({
             bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'),
             code: e.isActive('code'), h2: e.isActive('heading', { level: 2 }), h3: e.isActive('heading', { level: 3 }),
             bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), quote: e.isActive('blockquote'), link: e.isActive('link'),
+            paywall: audience && e.isActive(PAYWALL_DIVIDER), inAudience: audience && e.isActive(AUDIENCE_SECTION),
             undo: e.can().undo(), redo: e.can().redo(),
         }),
     });
@@ -249,6 +259,12 @@ function Toolbar({ editor, onLink, onImage }: { editor: Editor; onLink: () => vo
             <Tool label={t('Numbered list')} active={state.ordered} onClick={() => chain().toggleOrderedList().run()}><ListOrdered /></Tool>
             <Tool label={t('Quote')} active={state.quote} onClick={() => chain().toggleBlockquote().run()}><Quote /></Tool>
             <Tool label={t('Divider')} onClick={() => chain().setHorizontalRule().run()}><Minus /></Tool>
+            {audience && (
+                <>
+                    <Tool label={t('Paywall divider')} active={state.paywall} onClick={() => insertPaywallDivider(editor)}><Lock /></Tool>
+                    <Tool label={t('Audience')} active={state.inAudience} onClick={onAudience ?? (() => undefined)}><Users /></Tool>
+                </>
+            )}
             <Separator />
             <Tool label={t('Link')} active={state.link} onClick={onLink}><Link2 /></Tool>
             {onImage && <Tool label={t('Image from the media library')} onClick={onImage}><ImagePlus /></Tool>}

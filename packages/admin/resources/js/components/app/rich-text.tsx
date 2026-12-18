@@ -17,6 +17,8 @@ export interface RichTextEditorProps {
     images?: boolean;
     /** The image styles editors may turn on (config sunrice-admin.rich_text.image_classes, the fields' `imageStyles`); none: no Style buttons. */
     imageStyles?: ImageStyle[];
+    /** Enable audience tools when the panel supplies roles. */
+    audienceControls?: boolean;
     disabled?: boolean;
 }
 

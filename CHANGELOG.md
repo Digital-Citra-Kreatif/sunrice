@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CMS rich text now supports audience blocks and a members-only divider through the optional `ContentAudience` policy. Republish both Admin and CMS assets. Use hydrated values for public templates and exports.
+
 ## 0.8.19 (2026-12-18)
 
 - The CMS menu editor keeps unsaved links when another editor saves first. If you choose to replace their changes, Sunrice checks again for intervening edits.
