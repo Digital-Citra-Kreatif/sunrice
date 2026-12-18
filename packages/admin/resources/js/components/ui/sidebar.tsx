@@ -288,7 +288,12 @@ function SidebarTrigger({
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon"
-      className={cn("size-7", className)}
+      className={cn(
+        "size-7",
+        // Keep the compact icon while extending its touch target to 44px.
+        "pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+        className
+      )}
       onClick={(event) => {
         onClick?.(event)
         toggleSidebar(event.currentTarget)
