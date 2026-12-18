@@ -9,6 +9,7 @@
 - The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
 - The site's default share image is used when the page's mapped share image cannot be displayed.
+- Publishing a new slug for a live entry redirects its former fallback URLs to its new fallback URLs in the same languages.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
 - Structured data uses the language of the content shown when an entry or term page falls back to the main language.
 - Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes.
