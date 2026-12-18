@@ -21,6 +21,8 @@ use Sunrice\Cms\Site\Sitemap;
 use Sunrice\Cms\Support\Seo;
 use Sunrice\Cms\Support\SiteCache;
 
+use function Pest\Laravel\get;
+
 beforeEach(function () {
     usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
     config(['sunrice-cms.locales' => ['en', 'id', 'zh']]);
@@ -122,6 +124,23 @@ it('lists every live language of a page with its alternates, in three languages'
         ->toContain('hreflang="id" href="'.url('/id/blog/draft-id').'"/><xhtml:link rel="alternate" hreflang="x-default" href="'.url('/blog/draft').'"/></url>')
         ->not->toContain('draft-zh');
     expect(simplexml_load_string($xml))->not->toBeFalse();
+});
+
+it('reports a publication date for the changed entry and omits dates for dynamic term pages', function () {
+    $term = mapTerm('News');
+    $this->tags->collections()->attach($this->blog->id, ['term_pages' => true, 'term_route' => '/blog/tags/{slug}']);
+    get('/tags/news')->assertOk()->assertDontSee('Announcement');
+    $this->travel(1)->days();
+    $entry = mapPost('Announcement', [], ['terms' => ['tags' => [$term->id]]]);
+    get('/tags/news')->assertOk()->assertSee('Announcement');
+    get('/blog/tags/news')->assertOk()->assertSee('Announcement');
+
+    $response = get('/sitemap.xml')->assertOk()
+        ->assertSee('<loc>'.url('/blog/announcement').'</loc><lastmod>'.$entry->liveUpdatedAt()?->toAtomString().'</lastmod>', false);
+    foreach (['/tags/news', '/blog/tags/news'] as $path) {
+        $loc = '<loc>'.url($path).'</loc>';
+        $response->assertSee($loc, false)->assertDontSee($loc.'<lastmod>', false);
+    }
 });
 
 it('leaves out pages that ask not to be indexed, but keeps them in their other languages\' alternates', function () {
