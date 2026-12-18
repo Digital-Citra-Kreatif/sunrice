@@ -48,6 +48,8 @@ php artisan sunrice:optimize-images --restore            # put the originals bac
 
 The first original of each image is kept on `optimize.backup_disk` (the private `local` disk, so it's not reachable by URL) under `backup_directory`; later runs never overwrite it, `--restore` puts it back, and replacing or deleting the file deletes it. `--no-backup` (or `backup => false`) keeps no originals. In code: `OptimizeImage` and `RestoreOriginalImage`.
 
+Restoring verifies the bytes on the media disk and keeps the original backup until the database commits. When the optimized file exists, the private trash disk holds a temporary copy so a failed restore or database rollback can put its bytes back. When a restore recreates a missing file, rollback removes the new copy. If the media disk also rejects a recovery write, both private copies remain available and the application log records the recovery path.
+
 ## Events
 
 Uploading, changing, replacing, trashing and deleting a file fire `MediaUploaded`, `MediaUpdated`, `MediaDeleting` (which can refuse) and `MediaDeleted`, from the actions, so the Media page, AI agents and your code fire them alike. See [Events and hooks](events.md).

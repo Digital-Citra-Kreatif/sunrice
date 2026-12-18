@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Filesystem\FilesystemAdapter;
-use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +21,7 @@ use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\SafeSvg;
+use Sunrice\Tests\Admin\Fixtures\DeferredMediaTransactionCallbacks;
 
 use function Pest\Laravel\artisan;
 
@@ -34,51 +34,6 @@ beforeEach(function () {
 function upload(UploadedFile $file, array $attributes = []): Media
 {
     return app(UploadMedia::class)->handle($file, $attributes);
-}
-
-/** Lets a later transaction finish before deferred storage callbacks run. */
-function deferMediaReplacementCallbacks(): DeferredMediaReplacementCallbacks
-{
-    $connection = DB::connection();
-    $manager = new DeferredMediaReplacementCallbacks([$connection->getName()]);
-    $manager->begin($connection->getName(), $connection->transactionLevel());
-    $connection->setTransactionManager($manager);
-
-    return $manager;
-}
-
-final class DeferredMediaReplacementCallbacks extends DatabaseTransactionsManager
-{
-    public bool $defer = true;
-
-    /** @var list<callable> */
-    private array $callbacks = [];
-
-    public function addCallback($callback)
-    {
-        return parent::addCallback(fn () => $this->runOrDefer($callback));
-    }
-
-    public function addCallbackForRollback($callback)
-    {
-        return parent::addCallbackForRollback(fn () => $this->runOrDefer($callback));
-    }
-
-    private function runOrDefer(callable $callback): void
-    {
-        if ($this->defer) {
-            $this->callbacks[] = $callback;
-        } else {
-            $callback();
-        }
-    }
-
-    public function flush(): void
-    {
-        foreach ($this->callbacks as $callback) {
-            $callback();
-        }
-    }
 }
 
 /** The validation message for an upload that is refused. */
@@ -334,7 +289,7 @@ it('keeps the verified private copy when the original path remains unwritable', 
     expect($paths)->toHaveCount(1)
         ->and($recoveryDisk->get($paths[0]))->toBe($original)
         ->and($media->fresh()->getAttributes())->toBe($media->getAttributes());
-    Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media replacement', Mockery::on(
+    Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media file write', Mockery::on(
         fn (array $context): bool => $context['recovery_path'] === $paths[0] && $context['path'] === $media->path,
     ))->once();
 });
@@ -371,7 +326,7 @@ it('undoes two replacements when their caller rolls back', function (string $las
 it('keeps the newer variants and backup when an older replacement finishes cleanup later', function (string $extension) {
     $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
     $previousFiles = $media->files();
-    $callbacks = deferMediaReplacementCallbacks();
+    $callbacks = DeferredMediaTransactionCallbacks::install();
     $replace = app(ReplaceMedia::class);
     $replace->handle($media, UploadedFile::fake()->image("first.{$extension}", 500, 400));
 
@@ -397,7 +352,7 @@ it('keeps the newer variants and backup when an older replacement finishes clean
 
 it('does not remove a later replacement during delayed rollback of a partial write', function (string $extension) {
     $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
-    $callbacks = deferMediaReplacementCallbacks();
+    $callbacks = DeferredMediaTransactionCallbacks::install();
     $disk = Storage::disk('public');
     $failingDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
     $failingDisk->shouldReceive('putFileAs')->once()->andReturnUsing(function (string $directory, UploadedFile $file, string $name) use ($disk): false {

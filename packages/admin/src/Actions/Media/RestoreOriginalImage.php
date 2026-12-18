@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Actions\Media;
 
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaFileWrite;
 
 /**
- * Puts back the original OptimizeImage kept, and deletes the backup.
+ * Puts back the original OptimizeImage kept, and deletes the backup
+ * after the restore commits.
  *
  * @api
  */
@@ -18,22 +21,65 @@ final class RestoreOriginalImage
     /** @return bool whether there was an original to put back */
     public function handle(Media $media): bool
     {
-        [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
-        $original = $backupDisk->exists($backupPath) ? $backupDisk->get($backupPath) : null;
-        if ($original === null) {
-            return false;
-        }
-        Storage::disk($media->disk)->put($media->path, $original);
-        $info = @getimagesizefromstring($original);
-        $media->forceFill([
-            'size' => strlen($original),
-            'width' => $info === false ? $media->width : $info[0],
-            'height' => $info === false ? $media->height : $info[1],
-            'version' => $media->version + 1,
-        ])->save();
-        GenerateImageSizes::for($media);
-        $backupDisk->delete($backupPath);
+        $connection = $media->getConnection();
+        $restored = $connection->transaction(function () use ($media, $connection): bool {
+            $media = MediaFileWrite::lock($media);
+            if ($media === null || $media->trashed()) {
+                return false;
+            }
+            [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+            if (! $backupDisk->exists($backupPath)) {
+                return false;
+            }
+            $original = $backupDisk->get($backupPath);
+            $info = $original === null ? false : @getimagesizefromstring($original);
+            if ($original === null || $info === false) {
+                throw new RuntimeException('The original image backup could not be read.');
+            }
 
-        return true;
+            $disk = Storage::disk($media->disk);
+            $checksum = hash('sha256', $original);
+            MediaFileWrite::preserve($media, $disk, 'restores', allowMissing: true);
+            if (! $disk->put($media->path, $original) || MediaFileWrite::checksum($disk, $media->path) !== $checksum) {
+                throw new RuntimeException('The restored image could not be verified.');
+            }
+            if (! $media->forceFill([
+                'size' => strlen($original),
+                'width' => $info[0],
+                'height' => $info[1],
+                'version' => $media->version + 1,
+            ])->save()) {
+                throw new RuntimeException('The restored image could not be saved.');
+            }
+
+            $connection->afterCommit(function () use ($connection, $media, $backupDisk, $backupPath, $checksum): void {
+                $current = $connection->transaction(function () use ($media, $backupDisk, $backupPath, $checksum): ?Media {
+                    $current = MediaFileWrite::lock($media);
+                    if ($current === null || $current->trashed() || $current->version !== $media->version
+                        || $current->disk !== $media->disk || $current->path !== $media->path) {
+                        return null;
+                    }
+                    MediaFileWrite::cleanUp(function () use ($backupDisk, $backupPath, $checksum): void {
+                        $backup = $backupDisk->get($backupPath);
+                        if ($backup !== null && hash('sha256', $backup) === $checksum) {
+                            MediaFileWrite::delete($backupDisk, $backupPath);
+                        }
+                    }, $media, $backupPath);
+
+                    return $current;
+                });
+                if ($current !== null) {
+                    GenerateImageSizes::for($current);
+                }
+            });
+
+            return true;
+        });
+
+        if ($restored) {
+            $media->refresh();
+        }
+
+        return $restored;
     }
 }
