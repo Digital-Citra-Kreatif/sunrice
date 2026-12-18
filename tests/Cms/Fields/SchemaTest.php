@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Cms\Fields\Block;
@@ -125,7 +126,10 @@ it('accepts only existing media of the allowed kinds', function () {
     $image = makeMedia();
     $pdf = makeMedia('application/pdf');
     $trashed = makeMedia();
-    $trashed->forceFill(['deleted_at' => now()])->save();
+    $disk = Storage::fake('public');
+    $disk->put($trashed->path, 'original bytes');
+    expect($trashed->delete())->toBeTrue();
+    $disk->assertMissing($trashed->path);
     $one = Schema::make([Field::make('cover', 'media', ['types' => ['image']])]);
     $many = Schema::make([Field::make('gallery', 'media', ['multiple' => true, 'max' => 2])]);
 

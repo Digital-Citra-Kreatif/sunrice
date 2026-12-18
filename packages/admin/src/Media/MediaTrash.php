@@ -72,7 +72,8 @@ final class MediaTrash
 
     private function mediaDisk(Media $media): Filesystem
     {
-        if (trim($media->disk) === '') {
+        // Laravel resolves a falsy disk name to the application's default disk.
+        if (trim($media->disk) === '' || $media->disk === '0') {
             throw new MediaFilesNotMoved('This media record has no storage disk.');
         }
 

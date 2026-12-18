@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Media;
 
 use Illuminate\Http\UploadedFile;
+use InvalidArgumentException;
 
 /**
  * The media settings from config/sunrice-admin.php, typed and with safe
@@ -52,6 +53,9 @@ final class MediaConfig
     public static function trashDisk(): string
     {
         $disk = config('sunrice-admin.media.trash_disk');
+        if ($disk === '0') {
+            throw new InvalidArgumentException('The media trash disk cannot be named zero.');
+        }
 
         return is_string($disk) && $disk !== '' ? $disk : 'local';
     }
