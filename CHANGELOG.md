@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Menu link saves require the version opened by the editor. A conflict keeps unsaved links, and confirming a replacement checks for another save.
+## 0.8.19 (2026-12-18)
+
+- The CMS menu editor keeps unsaved links when another editor saves first. If you choose to replace their changes, Sunrice checks again for intervening edits.
+- Custom clients must include the menu's loaded `version` when saving links over HTTP. After updating, run `php artisan sunrice:assets` and reload open editors. On older installations, verify that `sunrice_menus.version` exists. If missing, add it as an unsigned integer with a default of `1` before upgrading.
 
 ## 0.8.18 (2026-12-18)
 
