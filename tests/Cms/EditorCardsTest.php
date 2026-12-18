@@ -88,7 +88,12 @@ it('checks the values with the fields\' rules', function () {
 
     put("/admin/cms/entries/{$this->entry->entry_id}/cards/access", ['values' => ['mode' => 'everyone', 'roles' => ['platinum']]])
         ->assertSessionHasErrors(['mode', 'roles.0']);
+    put("/admin/cms/entries/{$this->entry->entry_id}/cards/access", ['values' => ['mode' => 'roles', 'roles' => ['platinum']]])
+        ->assertSessionHasErrors('roles.0')->assertSessionDoesntHaveErrors('mode');
     expect($this->saved)->toBe([]);
+
+    put("/admin/cms/entries/{$this->entry->entry_id}/cards/access", ['values' => ['mode' => 'roles', 'roles' => ['gold']]])
+        ->assertSessionHasNoErrors();
 });
 
 it('shows the card only where it belongs, to who may update the entry and passes its check', function () {

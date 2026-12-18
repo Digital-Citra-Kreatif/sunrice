@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CMS plugin cards reopen to show inline errors when a save is rejected while the card is collapsed.
 - Editing or pasting rich text keeps heading levels, tables with header and merged cells, and subscript, superscript and highlights in the panel and CMS.
 - Ordered lists in rich text keep their starting number when saved in the panel or CMS and when published on the site.
 
