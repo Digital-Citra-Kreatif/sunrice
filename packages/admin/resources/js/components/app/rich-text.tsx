@@ -8,6 +8,8 @@ export interface RichTextEditorProps {
     value: string;
     /** The new HTML, or null when the text is empty. */
     onChange: (html: string | null) => void;
+    /** The document direction, or auto for prose in an unknown language. */
+    direction?: 'auto' | 'ltr' | 'rtl';
     invalid?: boolean;
     /** The label's id, for the editing area's name. */
     labelledBy?: string;

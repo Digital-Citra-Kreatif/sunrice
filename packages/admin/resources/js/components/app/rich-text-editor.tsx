@@ -170,7 +170,7 @@ const RichTable = Table.extend({
  * clean the HTML (including imported headings, tables and semantic marks).
  * Loaded on demand through RichTextEditor in rich-text.tsx.
  */
-export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false }: RichTextEditorProps) {
+export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false, direction = 'auto' }: RichTextEditorProps) {
     const styles = React.useMemo(() => imageStylesOf(imageStyles), [imageStyles]);
     const [dialog, setDialog] = React.useState<'image' | null>(null);
     const linkSources = usePage<SharedProps>().props.sunrice?.richTextLinks ?? [];
@@ -193,8 +193,7 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
             attributes: {
                 id,
                 class: 'sunrice-prose',
-                // Its direction from what's typed: Arabic or Hebrew text starts on the right (each paragraph its own, admin.css).
-                dir: 'auto',
+                dir: direction,
                 role: 'textbox',
                 'aria-multiline': 'true',
                 ...(labelledBy ? { 'aria-labelledby': labelledBy } : {}),
