@@ -47,24 +47,36 @@ function attemptPanelLogin(string $email, string $password): TestResponse
     return post('/admin/login', ['email' => $email, 'password' => $password]);
 }
 
-it('records logins: in, failed, refused, out', function () {
-    attemptPanelLogin('rina@example.com', 'wrong');
-    attemptPanelLogin('nobody@example.com', 'wrong');
+it('records logins: in, failed, refused, out', function (bool $unknownAccountFirst) {
+    $emails = $unknownAccountFirst ? ['nobody@example.com', 'rina@example.com'] : ['rina@example.com', 'nobody@example.com'];
+    foreach ($emails as $email) {
+        attemptPanelLogin($email, 'wrong');
+    }
     attemptPanelLogin('budi@shop.test', 'Secret-passw0rd!'); // a customer: no access to the panel
     attemptPanelLogin('rina@example.com', 'Secret-passw0rd!')->assertRedirect('/admin');
     post('/admin/logout');
 
-    expect(securityLines())->toBe([
+    $failed = [
         ['login failed', null, 'Rina', 'wrong password'],
         ['login failed', null, 'nobody@example.com', 'no account with this email'],
+    ];
+    expect(securityLines())->toBe([
+        ...($unknownAccountFirst ? array_reverse($failed) : $failed),
         ['login refused', null, 'Budi', 'no access to the panel'],
         ['logged in', 'Rina', 'Rina', null],
         ['logged out', 'Rina', 'Rina', null],
     ]);
-    $line = Activity::query()->where('action', 'login failed')->first();
-    expect($line)->subject_type->toBe('account')->subject_id->toBe((string) $this->admin->id)->ip_address->toBe('127.0.0.1')
-        ->and($line->properties['user_agent'])->toBe('Symfony');
-});
+    $knownAccount = Activity::query()->where('action', 'login failed')->where('subject_label', 'Rina')->sole();
+    expect($knownAccount)->subject_type->toBe('account')->subject_id->toBe((string) $this->admin->id)->ip_address->toBe('127.0.0.1')
+        ->and($knownAccount->properties['user_agent'])->toBe('Symfony');
+
+    $unknownAccount = Activity::query()->where('action', 'login failed')->where('subject_label', 'nobody@example.com')->sole();
+    expect($unknownAccount)->subject_type->toBe('account')->subject_id->toBeNull()->ip_address->toBe('127.0.0.1')
+        ->and($unknownAccount->properties['user_agent'])->toBe('Symfony');
+})->with([
+    'known account first' => [false],
+    'unknown account first' => [true],
+]);
 
 it('records login limits reached: blocked, and the account locked', function () {
     config(['sunrice-admin.auth.throttle' => ['attempts' => 2, 'per_ip' => 50, 'per_account' => 3, 'account_lock_seconds' => 900]]);
