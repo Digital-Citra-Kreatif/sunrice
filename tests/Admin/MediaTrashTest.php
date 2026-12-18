@@ -436,7 +436,7 @@ it('takes a failed restore back offline when the private original can be verifie
     expect($trash->allFiles('sunrice-media-trash-recovery'))->toBe([]);
 })->with(['normal write response' => true, 'false response after verified bytes reach storage' => false]);
 
-it('moves the recovery copy off the public disk if another private key can be verified', function (bool $alternateAvailable) {
+it('moves the recovery copy off the public disk if another private key can be verified', function (string $alternateWrite) {
     Log::spy();
     $media = trashable();
     $public = Storage::disk('public');
@@ -451,15 +451,25 @@ it('moves the recovery copy off the public disk if another private key can be ve
         throw new RuntimeException('The private disk disconnected after deletion.');
     });
     $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))->andReturnFalse();
-    if (! $alternateAvailable) {
-        $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => $path !== $privateKey), Mockery::type('resource'))->andReturnFalse();
+    if ($alternateWrite !== 'success') {
+        $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => $path !== $privateKey), Mockery::type('resource'))
+            ->andReturnUsing(function (string $path, $stream) use ($trash, $alternateWrite): false {
+                if ($alternateWrite !== 'failed') {
+                    $trash->writeStream($path, $stream);
+                }
+                if ($alternateWrite === 'throws after writing') {
+                    throw new RuntimeException('The adapter timed out after writing the complete recovery object.');
+                }
+
+                return false;
+            });
     }
     Storage::set('local', $faulty);
 
     expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
         ->and($media->fresh()->trashed())->toBeTrue();
     $trash->assertMissing($privateKey);
-    if ($alternateAvailable) {
+    if ($alternateWrite !== 'failed') {
         $recovered = $trash->allFiles('sunrice-media-trash-recovery/'.$media->id);
         expect($recovered)->toHaveCount(1)
             ->and($trash->get($recovered[0]))->toBe($original);
@@ -478,4 +488,37 @@ it('moves the recovery copy off the public disk if another private key can be ve
             fn (array $context): bool => $context['recovery_path'] === $media->path,
         ))->once();
     }
-})->with(['verified alternate' => true, 'only public recovery remains' => false]);
+})->with([
+    'verified alternate' => 'success',
+    'false acknowledgement of verified bytes' => 'false after writing',
+    'thrown acknowledgement of verified bytes' => 'throws after writing',
+    'only public recovery remains' => 'failed',
+]);
+
+it('keeps a live object that changed while restore was recovering the original bytes', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('delete')->once()->with($privateKey)->andReturnUsing(function (string $path) use ($trash): never {
+        $trash->delete($path);
+
+        throw new RuntimeException('The private disk disconnected after deletion.');
+    });
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))
+        ->andReturnUsing(function (string $path, $stream) use ($trash, $public, $media): bool {
+            $written = $trash->writeStream($path, $stream);
+            $public->put($media->path, 'different live bytes');
+
+            return $written;
+        });
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($trash->get($privateKey))->toBe($original)
+        ->and($public->get($media->path))->toBe('different live bytes');
+});

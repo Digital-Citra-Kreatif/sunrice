@@ -169,20 +169,24 @@ final class MediaTrash
                         throw new MediaFilesNotMoved("The destination already contains different bytes at {$target}.");
                     }
                 } else {
-                    $created[] = $target;
+                    $created[$target] = $checksum;
                     self::copy($from, $to, $source, $target, $checksum);
                 }
                 $copied[$source] = ['target' => $target, 'checksum' => $checksum];
             }
         } catch (Throwable $e) {
-            foreach ($created as $target) {
-                MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($to, $target), $media, $target);
+            foreach ($created as $target => $checksum) {
+                MediaFileWrite::cleanUp(
+                    fn () => $restoring ? self::removeCopy($to, $target, $checksum) : MediaFileWrite::delete($to, $target),
+                    $media,
+                    $target,
+                );
             }
             if ($restoring) {
                 // A verified duplicate may have survived an interrupted restore.
-                foreach ($copied as ['target' => $target]) {
-                    if (! in_array($target, $created, true)) {
-                        MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target), $media, $target);
+                foreach ($copied as ['target' => $target, 'checksum' => $checksum]) {
+                    if (! isset($created[$target])) {
+                        MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target, $checksum), $media, $target);
                     }
                 }
             }
@@ -200,11 +204,11 @@ final class MediaTrash
             }
         } catch (Throwable $e) {
             foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
-                $removeCopy = $restoring || in_array($target, $created, true);
+                $removeCopy = $restoring || isset($created[$target]);
                 if (! isset($attempted[$source])) {
                     // The verified source was never touched.
                     if ($removeCopy) {
-                        MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target), $media, $target);
+                        MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target, $checksum), $media, $target);
                     }
 
                     continue;
@@ -238,12 +242,18 @@ final class MediaTrash
         }
 
         if ($removeCopy) {
-            self::removeCopy($to, $target);
+            self::removeCopy($to, $target, $checksum);
         }
     }
 
-    private static function removeCopy(Filesystem $disk, string $path): void
+    private static function removeCopy(Filesystem $disk, string $path, string $checksum): void
     {
+        if (! $disk->exists($path)) {
+            return;
+        }
+        if (MediaFileWrite::checksum($disk, $path) !== $checksum) {
+            throw new MediaFilesNotMoved("The recovery copy at {$path} changed before cleanup.");
+        }
         MediaFileWrite::delete($disk, $path);
         if ($disk->exists($path)) {
             throw new MediaFilesNotMoved("Couldn't remove the recovery copy at {$path}.");
@@ -264,8 +274,22 @@ final class MediaTrash
         try {
             self::copy($live, $private, $livePath, $recovery, $checksum);
         } catch (Throwable $e) {
-            MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($private, $recovery), $media, $recovery);
-            throw $e;
+            try {
+                $actual = $private->exists($recovery) ? MediaFileWrite::checksum($private, $recovery) : null;
+            } catch (Throwable $verificationError) {
+                Log::error('Sunrice could not verify a private media recovery write', [
+                    'media' => $media->id,
+                    'recovery_path' => $recovery,
+                    'error' => $verificationError->getMessage(),
+                ]);
+                throw $e;
+            }
+            if ($actual !== $checksum) {
+                if ($actual !== null) {
+                    MediaFileWrite::cleanUp(fn () => self::removeCopy($private, $recovery, $actual), $media, $recovery);
+                }
+                throw $e;
+            }
         }
 
         Log::warning('Sunrice moved a restored media file back to a private recovery key', [
