@@ -534,10 +534,18 @@ it('lets everyone change their own name, email and password on Your account', fu
     // The email address or password: only with the current password, and the new one twice.
     put('/admin/account', ['name' => 'Ayu', 'email' => 'ayu@example.com'])->assertSessionHasErrors('current_password');
     put('/admin/account', ['name' => 'Ayu', 'email' => 'ayu@example.com', 'current_password' => 'wrong'])->assertSessionHasErrors('current_password');
+    get('/admin/account')->assertInertia(fn (Assert $page) => $page
+        ->has('errors.current_password')
+        ->has('passwordRules.min')
+        ->where('values.email', 'author@example.com'));
     put('/admin/account', ['name' => 'Ayu', 'email' => 'editor@example.com', 'current_password' => 'old-long-password'])->assertSessionHasErrors('email');
     put('/admin/account', ['name' => 'Ayu', 'email' => 'author@example.com', 'current_password' => 'old-long-password', 'password' => 'New-long-passw0rd!', 'password_confirmation' => 'other'])->assertSessionHasErrors('password');
     put('/admin/account', ['name' => 'Ayu', 'email' => 'ayu@example.com', 'current_password' => 'old-long-password', 'password' => 'New-long-passw0rd!', 'password_confirmation' => 'New-long-passw0rd!'])
         ->assertSessionHasNoErrors()->assertSessionHas('success', 'Your account is saved.');
+    get('/admin/account')->assertInertia(fn (Assert $page) => $page
+        ->missing('errors.current_password')
+        ->missing('errors.password')
+        ->has('passwordRules.min'));
     expect($author->fresh()->email)->toBe('ayu@example.com')
         ->and(Hash::check('New-long-passw0rd!', $author->fresh()->password))->toBeTrue()
         ->and(Activity::query()->where('source', 'security')->whereIn('action', ['email changed', 'password changed'])->pluck('action')->sort()->values()->all())->toBe(['email changed', 'password changed']);
