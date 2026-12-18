@@ -146,6 +146,36 @@ it('undoes a revision restore in the same session', function () {
     post("/admin/cms/entries/{$hello->entry_id}/translations/{$hello->locale}/undo-restore")->assertSessionHas('error');
 });
 
+it('keeps a newer draft when restoring from an older editor', function () {
+    $hello = app(PublishEntry::class)->handle(managed('Published title'));
+    $openedVersion = $hello->version;
+    $revision = $hello->revisions()->sole();
+    app(SaveDraft::class)->handle($hello, ['title' => 'Saved in the other tab']);
+    manager('view', 'update');
+
+    post("/admin/cms/entries/{$hello->entry_id}/revisions/{$revision->id}/restore", ['version' => $openedVersion])
+        ->assertSessionHasErrors('version');
+    expect($hello->refresh()->draft_title)->toBe('Saved in the other tab');
+    get(entryEditUrl($hello->entry_id))->assertInertia(fn (Assert $page) => $page->where('undoRestore', null));
+});
+
+it('keeps a newer draft when undoing a revision restore', function () {
+    $hello = app(PublishEntry::class)->handle(managed('Published title'));
+    app(SaveDraft::class)->handle($hello, ['title' => 'Before restore']);
+    $revision = $hello->revisions()->sole();
+    manager('view', 'update');
+
+    post("/admin/cms/entries/{$hello->entry_id}/revisions/{$revision->id}/restore", ['version' => $hello->version])
+        ->assertSessionHasNoErrors();
+    $restoredVersion = $hello->refresh()->version;
+    app(SaveDraft::class)->handle($hello, ['title' => 'Saved after the restore']);
+
+    post("/admin/cms/entries/{$hello->entry_id}/translations/{$hello->locale}/undo-restore", ['version' => $restoredVersion])
+        ->assertSessionHasErrors('version');
+    expect($hello->refresh()->draft_title)->toBe('Saved after the restore');
+    get(entryEditUrl($hello->entry_id))->assertInertia(fn (Assert $page) => $page->where('undoRestore', null));
+});
+
 it('saves over a newer version when asked to', function () {
     $hello = managed('Hello');
     app(SaveDraft::class)->handle($hello, ['title' => 'Theirs']);
