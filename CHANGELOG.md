@@ -7,6 +7,7 @@
 
 - The starter header and 404 page link to the homepage under its configured language prefix. Sites with published templates can build the home link from `Sunrice\Cms\Support\Locales::prefix(Locales::current())`, using `/` when the prefix is empty.
 - Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes. A same-extension replacement can also repair a missing file at its original path.
+- Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes.
 - The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
 - Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
@@ -20,6 +21,7 @@
 - Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes.
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
+- A CMS page whose saved canonical points to another address is omitted as a sitemap location.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
 - The frontend guide records the default Admin corner-radius scale, which the CMS shares.
