@@ -189,6 +189,27 @@ it('saves the draft, refusing a stale version', function () {
     expect($translation->fresh()?->only(['draft_title', 'status']))->toBe(['draft_title' => 'Changed', 'status' => 'draft']);
 });
 
+it('refuses to replace a draft that changed again after the first conflict', function () {
+    $translation = draft();
+    editor('view', 'update', 'publish');
+    $url = "/admin/cms/entries/{$translation->entry_id}";
+    $originalVersion = $translation->version;
+
+    put($url, ['title' => 'Other author', 'version' => $originalVersion])->assertSessionHasNoErrors();
+    put($url, ['title' => 'My unsaved draft', 'version' => $originalVersion, 'publish' => true])->assertSessionHasErrors('version');
+    $seenVersion = $translation->refresh()->version;
+
+    put($url, ['title' => 'Another save', 'version' => $seenVersion])->assertSessionHasNoErrors();
+    put($url, ['title' => 'My unsaved draft', 'version' => $seenVersion])->assertSessionHasErrors('version');
+
+    expect($translation->refresh()->draft_title)->toBe('Another save')
+        ->and($translation->isPublished())->toBeFalse();
+
+    put($url, ['title' => 'My unsaved draft', 'version' => $translation->version])->assertSessionHasNoErrors();
+    expect($translation->refresh()->draft_title)->toBe('My unsaved draft')
+        ->and($translation->isPublished())->toBeFalse();
+});
+
 it('saves and publishes in one go only with the publish permission', function () {
     $translation = draft();
     editor('view', 'update');
