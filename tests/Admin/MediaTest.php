@@ -83,7 +83,7 @@ it('stores an upload under a new name, with its dimensions and image sizes', fun
     expect($width)->toBe(1200);
 
     expect($media->url())->toEndWith($media->path.'?v=1')
-        ->and($media->url('thumbnail'))->toEndWith($media->sizes['thumbnail'].'?v=1')
+        ->and($media->url('thumbnail'))->toEndWith($media->sizes['thumbnail'].'?v=1&size_revision='.$media->size_revision)
         ->and($media->url('nope'))->toEndWith($media->path.'?v=1');
 });
 

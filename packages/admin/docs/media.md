@@ -115,7 +115,7 @@ app(MoveMedia::class)->handle([$media], $folder);                    // null: th
 app(DeleteMediaFolder::class)->handle($folder);                      // its contents move up
 ```
 
-URLs end in `?v=<version>`, so a replaced file is fetched again rather than served from a cache.
+URLs include `v=<version>` so browsers fetch a replacement. Generated sizes also include the committed `size_revision` so regeneration invalidates their browser cache without changing the stored paths or the original URL. A CDN serving these files must include both query parameters in its cache key.
 
 `UploadMedia` verifies the file on the configured disk before saving the record. When a caller wraps an upload in a database transaction, image sizes start after commit and a rollback removes the uploaded file.
 

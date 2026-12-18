@@ -23,6 +23,30 @@ beforeEach(function () {
     Storage::fake('public');
 });
 
+it('changes variant cache keys on regeneration without changing their stored paths or the original URL', function () {
+    config(['sunrice-admin.media.image_sizes' => ['medium' => [800, null]]]);
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 1200, 800));
+    $disk = Storage::disk('public');
+    $original = $media->url();
+    $first = $media->url('medium');
+    $path = $media->sizes['medium'];
+    $before = $disk->get($path);
+    expect($media->srcset())->toContain($first.' 800w');
+
+    config(['sunrice-admin.media.image_sizes' => ['medium' => [450, null]]]);
+    artisan('sunrice:media-sizes', ['--id' => [$media->id]])->assertSuccessful();
+
+    $media->refresh();
+    expect($media->sizes['medium'])->toBe($path)
+        ->and($disk->get($path))->not->toBe($before)
+        ->and($media->url())->toBe($original)
+        ->and($media->url('missing'))->toBe($original)
+        ->and($media->url('medium'))->not->toBe($first)
+        ->and($media->thumbnail())->toBe($media->url('medium'))
+        ->and($media->toData()['sizes']['medium']['url'])->toBe($media->url('medium'))
+        ->and($media->srcset())->toContain($media->url('medium').' 450w');
+});
+
 it('keeps generated WebP descriptors accurate after the config changes, without reading storage', function () {
     $image = imagecreatetruecolor(820, 500);
     ob_start();
@@ -144,7 +168,7 @@ it('gives an image\'s data: its URLs, text, dimensions, sizes and srcset', funct
             'large' => ['url' => $media->url('large'), 'width' => 1600, 'height' => 800],
         ],
         'srcset' => $media->srcset(),
-    ])->and($media->toData()['srcset'])->toContain('?v=1 800w')
+    ])->and($media->toData()['srcset'])->toContain($media->url('medium').' 800w')
         // Nothing of where it's kept or who uploaded it.
         ->and($media->toData())->not->toHaveKeys(['disk', 'path', 'uploaded_by', 'translations']);
 });
