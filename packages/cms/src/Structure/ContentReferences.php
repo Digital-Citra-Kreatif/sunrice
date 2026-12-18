@@ -21,7 +21,7 @@ use Sunrice\Cms\Support\Seo;
  * What content values point at, written so another site can find it: a
  * linked entry as {"entry": "agents/ayu-pratiwi"} (its collection and its
  * slug in the main language), a term as {"term": "locations/canggu"}, a
- * media file as {"media": "<its path in the library>"}, at any depth
+ * media file as {"media": "media://<disk>/<path>"}, at any depth
  * (groups, repeater rows, flexible blocks, links, the SEO card's image),
  * and rich text's links the same way inside the HTML
  * (data-link="entry:pages/about", "term:topics/coffee", "listing:news").
@@ -267,7 +267,7 @@ final class ContentReferences
     }
 
     /**
-     * A record here written portably ({"entry": "pages/home"}, {"media": "<path>"}), or null when it's gone.
+     * A record here written portably ({"entry": "pages/home"}, {"media": "media://<disk>/<path>"}), or null when it's gone.
      *
      * @return array<string, string>|null
      */
@@ -278,7 +278,7 @@ final class ContentReferences
         return $key === null ? null : [$type => $key];
     }
 
-    /** "agents/ayu-pratiwi", "locations/canggu" or a file's path, for an id here. */
+    /** "agents/ayu-pratiwi", "locations/canggu" or a file's storage identity, for an id here. */
     private function key(string $type, int $id): ?string
     {
         $cache = "{$type}:{$id}";
@@ -290,7 +290,7 @@ final class ContentReferences
                 Reference::TERM => ($term = Term::withTrashed()->with(['translations'])->find($id)) === null
                     || ($taxonomy = Taxonomy::withTrashed()->find($term->taxonomy_id)) === null
                     ? null : $taxonomy->handle.'/'.self::termSlug($term),
-                Reference::MEDIA => Media::withTrashed()->find($id)?->path,
+                Reference::MEDIA => ($media = Media::withTrashed()->find($id)) === null ? null : MediaReference::key($media),
                 default => null,
             };
         }
@@ -298,7 +298,7 @@ final class ContentReferences
         return $this->keys[$cache];
     }
 
-    /** The id here of an entry ("collection/slug"), a term ("taxonomy/slug") or a file (its path, else a file of the same name). */
+    /** The id here of an entry, term or media storage identity. */
     public function id(string $type, string $key): ?int
     {
         $cache = "{$type}:{$key}";
@@ -309,11 +309,7 @@ final class ContentReferences
         if ($type === RichTextLinks::LISTING) {
             $id = Collection::query()->where('handle', $key)->value('id');
         } elseif ($type === Reference::MEDIA) {
-            // Its path here, else the same file uploaded here too: library paths end in "{random}-{name}.{ext}".
-            $name = (string) preg_replace('/^[a-z0-9]{10}-/', '', basename($key));
-            $id = Media::query()->where('path', $key)->value('id')
-                ?? Media::query()->where('path', 'like', '%/__________-'.addcslashes($name, '%_\\'))->orderBy('id')->value('id')
-                ?? Media::query()->where('filename', $name)->orderBy('id')->value('id');
+            $id = $this->mediaId($key);
         } else {
             [$handle, $slug] = explode('/', $key, 2);
             if ($type === Reference::ENTRY && ($collection = Collection::withTrashed()->where('handle', $handle)->first()) !== null) {
@@ -325,6 +321,35 @@ final class ContentReferences
         }
 
         return $this->ids[$cache] = is_numeric($id) ? (int) $id : null;
+    }
+
+    private function mediaId(string $key): ?int
+    {
+        if (str_starts_with($key, MediaReference::PREFIX)) {
+            $ref = MediaReference::parse($key);
+            if ($ref === null) {
+                return null;
+            }
+            $media = Media::query()->where($ref)->first(['id', 'disk', 'path']);
+
+            return $media?->disk === $ref['disk'] && $media->path === $ref['path'] ? $media->id : null;
+        }
+
+        $matches = Media::query()->where('path', $key)->limit(2)->get(['id']);
+        if ($matches->isNotEmpty()) {
+            return $matches->count() === 1 ? $matches->first()?->id : null;
+        }
+
+        // Older exports and packaged starters may name a file uploaded here
+        // under a different path. Resolve it only when the name is unique.
+        $name = (string) preg_replace('/^[a-z0-9]{10}-/', '', basename($key));
+        $byName = Media::query()->where('filename', $name);
+        if (preg_match('/^[a-z0-9][a-z0-9.\-]*$/i', $name) === 1) {
+            $byName->orWhere('path', 'like', '%/__________-'.$name);
+        }
+        $matches = $byName->limit(2)->get(['id']);
+
+        return $matches->count() === 1 ? $matches->first()?->id : null;
     }
 
     public static function entrySlug(Entry $entry): string

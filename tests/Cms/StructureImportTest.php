@@ -247,8 +247,8 @@ it('carries a listing page\'s files and SEO between sites, by path', function ()
 
     $exported = json_decode(json_encode(app(StructureExporter::class)->export(), JSON_THROW_ON_ERROR), true);
     $listing = collect($exported['collections'])->firstWhere('handle', 'articles')['listings']['en'];
-    expect($listing['hero'])->toBe(['media' => 'media/abcdefghij-hero.jpg'])
-        ->and($listing['seo'])->toMatchArray(['title' => 'All our articles', 'image' => ['media' => 'media/abcdefghij-hero.jpg']]);
+    expect($listing['hero'])->toBe(['media' => 'media://public/media/abcdefghij-hero.jpg'])
+        ->and($listing['seo'])->toMatchArray(['title' => 'All our articles', 'image' => ['media' => 'media://public/media/abcdefghij-hero.jpg']]);
 
     // Another site, where the same file has another id.
     $articles->listings()->delete();
