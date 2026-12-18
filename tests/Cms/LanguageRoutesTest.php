@@ -32,6 +32,7 @@ use Sunrice\Cms\Support\Locales;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
 use function Pest\Laravel\put;
 
 /*
@@ -262,6 +263,50 @@ it('redirects a page\'s old address at the language\'s pattern when its slug cha
 
     expect(Redirect::query()->where('from_path', '/id/buku/halo')->value('to_url'))->toBe('/id/buku/hai');
     get('/id/buku/halo')->assertRedirect('/id/buku/hai');
+});
+
+it('redirects a formerly public fallback address after an editor publishes a new slug', function () {
+    config(['sunrice-cms.locale_prefixes' => ['id' => 'indonesia'], 'sunrice-cms.cache.enabled' => true]);
+    buku();
+    get('/books/other')->assertOk();
+    get('/indonesia/buku/other')->assertOk()->assertSee('Other');
+
+    $user = adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.update', 'cms.entries.publish');
+    actingAs($user);
+    $editor = "/admin/cms/entries/{$this->other->entry_id}";
+    put($editor, ['slug' => 'another', 'version' => $this->other->version])->assertSessionHas('success', 'Draft saved.');
+    auth()->logout();
+    get('/indonesia/buku/other')->assertOk();
+
+    actingAs($user);
+    post("{$editor}/publish")->assertSessionHas('success', 'Published.');
+    auth()->logout();
+    get('/books/other')->assertStatus(301)->assertHeader('Location', '/books/another');
+    get('/indonesia/buku/other?from=bookmark')->assertStatus(301)
+        ->assertHeader('Location', '/indonesia/buku/another?from=bookmark');
+    get('/indonesia/buku/another')->assertOk()->assertSee('Other');
+
+    $indonesian = app(CreateTranslation::class)->handle($this->other->entry, 'id');
+    app(PublishEntry::class)->handle(app(SaveDraft::class)->handle($indonesian, ['title' => 'Lain', 'slug' => 'lain']));
+    get('/indonesia/buku/other')->assertStatus(301)->assertHeader('Location', '/indonesia/buku/another');
+    get('/indonesia/buku/another')->assertStatus(301)->assertHeader('Location', '/indonesia/buku/lain');
+    get('/indonesia/buku/lain')->assertOk()->assertSee('Lain');
+});
+
+it('leaves fallback redirects alone when the entry does not own both localized paths', function () {
+    buku();
+    get('/id/buku/other')->assertOk();
+    // The destination slug already belongs to a different Indonesian page.
+    app(PublishEntry::class)->handle(app(SaveDraft::class)->handle(fresh($this->other), ['slug' => 'halo']));
+    expect(Redirect::query()->where('from_path', '/id/buku/other')->exists())->toBeFalse();
+    get('/id/buku/halo')->assertOk()->assertSee('Halo');
+
+    // The English Hello already has an Indonesian translation, so /id/buku/hello
+    // was a translation redirect, distinct from a public fallback page.
+    get('/id/buku/hello')->assertStatus(301);
+    app(PublishEntry::class)->handle(app(SaveDraft::class)->handle(fresh($this->hello), ['slug' => 'welcome']));
+    expect(Redirect::query()->where('from_path', '/id/buku/hello')->exists())->toBeFalse();
+    get('/id/buku/halo')->assertOk()->assertSee('Halo');
 });
 
 it('reads the patterns from the cache, and forgets them when they change', function () {
