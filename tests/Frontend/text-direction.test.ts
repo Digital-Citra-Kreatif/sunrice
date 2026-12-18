@@ -39,7 +39,7 @@ test('the rich text editor\'s content takes its direction from its text, each pa
     assert.match(editor, /class: 'sunrice-prose',\s*\/\/[^\n]*\n\s*dir: 'auto',/);
 
     const css = await readFile(new URL('../../packages/admin/resources/css/admin.css', import.meta.url), 'utf8');
-    assert.match(css, /\.sunrice-prose :is\(p, h2, h3, h4, li, blockquote, figcaption\) \{ unicode-bidi: plaintext; text-align: start; \}/);
+    assert.match(css, /\.sunrice-prose :is\(p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, th, td\) \{ unicode-bidi: plaintext; text-align: start; \}/);
     // The image presets float to the start and end of the line, as on the site.
     assert.match(css, /\.sunrice-img-left \{ float: inline-start;/);
     assert.match(css, /\.sunrice-img-right \{ float: inline-end;/);
