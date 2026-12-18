@@ -124,6 +124,10 @@ return [
             'large' => [1600, null, 'fit'],
         ],
 
+        // Optional WebP copies of still JPEG and PNG image sizes. The
+        // original format and its normal sizes are always kept.
+        'webp' => ['enabled' => false, 'quality' => 82],
+
         // Make the sizes on the queue instead of during the upload: true,
         // false, or null to queue them whenever the default queue connection
         // isn't sync (a file keeps only its original until the job ran).

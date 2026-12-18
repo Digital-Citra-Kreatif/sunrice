@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
+use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Panel;
@@ -88,6 +89,23 @@ it('gives a library image its sizes, dimensions and lazy loading, keeping everyt
         ->and($media->srcset())->toContain('-medium.jpg?v=1 800w, ')->toContain('-large.jpg?v=1 1600w, ')->not->toContain('thumbnail')
         // src, alt and class as stored: the browser picks from srcset.
         ->and(richHydrate($stored))->toContain('src="'.str_replace('=', '&#61;', $media->url()).'" alt="A &#34;saw&#34;" class="sunrice-img sunrice-img-w-50 sunrice-img-left" data-media-id="'.$media->id.'"');
+});
+
+it('offers a verified WebP source with the native image as the fallback', function () {
+    Storage::fake('public');
+    config(['sunrice-admin.media.webp.enabled' => true]);
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 900, 640));
+    $stored = richHtml($media);
+    $size = 'sizes="(min-width: 46rem) 23rem, (min-width: 40em) 50vw, 100vw"';
+
+    expect($stored)->not->toContain('<picture>')
+        ->and(richHydrate($stored))->toContain('<picture><source type="image/webp" srcset="'.e($media->webpSrcset()).'" '.$size.'>')
+        ->toContain('srcset="'.e($media->srcset()).'" '.$size)
+        ->toContain('</picture>');
+
+    config(['sunrice-admin.media.webp.enabled' => false]);
+    expect(richHydrate($stored))->not->toContain('<picture>')
+        ->toContain('srcset="'.e($media->srcset()).'" '.$size);
 });
 
 it('works sizes out from the width and alignment presets and the text\'s width', function (string $class, string $sizes) {

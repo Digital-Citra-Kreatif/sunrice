@@ -25,6 +25,7 @@ use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
 use Sunrice\Admin\Media\VariantOverwriteRecovery;
 use Sunrice\Admin\Media\VariantRecovery;
+use Sunrice\Admin\Media\WebpVariant;
 use Throwable;
 use WeakMap;
 
@@ -115,7 +116,19 @@ final class GenerateImageSizes implements ShouldQueue
             return false;
         }
 
+        $webpQuality = MediaConfig::webpQuality();
+        if ($webpQuality !== null) {
+            try {
+                if (! WebpVariant::eligible($original, $source)) {
+                    $webpQuality = null;
+                }
+            } catch (Throwable $e) {
+                $webpQuality = null;
+                Log::warning('Sunrice: could not inspect optional WebP source', ['media' => $media->id, 'error' => $e->getMessage()]);
+            }
+        }
         $variants = [];
+        $webpVariants = [];
         foreach (MediaConfig::imageSizes() as $name => $size) {
             try {
                 $image = clone $source;
@@ -131,6 +144,26 @@ final class GenerateImageSizes implements ShouldQueue
 
                 return false;
             }
+            if ($webpQuality !== null) {
+                try {
+                    $webp = (string) $image->toWebp($webpQuality);
+                    if (! str_starts_with($webp, 'RIFF') || substr($webp, 8, 4) !== 'WEBP'
+                        || ImageDimensions::fromBytes($webp) !== [$image->width(), $image->height()]) {
+                        throw new RuntimeException('The WebP encoder returned invalid image dimensions.');
+                    }
+                    $webpVariants[$name] = ['path' => "{$base}-sunrice-webp-{$media->id}-{$extension}-{$name}.webp", 'bytes' => $webp];
+                } catch (Throwable $e) {
+                    $webpQuality = null;
+                    $webpVariants = [];
+                    Log::warning('Sunrice: could not encode optional WebP size', ['media' => $media->id, 'size' => $name, 'error' => $e->getMessage()]);
+                }
+            }
+        }
+
+        foreach ($variants as $name => $variant) {
+            if (isset($webpVariants[$name])) {
+                $variants[$name] = [...$variant, 'webp' => $webpVariants[$name]];
+            }
         }
 
         try {
@@ -140,7 +173,7 @@ final class GenerateImageSizes implements ShouldQueue
         }
     }
 
-    /** @param array<string, array{path: string, crop: bool, bytes: string}> $variants */
+    /** @param array<string, array{path: string, crop: bool, bytes: string, webp?: array{path: string, bytes: string}}> $variants */
     private function publish(Media $media, Filesystem $disk, string $sourceHash, array $variants): bool
     {
         return $media->getConnection()->transaction(function () use ($media, $disk, $sourceHash, $variants): bool {
@@ -155,27 +188,40 @@ final class GenerateImageSizes implements ShouldQueue
             // Another worker may have stopped while this job was decoding.
             VariantRecovery::recover($current);
 
-            $intent = VariantRecovery::prepare($current, $disk, $variants);
+            $writes = array_values($variants);
+            foreach ($variants as $variant) {
+                if (isset($variant['webp'])) {
+                    $writes[] = $variant['webp'];
+                }
+            }
+            $intent = VariantRecovery::prepare($current, $disk, $writes);
             if ($intent !== null) {
                 VariantRecovery::track($current, $intent);
             }
             $overwrite = null;
             try {
                 $revision = Str::uuid()->toString();
-                $stalePaths = array_values(array_unique(array_diff($current->sizes, array_column($variants, 'path'), [$current->path])));
-                $overwrite = VariantOverwriteRecovery::prepare($current, $disk, $revision, $variants, $stalePaths, $intent['files'] ?? []);
+                $stalePaths = array_values(array_diff($current->files(), array_column($writes, 'path'), [$current->path]));
+                $overwrite = VariantOverwriteRecovery::prepare($current, $disk, $revision, $writes, $stalePaths, $intent['files'] ?? []);
                 if ($overwrite !== null) {
                     VariantOverwriteRecovery::track($current, $overwrite['key']);
                 }
                 $snapshots = $overwrite['snapshots'] ?? [];
                 $sizes = [];
                 $dimensions = [];
-                foreach ($variants as $name => ['path' => $path, 'crop' => $crop, 'bytes' => $bytes]) {
+                $webpSizes = [];
+                foreach ($variants as $name => $variant) {
+                    ['path' => $path, 'crop' => $crop, 'bytes' => $bytes] = $variant;
                     $this->writeVariant($current, $disk, $path, $bytes, $snapshots[$path] ?? null);
                     $sizes[$name] = $path;
                     $measured = ImageDimensions::fromBytes($bytes);
                     if ($measured !== null) {
                         $dimensions[$name] = ['path' => $path, 'width' => $measured[0], 'height' => $measured[1], 'crop' => $crop];
+                        if (isset($variant['webp'])) {
+                            $webpPath = $variant['webp']['path'];
+                            $this->writeVariant($current, $disk, $webpPath, $variant['webp']['bytes'], $snapshots[$webpPath] ?? null);
+                            $webpSizes[$name] = [...$dimensions[$name], 'path' => $variant['webp']['path']];
+                        }
                     }
                 }
                 // A path may still be used by another size or by the original.
@@ -188,7 +234,7 @@ final class GenerateImageSizes implements ShouldQueue
                         }
                     }
                 }
-                if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => $revision, 'size_dimensions' => $dimensions])->saveQuietly()) {
+                if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => $revision, 'size_dimensions' => $dimensions, 'webp_sizes' => $webpSizes])->saveQuietly()) {
                     throw new RuntimeException('Could not save the image size metadata.');
                 }
             } finally {

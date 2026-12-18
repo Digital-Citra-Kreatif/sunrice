@@ -17,7 +17,7 @@
         "illuminate/process": "^13.0",
         "illuminate/support": "^13.0",
         "inertiajs/inertia-laravel": "^3.0",
-        "intervention/image": "^3.0",
+        "intervention/image": "^3.7",
         "laravel/mcp": "^1.0",
         "league/commonmark": "^2.6",
         "prinsfrank/pdfparser": "^4.9",

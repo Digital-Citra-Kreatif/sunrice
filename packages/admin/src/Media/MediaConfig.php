@@ -151,6 +151,16 @@ final class MediaConfig
         return self::$imageSizeRanks[1];
     }
 
+    public static function webpQuality(): ?int
+    {
+        if (! filter_var(config('sunrice-admin.media.webp.enabled', false), FILTER_VALIDATE_BOOL)) {
+            return null;
+        }
+        $quality = config('sunrice-admin.media.webp.quality', 82);
+
+        return is_numeric($quality) ? max(1, min(100, (int) $quality)) : 82;
+    }
+
     /** Make image sizes on the queue: as `media.queue` says, or (null) whenever jobs don't run in the request anyway. */
     public static function queue(): bool
     {

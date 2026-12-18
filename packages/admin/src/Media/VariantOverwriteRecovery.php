@@ -25,7 +25,7 @@ final class VariantOverwriteRecovery
     private static ?WeakMap $active = null;
 
     /**
-     * @param  array<string, array{path: string, crop: bool, bytes: string}>  $variants
+     * @param  array<array{path: string, bytes: string}>  $variants
      * @param  list<string>  $stale
      * @param  array<string, string>  $introduced
      * @return Plan|null
@@ -33,8 +33,9 @@ final class VariantOverwriteRecovery
     public static function prepare(Media $media, Filesystem $disk, string $next, array $variants, array $stale, array $introduced = []): ?array
     {
         $intended = array_fill_keys($stale, null);
+        $published = $media->files();
         foreach ($variants as ['path' => $path, 'bytes' => $bytes]) {
-            if (in_array($path, $media->sizes, true) && $path !== $media->path) {
+            if (in_array($path, $published, true) && $path !== $media->path) {
                 $intended[$path] = hash('sha256', $bytes);
             }
         }
@@ -187,10 +188,11 @@ final class VariantOverwriteRecovery
             }
         } while (count($reachable) !== $count);
 
+        $published = $media->files();
         $otherClaims = null;
         foreach ($intent['writes'] as $write) {
             $path = $write['path'];
-            if ($path === $media->path || ! in_array($path, $media->sizes, true)) {
+            if ($path === $media->path || ! in_array($path, $published, true)) {
                 throw new RuntimeException("The image size at {$path} is no longer owned by the interrupted overwrite.");
             }
 
