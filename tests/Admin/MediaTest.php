@@ -87,6 +87,17 @@ it('stores an upload under a new name, with its dimensions and image sizes', fun
         ->and($media->url('nope'))->toEndWith($media->path.'?v=1');
 });
 
+it('keeps thumbnail crops proportional without upscaling the original', function (int $width, int $height, int $edge) {
+    $media = upload(UploadedFile::fake()->image('crop.jpg', $width, $height));
+    $thumbnail = Storage::disk('public')->get($media->sizes['thumbnail']);
+
+    expect(array_slice(getimagesizefromstring($thumbnail), 0, 2))->toBe([$edge, $edge])
+        ->and($media->toData()['sizes']['thumbnail'])->toBe(['url' => $media->url('thumbnail'), 'width' => $edge, 'height' => $edge])
+        ->and($media->srcset('thumbnail'))->toContain($media->url('thumbnail').' '.$edge.'w')
+        ->and($media->width)->toBe($width)
+        ->and($media->height)->toBe($height);
+})->with([[138, 82, 82], [400, 200, 200], [600, 400, 300]]);
+
 it('refuses files that could run code, whatever they are called', function () {
     expect(refused(UploadedFile::fake()->createWithContent('shell.php', '<?php echo 1;')))->toContain('.php files can\'t be uploaded')
         ->and(refused(UploadedFile::fake()->createWithContent('page.html', '<html></html>')))->toContain('.html files')

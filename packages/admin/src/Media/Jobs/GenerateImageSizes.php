@@ -105,7 +105,7 @@ final class GenerateImageSizes implements ShouldQueue
             try {
                 $image = clone $source;
                 if ($size['crop'] && $size['width'] !== null && $size['height'] !== null) {
-                    $image->cover($size['width'], $size['height']);
+                    $image->coverDown($size['width'], $size['height']);
                 } else {
                     $image->scaleDown($size['width'], $size['height']);
                 }
