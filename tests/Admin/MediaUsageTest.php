@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Actions\Media\DeleteMedia;
@@ -120,6 +122,71 @@ it('shrinks big images in place, keeps the original and puts it back', function 
     expect([$file->width, $file->height, $file->size])->toBe([3000, 2000, $before])
         ->and(Storage::disk('local')->exists('sunrice-originals/'.$path))->toBeFalse();
 });
+
+it('keeps the original backup when writing a restore fails verification', function (bool $reportsSuccess) {
+    $media = usedFile('photo.jpg', 600, 400);
+    app(OptimizeImage::class)->handle($media, 250, 250, 70);
+    $media->refresh();
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $original = $backupDisk->get($backupPath);
+    $disk = Storage::disk('public');
+    $failingDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $failingDisk->shouldReceive('put')->once()->andReturnUsing(function () use ($disk, $media, $reportsSuccess): bool {
+        $disk->put($media->path, 'incomplete restore');
+
+        return $reportsSuccess;
+    });
+    Storage::set('public', $failingDisk);
+
+    expect(fn () => app(RestoreOriginalImage::class)->handle($media))
+        ->toThrow(RuntimeException::class, 'The restored image could not be verified.');
+    expect($media->fresh()->getAttributes())->toBe($media->getAttributes())
+        ->and($backupDisk->get($backupPath))->toBe($original);
+
+    Storage::set('public', $disk);
+    expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
+        ->and($disk->get($media->path))->toBe($original)
+        ->and($backupDisk->exists($backupPath))->toBeFalse()
+        ->and($media->width)->toBe(600);
+})->with(['false write' => false, 'incomplete write' => true]);
+
+it('keeps an unreadable backup and leaves the optimized image untouched', function () {
+    $media = usedFile('photo.jpg', 600, 400);
+    app(OptimizeImage::class)->handle($media, 250, 250, 70);
+    $media->refresh();
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $backupDisk->put($backupPath, 'unreadable image');
+    $disk = Storage::disk('public');
+    $optimized = $disk->get($media->path);
+
+    expect(fn () => app(RestoreOriginalImage::class)->handle($media))
+        ->toThrow(RuntimeException::class, 'The original image backup could not be read.');
+    expect($media->fresh()->getAttributes())->toBe($media->getAttributes())
+        ->and($disk->get($media->path))->toBe($optimized)
+        ->and($backupDisk->get($backupPath))->toBe('unreadable image');
+});
+
+it('keeps the original backup across a failed save or a caller rollback', function (bool $rejectSave) {
+    $media = usedFile('photo.jpg', 600, 400);
+    app(OptimizeImage::class)->handle($media, 250, 250, 70);
+    $before = $media->refresh()->getAttributes();
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $original = $backupDisk->get($backupPath);
+
+    if ($rejectSave) {
+        Media::updated(fn () => throw new RuntimeException('Cannot save restored metadata.'));
+        expect(fn () => app(RestoreOriginalImage::class)->handle($media))
+            ->toThrow(RuntimeException::class, 'Cannot save restored metadata.');
+    } else {
+        DB::beginTransaction();
+        expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
+            ->and($backupDisk->get($backupPath))->toBe($original);
+        DB::rollBack();
+    }
+
+    expect($media->fresh()->getAttributes())->toBe($before)
+        ->and($backupDisk->get($backupPath))->toBe($original);
+})->with(['failed save' => true, 'caller rollback' => false]);
 
 it('skips what it can\'t make smaller, and forgets the original when replaced', function () {
     $svg = app(UploadMedia::class)->handle(UploadedFile::fake()->createWithContent('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'));
