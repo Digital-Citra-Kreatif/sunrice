@@ -139,6 +139,29 @@ it('shows the site\'s logo in the layout\'s header, named by the site, and the n
         ->and(Content::site()->logoImage()?->id)->toBe($logo->id);
 });
 
+it('links the starter header and not-found action to the configured language homepages', function () {
+    config([
+        'sunrice-cms.locales' => ['en', 'id'],
+        'sunrice-cms.locale_prefixes' => ['en' => 'english', 'id' => 'indonesia'],
+    ]);
+    $pages = Collection::query()->create(['handle' => 'pages', 'title' => 'Pages', 'route' => '/{slug}']);
+    $home = app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($pages, ['title' => 'Welcome']));
+    app(PublishEntry::class)->handle(app(CreateEntry::class)->handle($pages, ['title' => 'About']));
+    app(SiteSettings::class)->fill(['homepage' => $home->entry_id])->save();
+    artisan('vendor:publish', ['--tag' => 'sunrice-cms-templates'])->assertSuccessful();
+
+    foreach (['en' => 'english', 'id' => 'indonesia'] as $locale => $prefix) {
+        $homeUrl = url($prefix);
+        $label = __('Go to the home page', [], $locale);
+        get("/{$prefix}/about")->assertOk()
+            ->assertSee('<a class="site-name" href="'.$homeUrl.'"', false);
+        get("/{$prefix}/missing")->assertNotFound()
+            ->assertSee('<a class="site-name" href="'.$homeUrl.'"', false)
+            ->assertSee('<a href="'.$homeUrl.'">'.$label.'</a>', false);
+        get("/{$prefix}")->assertOk()->assertSee('Welcome');
+    }
+});
+
 it('gives the starter templates\' pages the direction of their language', function () {
     config(['sunrice-cms.locales' => ['en', 'ar']]);
     actingAs(adminUser());
