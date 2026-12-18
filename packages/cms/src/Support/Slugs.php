@@ -44,7 +44,7 @@ final class Slugs
             }
         }
 
-        return trim(Str::limit(implode('', $parts), 190, ''), '-') ?: $fallback;
+        return trim(mb_substr(implode('', $parts), 0, 190, 'UTF-8'), '-') ?: $fallback;
     }
 
     public static function hasCjk(string $value): bool

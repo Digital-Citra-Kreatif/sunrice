@@ -54,7 +54,7 @@ A translation's own slug works once it's live, and the main language's slug then
 
 ### Native Chinese, Japanese and Korean slugs
 
-Set `sunrice-cms.native_cjk_slugs` to `true` to use Chinese, Japanese and Korean characters in new entry and term slugs. Type the characters in the editor, or leave Slug empty to let the CMS use the title. The slug can mix these characters with lowercase ASCII letters, digits and single dashes. Slugs are normalized to NFC before validation and checked within their existing collection or taxonomy and language. Leave percent escapes out of the editor.
+Set `sunrice-cms.native_cjk_slugs` to `true` to use Chinese, Japanese and Korean characters in new entry and term slugs. Type the characters in the editor, or leave Slug empty to let the CMS use the title. The slug can mix these characters with lowercase ASCII letters, digits and single dashes. Title-generated slugs use up to 190 Unicode characters before any collision suffix. Slugs are normalized to NFC before validation and checked within their existing collection or taxonomy and language. Leave percent escapes out of the editor.
 
 Public links and sitemap locations percent-encode the native path segments. Collection patterns, locale prefixes and fixed addresses keep their existing rules. Changing a published entry slug keeps the usual redirects. Existing slugs keep their addresses, even if the option is later turned off.
 

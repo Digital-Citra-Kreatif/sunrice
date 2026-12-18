@@ -127,3 +127,33 @@ it('normalizes manual slugs, rejects collisions and unsafe segments, and redirec
     config(['sunrice-cms.native_cjk_slugs' => false]);
     get($new)->assertOk();
 });
+
+it('routes a 190-character native slug and redirects it after publication of another', function (string $first, string $second) {
+    config([
+        'sunrice-cms.native_cjk_slugs' => true,
+        'sunrice-cms.locales' => ['en', 'id'],
+        'sunrice-cms.locale_prefixes' => ['id' => 'indonesia'],
+    ]);
+    $oldSlug = str_repeat($first, 190);
+    $newSlug = str_repeat($second, 190);
+    $entry = app(CreateEntry::class)->handle($this->blog, ['title' => $oldSlug]);
+    expect($entry->draft_slug)->toBe($oldSlug);
+    app(PublishEntry::class)->handle($entry);
+
+    $old = '/blog/'.rawurlencode($oldSlug);
+    $new = '/blog/'.rawurlencode($newSlug);
+    get($old)->assertOk()->assertSee('<link rel="canonical" href="'.url($old).'">', false);
+    get('/indonesia'.$old)->assertOk();
+
+    actingAs(adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.update', 'cms.entries.publish'));
+    $editor = "/admin/cms/entries/{$entry->entry_id}";
+    put($editor, ['slug' => $newSlug, 'version' => $entry->refresh()->version])->assertSessionHasNoErrors();
+    post("{$editor}/publish")->assertSessionHas('success', 'Published.');
+    auth()->logout();
+
+    expect(Redirect::query()->where('from_path', '/blog/'.$oldSlug)->value('to_url'))->toBe('/blog/'.$newSlug);
+    get($old.'?ref=archive')->assertStatus(301)->assertHeader('Location', $new.'?ref=archive');
+    get('/indonesia'.$old)->assertStatus(301)->assertHeader('Location', '/indonesia'.$new);
+    get($new)->assertOk();
+    get('/indonesia'.$new)->assertOk();
+})->with(['BMP Han' => ['漢', '新'], 'supplementary Han' => ['𠮷', '𠮶']]);
