@@ -311,7 +311,11 @@ it('recovers the original size generation after two regenerations roll back toge
 
     DB::beginTransaction();
     foreach ([130, 160] as $width) {
-        config(['sunrice-admin.media.image_sizes' => ['thumbnail' => [$width, $width, 'crop']]]);
+        $sizes = ['thumbnail' => [$width, $width, 'crop']];
+        if ($width === 160) {
+            $sizes['second-generation-only'] = [180, null];
+        }
+        config(['sunrice-admin.media.image_sizes' => $sizes]);
         $job->handle();
     }
     DB::rollBack();
@@ -320,6 +324,25 @@ it('recovers the original size generation after two regenerations roll back toge
         ->and($media->sizes)->toBe($originalSizes)
         ->and(array_map($disk->get(...), $originalSizes))->toBe($originalBytes)
         ->and($disk->allFiles())->toEqualCanonicalizing($media->files());
+});
+
+it('preserves unrelated bytes that occupied a new size key before delayed rollback cleanup', function () {
+    $media = mediaWithoutImageBytes();
+    $disk = Storage::disk('public');
+    $disk->put($media->path, UploadedFile::fake()->image('photo.jpg', 600, 400)->getContent());
+    $callbacks = DeferredMediaTransactionCallbacks::install();
+    $job = new GenerateImageSizes($media->id);
+    DB::beginTransaction();
+    config(['sunrice-admin.media.image_sizes' => ['new' => [130, null]]]);
+    $job->handle();
+    $target = $media->refresh()->sizes['new'];
+    DB::rollBack();
+    $disk->put($target, 'unrelated bytes');
+
+    $callbacks->flush();
+
+    expect($media->fresh()->sizes)->toBe([])
+        ->and($disk->get($target))->toBe('unrelated bytes');
 });
 
 it('leaves the newer size generation intact when an earlier rollback runs late', function () {
