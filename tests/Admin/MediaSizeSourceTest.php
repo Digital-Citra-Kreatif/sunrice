@@ -427,6 +427,24 @@ it('cleans a verified crashed generation before replacing its source extension',
     $public->assertExists($media->refresh()->files());
 });
 
+it('removes a verified crashed generation before moving its source into the trash', function () {
+    $media = mediaWithoutImageBytes();
+    $public = Storage::disk('public');
+    $original = UploadedFile::fake()->image('photo.jpg', 600, 400)->getContent();
+    $public->put($media->path, $original);
+    $key = 'media/photo-thumbnail.jpg';
+    $variant = UploadedFile::fake()->image('thumbnail.jpg', 200, 200)->getContent();
+    VariantRecovery::prepare($media, $public, [['path' => $key, 'bytes' => $variant]]);
+    $public->put($key, $variant);
+
+    expect($media->delete())->toBeTrue();
+    $public->assertMissing([$media->path, $key]);
+    expect(Storage::disk('sunrice-test-trash')->allFiles())->toBe(['sunrice-media-trash-records/'.$media->id.'/'.$media->path]);
+
+    expect($media->restore())->toBeTrue()->and($public->get($media->path))->toBe($original);
+    $public->assertMissing($key);
+});
+
 it('keeps a reclaimed or modified variant during interrupted generation cleanup', function (bool $reclaimed) {
     $media = mediaWithoutImageBytes();
     $public = Storage::disk('public');
@@ -451,3 +469,21 @@ it('keeps a reclaimed or modified variant during interrupted generation cleanup'
 
     expect($public->get($key))->toBe($bytes);
 })->with(['same bytes now published by a newer generation' => true, 'different unrelated bytes' => false]);
+
+it('keeps exact matching objects on a rebound alias until an interrupted intent is verified', function () {
+    $media = mediaWithoutImageBytes();
+    $old = Storage::disk('public');
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $old, [['path' => $key, 'bytes' => 'exact planned bytes']]);
+    $old->put($key, 'exact planned bytes');
+
+    $rebound = Storage::fake('rebound');
+    $rebound->put($key, 'exact planned bytes');
+    Storage::set('public', $rebound);
+
+    expect(fn () => DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media))))
+        ->toThrow(RuntimeException::class, 'The storage binding changed')
+        ->and($old->get($key))->toBe('exact planned bytes')
+        ->and($rebound->get($key))->toBe('exact planned bytes')
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
+});
