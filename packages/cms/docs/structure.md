@@ -141,6 +141,8 @@ $report->counts();
 
 `import()` throws `StructureImportFailed` (with `$item` and `$errors`) for an invalid item.
 
+If you migrate media from `public` to `archive`, verify the copy at the intended destination key before changing `{"media": "media://public/media/logo.png"}` to `{"media": "media://archive/media/logo.png"}`. If the key also changed, remap both parts. Use a dry run to see any references that still do not resolve. Packaged starters use their own filenames and can install on a different upload disk without editing their references.
+
 A dry run can check content that points at files you'll upload before the real import (a starter's, say): `import($structure, dryRun: true, mediaToCome: ['hero.jpg' => '/path/to/hero.jpg'])` counts each file (by name, with its kind read from the local file) as in the media library, so a required image field set to `{"media": "hero.jpg"}` passes. They stand in for the check only and are rolled back with it; a real import with `mediaToCome` throws `InvalidArgumentException`: upload the files first.
 
 ## Leftovers

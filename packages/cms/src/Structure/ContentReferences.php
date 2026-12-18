@@ -340,14 +340,22 @@ final class ContentReferences
             return $matches->count() === 1 ? $matches->first()?->id : null;
         }
 
-        // Older exports and packaged starters may name a file uploaded here
-        // under a different path. Resolve it only when the name is unique.
-        $name = (string) preg_replace('/^[a-z0-9]{10}-/', '', basename($key));
-        $byName = Media::query()->where('filename', $name);
-        if (preg_match('/^[a-z0-9][a-z0-9.\-]*$/i', $name) === 1) {
-            $byName->orWhere('path', 'like', '%/__________-'.$name);
+        // A starter uses the packaged filename verbatim, even when the name
+        // happens to begin with the library's usual random prefix.
+        $basename = basename($key);
+        if (! str_contains($key, '/')) {
+            $matches = Media::query()->where('filename', $basename)->limit(2)->get(['id']);
+            if ($matches->isNotEmpty()) {
+                return $matches->count() === 1 ? $matches->first()?->id : null;
+            }
         }
-        $matches = $byName->limit(2)->get(['id']);
+
+        // A legacy library path may refer to a file uploaded under a new key.
+        $name = (string) preg_replace('/^[a-z0-9]{10}-/', '', $basename);
+        $suffix = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $name);
+        $matches = Media::query()->where('filename', $name)
+            ->orWhereRaw("path LIKE ? ESCAPE '!'", ['%/__________-'.$suffix])
+            ->limit(2)->get(['id']);
 
         return $matches->count() === 1 ? $matches->first()?->id : null;
     }

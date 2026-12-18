@@ -57,6 +57,41 @@ it('uses disk and path for media references and rejects ambiguous legacy keys', 
     expect((new ContentReferences)->id(Reference::MEDIA, 'hero.jpg'))->toBe($first->id);
 });
 
+it('resolves a unique legacy file name with literal underscores and non-ASCII characters', function () {
+    $file = Media::query()->create(['disk' => 'public', 'path' => 'media/1234567890-café_été.jpg', 'filename' => 'Nom original.jpg', 'mime_type' => 'image/jpeg', 'size' => 10]);
+    $other = $file->replicate()->forceFill(['path' => 'media/abcdefghij-caféXété.jpg', 'filename' => 'different.jpg']);
+    $other->save();
+
+    $references = new ContentReferences;
+    expect($references->id(Reference::MEDIA, 'media/old/zzzzzzzzzz-café_été.jpg'))->toBe($file->id)
+        ->and($references->id(Reference::MEDIA, 'Nom original.jpg'))->toBe($file->id);
+});
+
+it('requires explicit disk remapping to import moved media from a raw structure export', function () {
+    Storage::fake('public');
+    $archive = Storage::fake('archive');
+    config(['sunrice-admin.media.disk' => 'public', 'sunrice-admin.media.queue' => false]);
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('logo.png', 40, 30));
+    $bytes = Storage::disk('public')->get($media->path);
+    app(SaveSettings::class)->handle(new SiteSettings, ['logo' => $media->id]);
+    $export = app(StructureExporter::class)->export(settings: true);
+
+    $archive->put($media->path, $bytes);
+    expect($archive->get($media->path))->toBe($bytes);
+    $media->forceFill(['disk' => 'archive'])->save();
+    app(SaveSettings::class)->handle(new SiteSettings, ['logo' => null]);
+
+    // A similarly named file on the old disk must not take the reference.
+    app(UploadMedia::class)->handle(UploadedFile::fake()->image('logo.png', 60, 30));
+    app(StructureImporter::class)->import($export);
+    expect((new SiteSettings)->logo)->toBeNull();
+
+    $export['settings']['site']['logo'] = ['media' => "media://archive/{$media->path}"];
+    app(StructureImporter::class)->import($export);
+    expect((new SiteSettings)->logo)->toBe($media->id)
+        ->and($archive->get($media->path))->toBe($bytes);
+});
+
 it('stops before importing anything when the file has texts in a language the site lacks, or leaves them out when asked', function () {
     $file = ['sunrice' => 1, 'locales' => ['en', 'id'],
         'blueprints' => [['handle' => 'page', 'title' => 'Page', 'fields' => [['handle' => 'intro', 'type' => 'text', 'translations' => ['id' => ['label' => 'Pembuka']]]]]],

@@ -115,6 +115,9 @@ final class MakeStarter
                 continue;
             }
             $disk = Storage::disk($media->disk);
+            if (! $disk->exists($media->path)) {
+                continue;
+            }
             $bytes = $disk->get($media->path);
             if ($bytes === null) {
                 continue;

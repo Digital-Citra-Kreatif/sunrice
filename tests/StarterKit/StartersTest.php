@@ -262,6 +262,7 @@ it('packages different files that share a relative path and filename', function 
     $secondary = Storage::fake('secondary');
     $iconBytes = UploadedFile::fake()->image('logo.png', 32, 32)->getContent();
     $secondary->put($icon->path, $iconBytes);
+    $logoBytes = Storage::disk($logo->disk)->get($logo->path);
     app(SaveSettings::class)->handle(new SiteSettings, ['name' => 'Different logos', 'logo' => $logo->id, 'icon' => $icon->id]);
 
     $starter = app(MakeStarter::class)->handle('different-logos', $this->made);
@@ -270,8 +271,30 @@ it('packages different files that share a relative path and filename', function 
 
     expect($names)->toHaveCount(2)
         ->and($names[0])->not->toBe($names[1])
-        ->and(file_get_contents("{$this->made}/media/{$names[0]}"))->toBe(Storage::disk($logo->disk)->get($logo->path))
+        ->and(file_get_contents("{$this->made}/media/{$names[0]}"))->toBe($logoBytes)
         ->and(file_get_contents("{$this->made}/media/{$names[1]}"))->toBe($iconBytes);
+
+    Schema::withoutForeignKeyConstraints(function (): void {
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            if (str_starts_with($table, 'sunrice_')) {
+                DB::table($table)->delete();
+            }
+        }
+    });
+    Cache::flush();
+    app()->forgetScopedInstances();
+    $target = Storage::fake('destination');
+    config(['sunrice-admin.media.disk' => 'destination']);
+    app(InstallStarter::class)->handle($starter);
+
+    $site = new SiteSettings;
+    $newLogo = Media::query()->findOrFail($site->logo);
+    $newIcon = Media::query()->findOrFail($site->icon);
+    expect($newLogo->id)->not->toBe($newIcon->id)
+        ->and($newLogo->disk)->toBe('destination')
+        ->and($newIcon->disk)->toBe('destination')
+        ->and($target->get($newLogo->path))->toBe($logoBytes)
+        ->and($target->get($newIcon->path))->toBe($iconBytes);
 });
 
 it('takes the app\'s translation files, the site\'s settings and the files they use, which install on a fresh app', function () {
