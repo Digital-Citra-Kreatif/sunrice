@@ -78,6 +78,7 @@ it('recovers the prior live bytes after a failed save or caller rollback', funct
     $before = $media->refresh()->getAttributes();
     $disk = Storage::disk('public');
     $files = array_map($disk->get(...), $media->files());
+    $thumbnail = $disk->get($media->sizes['thumbnail']);
     [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
     $backup = $backupDisk->get($backupPath);
 
@@ -89,7 +90,7 @@ it('recovers the prior live bytes after a failed save or caller rollback', funct
         DB::beginTransaction();
         expect(app(OptimizeImage::class)->handle($media, 200, 200, 70)['status'])->toBe('optimized')
             ->and($disk->get($media->path))->not->toBe($files[0])
-            ->and($disk->get($media->sizes['thumbnail']))->toBe($files[1]);
+            ->and($disk->get($media->sizes['thumbnail']))->toBe($thumbnail);
         DB::rollBack();
     }
 
