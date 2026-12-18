@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Actions\Media;
 
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaFileWrite;
 
 /**
  * Puts back the original OptimizeImage kept, and deletes the backup
@@ -23,7 +23,10 @@ final class RestoreOriginalImage
     {
         $connection = $media->getConnection();
         $restored = $connection->transaction(function () use ($media, $connection): bool {
-            $media = $media->newQuery()->lockForUpdate()->findOrFail($media->id);
+            $media = MediaFileWrite::lock($media);
+            if ($media === null || $media->trashed()) {
+                return false;
+            }
             [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
             if (! $backupDisk->exists($backupPath)) {
                 return false;
@@ -35,7 +38,9 @@ final class RestoreOriginalImage
             }
 
             $disk = Storage::disk($media->disk);
-            if (! $disk->put($media->path, $original) || $disk->get($media->path) !== $original) {
+            $checksum = hash('sha256', $original);
+            MediaFileWrite::preserve($media, $disk, 'restores');
+            if (! $disk->put($media->path, $original) || MediaFileWrite::checksum($disk, $media->path) !== $checksum) {
                 throw new RuntimeException('The restored image could not be verified.');
             }
             if (! $media->forceFill([
@@ -47,15 +52,24 @@ final class RestoreOriginalImage
                 throw new RuntimeException('The restored image could not be saved.');
             }
 
-            $connection->afterCommit(function () use ($media, $backupDisk, $backupPath): void {
-                $current = $media->fresh();
-                if ($current === null || $current->trashed() || $current->version !== $media->version
-                    || $current->disk !== $media->disk || $current->path !== $media->path) {
-                    return;
-                }
-                GenerateImageSizes::for($current);
-                if (! $backupDisk->delete($backupPath)) {
-                    Log::warning('Sunrice could not remove a restored image backup', ['media' => $media->id, 'path' => $backupPath]);
+            $connection->afterCommit(function () use ($connection, $media, $backupDisk, $backupPath, $checksum): void {
+                $current = $connection->transaction(function () use ($media, $backupDisk, $backupPath, $checksum): ?Media {
+                    $current = MediaFileWrite::lock($media);
+                    if ($current === null || $current->trashed() || $current->version !== $media->version
+                        || $current->disk !== $media->disk || $current->path !== $media->path) {
+                        return null;
+                    }
+                    MediaFileWrite::cleanUp(function () use ($backupDisk, $backupPath, $checksum): void {
+                        $backup = $backupDisk->get($backupPath);
+                        if ($backup !== null && hash('sha256', $backup) === $checksum) {
+                            MediaFileWrite::delete($backupDisk, $backupPath);
+                        }
+                    }, $media, $backupPath);
+
+                    return $current;
+                });
+                if ($current !== null) {
+                    GenerateImageSizes::for($current);
                 }
             });
 

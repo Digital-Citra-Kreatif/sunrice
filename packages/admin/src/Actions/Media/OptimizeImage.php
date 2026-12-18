@@ -12,6 +12,7 @@ use Intervention\Image\ImageManager;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
+use Sunrice\Admin\Media\MediaFileWrite;
 
 /**
  * Shrinks an oversized image and compresses it again, in place: the file
@@ -67,15 +68,30 @@ final class OptimizeImage
             return $result;
         }
 
-        if ($backup) {
-            [$backupDisk, $backupPath] = self::backupLocation($media);
-            // Always the first original: later runs never overwrite it.
-            if (! $backupDisk->exists($backupPath)) {
-                $backupDisk->put($backupPath, $original);
+        $saved = $media->getConnection()->transaction(function () use ($media, $backup, $original, $disk, $encoded, $result): bool {
+            // Restore uses this lock to check ownership and delete the old backup.
+            $current = MediaFileWrite::lock($media);
+            if ($current === null || $current->trashed() || $current->version !== $media->version
+                || $current->disk !== $media->disk || $current->path !== $media->path) {
+                return false;
             }
+
+            if ($backup) {
+                [$backupDisk, $backupPath] = self::backupLocation($current);
+                // Always the first original: later runs never overwrite it.
+                if (! $backupDisk->exists($backupPath)) {
+                    $backupDisk->put($backupPath, $original);
+                }
+            }
+            $disk->put($current->path, $encoded);
+            $current->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $current->version + 1])->save();
+
+            return true;
+        });
+        if (! $saved) {
+            return ['status' => 'skipped', 'reason' => 'the image changed during optimization', 'before' => strlen($original), 'after' => strlen($original), 'width' => $media->width, 'height' => $media->height];
         }
-        $disk->put($media->path, $encoded);
-        $media->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $media->version + 1])->save();
+        $media->refresh();
         GenerateImageSizes::for($media);
 
         return $result;
