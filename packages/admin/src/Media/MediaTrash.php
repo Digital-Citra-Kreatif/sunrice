@@ -16,7 +16,8 @@ use Throwable;
  * each media record, and restoring moves them back. A move is
  * all or nothing: every file is copied first, and the originals are
  * deleted only once all copies are there; if anything fails, what was
- * done is undone and MediaFilesNotMoved is thrown.
+ * done is undone where possible and MediaFilesNotMoved is thrown. A
+ * verified recovery copy remains if the source cannot be recovered.
  *
  * Media::delete() and restore() call it; DeleteMedia forgets both places.
  *
@@ -147,8 +148,9 @@ final class MediaTrash
      */
     private function move(Media $media, Filesystem $from, Filesystem $to, array $pairs, ?string $requiredSource = null): int
     {
-        // Copy every file first: on a failure, delete the copies, and nothing changed.
+        // Verify every copy before removing anything from the source disk.
         $copied = [];
+        $created = [];
         try {
             foreach ($pairs as $source => $target) {
                 if (! $from->exists($source)) {
@@ -160,35 +162,55 @@ final class MediaTrash
 
                     continue; // moved already (or missing)
                 }
-                self::copy($from, $to, $source, $target);
-                $copied[$source] = $target;
+                $checksum = MediaFileWrite::checksum($from, $source);
+                if ($to->exists($target)) {
+                    if (MediaFileWrite::checksum($to, $target) !== $checksum) {
+                        throw new MediaFilesNotMoved("The destination already contains different bytes at {$target}.");
+                    }
+                } else {
+                    $created[] = $target;
+                    self::copy($from, $to, $source, $target, $checksum);
+                }
+                $copied[$source] = ['target' => $target, 'checksum' => $checksum];
             }
         } catch (Throwable $e) {
-            self::quietly(fn () => $to->delete(array_values($copied)));
+            foreach ($created as $target) {
+                MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($to, $target), $media, $target);
+            }
             throw $this->failed($media, $e);
         }
 
-        // Then delete the originals: on a failure, put back those deleted.
-        $deleted = [];
+        // A failed delete may already have removed the object.
         try {
-            foreach ($copied as $source => $target) {
-                if (! $from->delete($source) && $from->exists($source)) {
+            foreach (array_keys($copied) as $source) {
+                if (! $from->delete($source) || $from->exists($source)) {
                     throw new MediaFilesNotMoved("Couldn't delete {$source}.");
                 }
-                $deleted[$source] = $target;
             }
         } catch (Throwable $e) {
-            foreach ($deleted as $source => $target) {
-                self::quietly(fn () => self::copy($to, $from, $target, $source));
+            foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
+                MediaFileWrite::cleanUp(function () use ($from, $to, $source, $target, $checksum, $created): void {
+                    if (! $from->exists($source)) {
+                        if (MediaFileWrite::checksum($to, $target) !== $checksum) {
+                            throw new MediaFilesNotMoved("Couldn't verify the recovery copy at {$target}.");
+                        }
+                        self::copy($to, $from, $target, $source, $checksum);
+                    }
+                    if (MediaFileWrite::checksum($from, $source) !== $checksum) {
+                        throw new MediaFilesNotMoved("Couldn't verify the recovered file at {$source}.");
+                    }
+                    if (in_array($target, $created, true)) {
+                        MediaFileWrite::delete($to, $target);
+                    }
+                }, $media, $target);
             }
-            self::quietly(fn () => $to->delete(array_values($copied)));
             throw $this->failed($media, $e);
         }
 
         return count($copied);
     }
 
-    private static function copy(Filesystem $from, Filesystem $to, string $source, string $target): void
+    private static function copy(Filesystem $from, Filesystem $to, string $source, string $target, string $checksum): void
     {
         $stream = $from->readStream($source);
         if (! is_resource($stream)) {
@@ -199,17 +221,8 @@ final class MediaTrash
         } finally {
             fclose($stream);
         }
-        if (! $written || $to->size($target) !== $from->size($source)) {
+        if (! $written || MediaFileWrite::checksum($to, $target) !== $checksum) {
             throw new MediaFilesNotMoved("Couldn't write {$target}.");
-        }
-    }
-
-    private static function quietly(callable $undo): void
-    {
-        try {
-            $undo();
-        } catch (Throwable) {
-            // Undoing as much as can be: the first error is the one reported.
         }
     }
 

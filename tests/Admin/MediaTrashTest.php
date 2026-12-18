@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -325,4 +327,82 @@ it('doesn\'t put back on the public disk the sizes a queued job makes for a tras
     (new GenerateImageSizes($media->id))->handle();
     expect(Storage::disk('public')->allFiles())->toBe([])
         ->and(Media::withTrashed()->findOrFail($media->id)->sizes)->toBe([]);
+});
+
+it('retains a verified private recovery copy when undoing a failed trash move also fails', function (bool $deleteThrowsAfterRemoving, bool $writeBackFails) {
+    Log::spy();
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$public->getDriver(), $public->getAdapter(), $public->getConfig()])->makePartial();
+    if ($deleteThrowsAfterRemoving) {
+        $faulty->shouldReceive('delete')->once()->with($media->path)->andReturnUsing(function (string $path) use ($public): never {
+            $public->delete($path);
+
+            throw new RuntimeException('The disk disconnected after removing the original.');
+        });
+    } else {
+        $faulty->shouldReceive('delete')->once()->with($media->files()[1])->andReturnFalse();
+    }
+    if ($writeBackFails) {
+        $faulty->shouldReceive('writeStream')->with($media->path, Mockery::type('resource'))->andReturnFalse();
+    }
+    Storage::set('public', $faulty);
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse();
+    if ($writeBackFails) {
+        $recoveryPath = inTrash($media)[0];
+        expect($trash->get($recoveryPath))->toBe($original);
+        $public->assertMissing($media->path);
+        Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media file write', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $recoveryPath,
+        ))->once();
+
+        Storage::set('public', $public);
+        $public->put($media->path, $original);
+        expect($media->delete())->toBeTrue()
+            ->and($trash->get($recoveryPath))->toBe($original);
+        $public->assertMissing($media->files());
+    } else {
+        expect($public->get($media->path))->toBe($original)
+            ->and($trash->allFiles())->toBe([]);
+    }
+})->with([
+    'cannot write back after a later deletion fails' => [false, true],
+    'deletion throws after removing the object' => [true, false],
+    'deletion and writeback both fail' => [true, true],
+]);
+
+it('rejects a same-length corrupt trash copy before deleting any original bytes', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $target = inTrash($media)[0];
+    $previous = array_map($public->get(...), $media->files());
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('writeStream')->once()->with($target, Mockery::type('resource'))
+        ->andReturnUsing(fn (string $path, $stream): bool => $trash->put($path, str_repeat('x', strlen(stream_get_contents($stream)))));
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and(array_map($public->get(...), $media->files()))->toBe($previous)
+        ->and($trash->allFiles())->toBe([]);
+});
+
+it('keeps an earlier recovery copy when the source has different bytes at the same key', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $target = inTrash($media)[0];
+    $original = $public->get($media->path);
+    $trash->put($target, $original);
+    $public->put($media->path, 'unrelated bytes');
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($public->get($media->path))->toBe('unrelated bytes')
+        ->and($trash->get($target))->toBe($original);
 });

@@ -21,6 +21,8 @@ Older trash remains under `media.trash_directory` (`sunrice-media-trash/` by def
 
 Moving to trash requires an original on the record's configured disk. A missing disk name or original stops the move, and restore requires its original disk binding. A blank trash disk setting uses `local`. Do not name either disk `0`, because Laravel treats it as the application's default disk. If an alias has been rebound, a different object at the same key also passes the existence check. Verify its bytes against a trusted inventory or backup before retrying.
 
+Moves verify the SHA-256 digest of each copied file before removing it from the source disk. If a move fails and a file cannot be put back, the destination copy is retained and its key is logged as `recovery_path`. Restore the verified bytes to the original disk and key before retrying. A retry refuses to overwrite a destination containing different bytes.
+
 When the media disk is a local disk served through a link in `filesystems.links` that doesn't exist (`php artisan storage:link` wasn't run), the page tells those who may upload, since files' links lead nowhere until it is.
 
 Turn the page off with `$panel->mediaLibrary(false)`; the library still works from code.
