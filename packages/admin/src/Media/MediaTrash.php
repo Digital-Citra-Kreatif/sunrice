@@ -40,7 +40,7 @@ final class MediaTrash
      *
      * @throws MediaFilesNotMoved
      */
-    public function hide(Media $media): int
+    public function hide(Media $media, bool $recoverOnRollback = false): int
     {
         try {
             $source = $this->mediaDisk($media);
@@ -49,7 +49,7 @@ final class MediaTrash
             throw $this->failed($media, $e);
         }
 
-        return $this->move($media, $source, $trash, $this->paths($media), requiredSource: $media->path);
+        return $this->move($media, $source, $trash, $this->paths($media), requiredSource: $media->path, recoverOnRollback: $recoverOnRollback);
     }
 
     /**
@@ -59,7 +59,7 @@ final class MediaTrash
      *
      * @throws MediaFilesNotMoved
      */
-    public function reveal(Media $media): int
+    public function reveal(Media $media, bool $recoverOnRollback = false): int
     {
         try {
             $trash = Storage::disk(MediaConfig::trashDisk());
@@ -69,7 +69,7 @@ final class MediaTrash
             throw $this->failed($media, $e);
         }
 
-        return $this->move($media, $trash, $destination, array_flip($paths), requiredSource: $paths[$media->path], restoring: true);
+        return $this->move($media, $trash, $destination, array_flip($paths), requiredSource: $paths[$media->path], restoring: true, recoverOnRollback: $recoverOnRollback);
     }
 
     private function mediaDisk(Media $media): Filesystem
@@ -147,7 +147,7 @@ final class MediaTrash
      *
      * @throws MediaFilesNotMoved
      */
-    private function move(Media $media, Filesystem $from, Filesystem $to, array $pairs, string $requiredSource, bool $restoring = false): int
+    private function move(Media $media, Filesystem $from, Filesystem $to, array $pairs, string $requiredSource, bool $restoring = false, bool $recoverOnRollback = false): int
     {
         // Verify every copy before removing anything from the source disk.
         $copied = [];
@@ -222,7 +222,35 @@ final class MediaTrash
             throw $this->failed($media, $e);
         }
 
+        if ($recoverOnRollback) {
+            $this->recoverOnRollback($media, $from, $to, $copied, $created, $restoring);
+        }
+
         return count($copied);
+    }
+
+    /**
+     * @param  array<string, array{target: string, checksum: string}>  $copied
+     * @param  array<string, array{source: string, checksum: string}>  $created
+     */
+    private function recoverOnRollback(Media $media, Filesystem $from, Filesystem $to, array $copied, array $created, bool $restoring): void
+    {
+        $media = clone $media;
+        $media->getConnection()->afterRollBack(function () use ($media, $from, $to, $copied, $created, $restoring): void {
+            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $restoring): void {
+                if ($current === null || $current->version !== $media->version
+                    || $current->disk !== $media->disk || $current->path !== $media->path
+                    || $current->getRawOriginal($current->getDeletedAtColumn()) !== $media->getRawOriginal($media->getDeletedAtColumn())
+                    || $current->files() !== $media->files()) {
+                    return;
+                }
+
+                foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
+                    $removeCopy = $restoring || isset($created[$target]);
+                    MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, $removeCopy, $restoring), $media, $target);
+                }
+            });
+        });
     }
 
     private function undoCopy(Media $media, Filesystem $from, Filesystem $to, string $source, string $target, string $checksum, bool $removeCopy, bool $restoring): void

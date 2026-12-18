@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Media\DeleteMedia;
+use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Actions\Media\TrashMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
@@ -18,6 +20,7 @@ use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\MediaFilesNotMoved;
 use Sunrice\Admin\Media\MediaUsages;
 use Sunrice\Admin\Panel;
+use Sunrice\Tests\Admin\Fixtures\DeferredMediaTransactionCallbacks;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\delete;
@@ -59,6 +62,128 @@ it('takes a trashed file and all its sizes offline, and restores every one to it
         ->and(Storage::disk('local')->allFiles())->toBe([])
         ->and($media->fresh()?->url('medium'))->toBe($media->url('medium')); // the same links
 });
+
+it('rolls file moves back when a caller rolls back a trash or restore', function (string $direction) {
+    $media = trashable();
+    $files = $media->files();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $contents = array_map($public->get(...), $files);
+    $trashPaths = inTrash($media);
+    if ($direction === 'legacy restore') {
+        $trashPaths = array_map(fn (string $path): string => "sunrice-media-trash/{$path}", $files);
+        foreach ($trashPaths as $index => $trashPath) {
+            $private->put($trashPath, $contents[$index]);
+        }
+        $public->delete($files);
+        $media->forceFill(['deleted_at' => now()])->save();
+    } elseif ($direction === 'restore') {
+        $media->delete();
+    }
+
+    DB::beginTransaction();
+    if ($direction === 'trash') {
+        $media->delete();
+        $public->assertMissing($files);
+        $private->assertExists($trashPaths);
+    } else {
+        $media->restore();
+        $private->assertMissing($trashPaths);
+        expect(array_map($public->get(...), $files))->toBe($contents);
+    }
+    DB::rollBack();
+
+    expect($media->fresh()->trashed())->toBe($direction !== 'trash');
+    if ($direction === 'trash') {
+        expect(array_map($public->get(...), $files))->toBe($contents);
+        $private->assertMissing($trashPaths);
+    } else {
+        $public->assertMissing($files);
+        expect(array_map($private->get(...), $trashPaths))->toBe($contents);
+        expect($media->restore())->toBeTrue()
+            ->and($media->fresh()->trashed())->toBeFalse()
+            ->and(array_map($public->get(...), $files))->toBe($contents);
+    }
+})->with(['trash', 'restore', 'legacy restore']);
+
+it('keeps every file offline when model restore is vetoed', function () {
+    $media = trashable();
+    $media->delete();
+    $private = Storage::disk('local');
+    $trashPaths = inTrash($media);
+    $contents = array_map($private->get(...), $trashPaths);
+    Media::restoring(fn (): false => false);
+
+    expect($media->restore())->toBeFalse()
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and(array_map($private->get(...), $trashPaths))->toBe($contents);
+    Storage::disk('public')->assertMissing($media->files());
+});
+
+it('reverses two trash moves and a restore when the enclosing transaction rolls back', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $contents = array_map($public->get(...), $media->files());
+
+    DB::beginTransaction();
+    expect($media->delete())->toBeTrue()
+        ->and($media->restore())->toBeTrue()
+        ->and($media->delete())->toBeTrue();
+    DB::rollBack();
+
+    expect($media->fresh()->trashed())->toBeFalse()
+        ->and(array_map($public->get(...), $media->files()))->toBe($contents)
+        ->and($private->allFiles())->toBe([]);
+});
+
+it('keeps the newer replacement when trash rollback cleanup is delayed', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $callbacks = DeferredMediaTransactionCallbacks::install();
+
+    DB::beginTransaction();
+    expect($media->delete())->toBeTrue();
+    DB::rollBack();
+    $public->assertMissing($media->files());
+    expect($media->fresh()->trashed())->toBeFalse();
+
+    $callbacks->defer = false;
+    $file = UploadedFile::fake()->image('new.jpg', 420, 400);
+    app(ReplaceMedia::class)->handle($media->fresh(), $file);
+    $media->refresh();
+    $replacement = array_map($public->get(...), $media->files());
+
+    $callbacks->flush();
+
+    expect($media->fresh()->version)->toBe(2)
+        ->and($public->get($media->path))->toBe($file->getContent())
+        ->and(array_map($public->get(...), $media->files()))->toBe($replacement);
+});
+
+it('rolls files back when a model listener fails after the row is soft deleted or restored', function (bool $restoring) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $contents = array_map($public->get(...), $files);
+    $reject = fn (): never => throw new RuntimeException('The media listener failed.');
+
+    if ($restoring) {
+        $media->delete();
+        Media::restored($reject);
+        expect(fn () => $media->restore())->toThrow(RuntimeException::class, 'The media listener failed.')
+            ->and($media->fresh()->trashed())->toBeTrue()
+            ->and(array_map($private->get(...), inTrash($media)))->toBe($contents);
+        $public->assertMissing($files);
+    } else {
+        Media::softDeleted($reject);
+        expect(fn () => $media->delete())->toThrow(RuntimeException::class, 'The media listener failed.')
+            ->and($media->fresh()->trashed())->toBeFalse()
+            ->and(array_map($public->get(...), $files))->toBe($contents);
+        $private->assertMissing(inTrash($media));
+    }
+})->with(['trash' => false, 'restore' => true]);
 
 it('keeps them on the private local disk by default, or the disk and folder configured', function () {
     $config = require dirname(__DIR__, 2).'/packages/admin/config/sunrice-admin.php';
