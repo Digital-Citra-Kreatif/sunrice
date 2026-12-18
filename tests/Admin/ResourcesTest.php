@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\ViewErrorBag;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panel;
@@ -328,6 +330,39 @@ it('keeps imported heading levels, marks and tables in saved Admin rich text', f
     put($url, ['name' => $product->name, 'description' => $html])->assertSessionHasNoErrors();
     expect($product->refresh()->description)->toBe($saved);
     get("{$url}/edit")->assertInertia(fn (Assert $page) => $page->where('values.description', $saved));
+});
+
+it('keeps resource validation errors without flashing large Inertia form input', function () {
+    catalogUser('view', 'create', 'update');
+    $product = product(['description' => '<p>Saved body</p>']);
+    $tooLong = '<p>'.str_repeat('x', RichText::MAX_LENGTH).'</p>';
+
+    put("/admin/shop/catalog/{$product->id}", ['name' => $product->name, 'description' => $tooLong], ['X-Inertia' => 'true'])
+        ->assertSessionHasErrors('description')
+        ->assertSessionMissing('_old_input');
+    expect($product->refresh()->description)->toBe('<p>Saved body</p>');
+
+    post('/admin/shop/catalog', ['name' => 'New', 'sku' => 'NEW', 'description' => $tooLong], ['X-Inertia' => 'true'])
+        ->assertSessionHasErrors('description')
+        ->assertSessionMissing('_old_input');
+
+    put("/admin/shop/catalog/{$product->id}", ['name' => $product->name, 'description' => $tooLong])
+        ->assertSessionHasErrors('description')
+        ->assertSessionHasInput('description', $tooLong);
+});
+
+it('preserves old input on an unrelated successful resource redirect', function () {
+    catalogUser('view', 'update');
+    $product = product();
+    test()->withSession([
+        'errors' => (new ViewErrorBag)->put('default', new MessageBag(['other' => 'Another form failed.'])),
+        '_old_input' => ['other' => 'Earlier input'],
+    ]);
+
+    put("/admin/shop/catalog/{$product->id}", ['name' => 'Updated description', 'description' => '<p>New</p>'], ['X-Inertia' => 'true'])
+        ->assertRedirect()
+        ->assertSessionHasInput('other', 'Earlier input');
+    expect($product->refresh()->description)->toBe('<p>New</p>');
 });
 
 it('filters by several values of an options filter, comma-separated or as a list, and single values still work', function () {

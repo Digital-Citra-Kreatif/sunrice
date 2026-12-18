@@ -21,6 +21,8 @@
 - Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails.
 
+- Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
+
 ## 0.8.17 (2026-12-16)
 
 - **CMS site `GET`/`HEAD` requests no longer overwrite concurrent session writes.** Previously `Sunrice\Cms\Site\StartSessionWhenNeeded` delegated every request with an existing session cookie directly to Laravel's `StartSession`, which unconditionally wrote its initial in-memory session snapshot back at the end of the request—erasing concurrent writes such as intended redirect URLs or flash messages saved while a slow page render, filter fetch, or background XHR was in flight. For `GET` and `HEAD` requests with an existing session cookie, `StartSessionWhenNeeded` now skips saving when nothing persistent changed (with a periodic touch every quarter of `session.lifetime` so browsing-only visitors stay signed in), and otherwise reloads the latest session from storage, applies only the request's own diff while preserving concurrent writes and concurrent flash data, and avoids resurrecting concurrently invalidated sessions.
