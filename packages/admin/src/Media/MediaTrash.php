@@ -29,8 +29,10 @@ use WeakMap;
  */
 final class MediaTrash
 {
-    /** @var WeakMap<Connection, array<int, array<string, Closure(Media, Filesystem, array<string, string>): bool>>>|null */
-    private static ?WeakMap $pendingRestores = null;
+    /**
+     * @var WeakMap<Connection, array<int, array<string, array{recover: Closure(Media, Filesystem, array<string, string>): bool}|array{disk: Filesystem, files: array<string, string>}>>>|null
+     */
+    private static ?WeakMap $pendingMoves = null;
 
     /** Legacy trash location for a media path. */
     public static function path(string $path): string
@@ -261,26 +263,39 @@ final class MediaTrash
     {
         $media = clone $media;
         $connection = $media->getConnection();
-        self::$pendingRestores ??= new WeakMap;
-        $pending = self::$pendingRestores[$connection] ?? [];
-        // A subsequent re-trash can land at the exact key the first restore
-        // needs on rollback. Share only the snapshots from this connection's
-        // still-pending restore, and clear the registration on settlement.
-        $earlierRestores = $pending[$media->id] ?? [];
+        self::$pendingMoves ??= new WeakMap;
+        $pending = self::$pendingMoves[$connection] ?? [];
+        $earlierRestores = [];
+        $temporary = [];
+        foreach ($pending[$media->id] ?? [] as $move) {
+            if (isset($move['recover'])) {
+                $earlierRestores[] = $move['recover'];
+            } elseif ($restoring && $move['disk'] === $from) {
+                $temporary = array_replace($temporary, $move['files']);
+            }
+        }
+        // A restore can need the bytes a subsequent re-trash replaces, and
+        // a later restore can reuse keys an earlier trash created.
         $firstSource = array_key_first($snapshots);
         $token = $firstSource === null ? null : $snapshots[$firstSource];
         if ($token !== null) {
-            $pending[$media->id][$token] = fn (Media $current, Filesystem $trash, array $written): bool => $this->recoverReTrash($media, $current, $from, $trash, $copied, $snapshots, $written);
-            self::$pendingRestores[$connection] = $pending;
+            $pending[$media->id][$token] = ['recover' => fn (Media $current, Filesystem $trash, array $written): bool => $this->recoverReTrash($media, $current, $from, $trash, $copied, $snapshots, $written)];
+        } elseif (! $restoring && $created !== []) {
+            $token = Str::uuid()->toString();
+            $pending[$media->id][$token] = [
+                'disk' => $to,
+                'files' => array_map(fn (array $entry): string => $entry['checksum'], $created),
+            ];
         }
+        self::$pendingMoves[$connection] = $pending;
 
         $connection->afterCommit(function () use ($connection, $media, $from, $snapshots, $token): void {
-            self::clearRestore($connection, $media->id, $token);
+            self::clearPendingMove($connection, $media->id, $token);
             $this->discardSnapshots($media, $from, $snapshots);
         });
-        $connection->afterRollBack(function () use ($connection, $media, $from, $to, $copied, $created, $snapshots, $restoring, $earlierRestores, $token): void {
-            self::clearRestore($connection, $media->id, $token);
-            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $snapshots, $restoring, $earlierRestores): void {
+        $connection->afterRollBack(function () use ($connection, $media, $from, $to, $copied, $created, $snapshots, $restoring, $earlierRestores, $temporary, $token): void {
+            self::clearPendingMove($connection, $media->id, $token);
+            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $from, $to, $copied, $created, $snapshots, $restoring, $earlierRestores, $temporary): void {
                 if (! $restoring && $current?->trashed()) {
                     foreach ($earlierRestores as $recover) {
                         if ($recover($current, $to, array_map(fn (array $entry): string => $entry['checksum'], $created))) {
@@ -290,7 +305,7 @@ final class MediaTrash
                 }
                 if ($current === null || $current->version > $media->version || $current->disk !== $media->disk
                     || $current->getRawOriginal($current->getDeletedAtColumn()) !== $media->getRawOriginal($media->getDeletedAtColumn())) {
-                    $this->discardDuplicateSnapshots($media, $from, $to, $copied, $snapshots);
+                    $this->discardDuplicateSnapshots($media, $from, $to, $copied, $snapshots, $current, $temporary);
 
                     return;
                 }
@@ -322,19 +337,22 @@ final class MediaTrash
         });
     }
 
-    private static function clearRestore(Connection $connection, int $id, ?string $token): void
+    private static function clearPendingMove(Connection $connection, int $id, ?string $token): void
     {
-        if ($token !== null && self::$pendingRestores !== null) {
-            $pending = self::$pendingRestores[$connection] ?? [];
-            unset($pending[$id][$token]);
-            if (($pending[$id] ?? []) === []) {
-                unset($pending[$id]);
-            }
-            if ($pending === []) {
-                unset(self::$pendingRestores[$connection]);
-            } else {
-                self::$pendingRestores[$connection] = $pending;
-            }
+        $moves = self::$pendingMoves;
+        if ($token === null || $moves === null) {
+            return;
+        }
+
+        $pending = $moves[$connection] ?? [];
+        unset($pending[$id][$token]);
+        if (($pending[$id] ?? []) === []) {
+            unset($pending[$id]);
+        }
+        if ($pending === []) {
+            unset($moves[$connection]);
+        } else {
+            $moves[$connection] = $pending;
         }
     }
 
@@ -393,12 +411,24 @@ final class MediaTrash
     /**
      * @param  array<string, array{target: string, checksum: string}>  $copied
      * @param  array<string, string>  $snapshots
+     * @param  array<string, string>  $temporary
      */
-    private function discardDuplicateSnapshots(Media $media, Filesystem $from, Filesystem $to, array $copied, array $snapshots): void
+    private function discardDuplicateSnapshots(Media $media, Filesystem $from, Filesystem $to, array $copied, array $snapshots, ?Media $current = null, array $temporary = []): void
     {
         foreach ($snapshots as $source => $snapshot) {
             ['target' => $target, 'checksum' => $checksum] = $copied[$source];
-            MediaFileWrite::cleanUp(function () use ($from, $to, $source, $target, $snapshot, $checksum): void {
+            MediaFileWrite::cleanUp(function () use ($media, $current, $temporary, $from, $to, $source, $target, $snapshot, $checksum): void {
+                // A caller can trash and restore an unpublished replacement or
+                // size generation. Its restore snapshot is temporary too.
+                if ($current !== null && ! $current->trashed() && $current->disk === $media->disk
+                    && ($temporary[$source] ?? null) === $checksum
+                    && ($current->version < $media->version || ($current->version === $media->version
+                        && $target !== $current->path && $current->size_revision !== $media->size_revision))
+                    && (! in_array($target, $current->files(), true) || $to->exists($target))) {
+                    MediaFileWrite::delete($from, $snapshot);
+
+                    return;
+                }
                 if (($from->exists($source) && MediaFileWrite::checksum($from, $source) === $checksum)
                     || ($to->exists($target) && MediaFileWrite::checksum($to, $target) === $checksum)) {
                     MediaFileWrite::delete($from, $snapshot);
