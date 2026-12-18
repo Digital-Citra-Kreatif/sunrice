@@ -50,6 +50,8 @@ php artisan sunrice:optimize-images --restore            # put the originals bac
 
 The first original of each image is kept on `optimize.backup_disk` (the private `local` disk, so it's not reachable by URL) under `backup_directory`; later runs never overwrite it, `--restore` puts it back, and replacing or deleting the file deletes it. `--no-backup` (or `backup => false`) keeps no originals. In code: `OptimizeImage` and `RestoreOriginalImage`.
 
+Optimization verifies a new backup before changing the live image, and verifies the optimized bytes before saving its dimensions and version. If you replace and then optimize a file in the same transaction, the backup contains the replacement's bytes. Optimization uses the private trash disk for a temporary recovery copy, including with `--no-backup`. A failed optimization or database rollback restores the previous bytes. If that recovery write also fails, the verified copy stays available at the path recorded in the application log.
+
 Restoring verifies the bytes on the media disk and keeps the original backup until the database commits. When the optimized file exists, the private trash disk holds a temporary copy so a failed restore or database rollback can put its bytes back. When a restore recreates a missing file, rollback removes the new copy. If the media disk also rejects a recovery write, both private copies remain available and the application log records the recovery path.
 
 ## Events
