@@ -182,7 +182,7 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                         );
                     })}
                     {canMove && (media.data.length > 0 && (folders.length > 0 || path.length > 0)) && (
-                        <span className="ml-auto text-xs text-muted-foreground">{t('Drag files onto a folder to move them.')}</span>
+                        <span className="ms-auto hidden text-xs text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:inline">{t('Drag files onto a folder to move them.')}</span>
                     )}
                 </nav>
             )}
@@ -275,7 +275,14 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                                 </button>
                                 {(can.update || can.delete) && (
                                     <Checkbox checked={checked} onCheckedChange={(value) => toggle(item.id, value === true)} aria-label={t('Select :title', { title: item.title || item.filename })}
-                                        className={cn('absolute top-2 left-2 bg-background', !checked && selected.length === 0 && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')} />
+                                        className={cn(
+                                            'absolute start-2 top-2 bg-background',
+                                            // A 20px face inside the full 44px touch control.
+                                            'pointer-coarse:size-[44px] pointer-coarse:rounded-none pointer-coarse:border-0 pointer-coarse:bg-transparent! pointer-coarse:shadow-none',
+                                            'pointer-coarse:before:pointer-events-none pointer-coarse:before:absolute pointer-coarse:before:inset-[12px] pointer-coarse:before:rounded-[4px] pointer-coarse:before:border pointer-coarse:before:border-foreground/60 pointer-coarse:before:bg-background',
+                                            'pointer-coarse:data-[state=checked]:before:border-primary pointer-coarse:data-[state=checked]:before:bg-primary pointer-coarse:[&_[data-slot=checkbox-indicator]]:relative',
+                                            !checked && selected.length === 0 && '[@media(hover:hover)_and_(pointer:fine)]:not-group-hover:not-focus-visible:opacity-0',
+                                        )} />
                                 )}
                             </div>
                         );
