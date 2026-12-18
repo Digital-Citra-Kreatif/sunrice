@@ -5,6 +5,10 @@ import { TextSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
+import { Highlight } from '@tiptap/extension-highlight';
+import { Subscript } from '@tiptap/extension-subscript';
+import { Superscript } from '@tiptap/extension-superscript';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import Image from '@tiptap/extension-image';
 import {
     AlignCenter, AlignLeft, AlignRight, ArrowRight, Bold, Code, ExternalLink, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, Minus, Quote, Redo2,
@@ -146,9 +150,24 @@ const LinkTarget = Extension.create({
     },
 });
 
+// Match HTML's column limit and avoid unbounded spans in pasted tables.
+const cellSpan = (name: 'colspan' | 'rowspan') => ({
+    default: 1,
+    parseHTML: (element: HTMLElement) => {
+        const span = Number(element.getAttribute(name));
+        return Number.isInteger(span) && span > 0 ? Math.min(span, 1000) : 1;
+    },
+});
+const cellAttributes = { colspan: cellSpan('colspan'), rowspan: cellSpan('rowspan') };
+const RichTableCell = TableCell.extend({ addAttributes: () => cellAttributes });
+const RichTableHeader = TableHeader.extend({ addAttributes: () => cellAttributes });
+const RichTable = Table.extend({
+    renderHTML: () => ['table', ['tbody', 0]],
+});
+
 /**
  * The rich text editor (TipTap): the formatting the servers keep when they
- * clean the HTML (headings, lists, quotes, code, links, library images).
+ * clean the HTML (including imported headings, tables and semantic marks).
  * Loaded on demand through RichTextEditor in rich-text.tsx.
  */
 export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false }: RichTextEditorProps) {
@@ -160,9 +179,11 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
     const [baseline] = React.useState(() => richTextBaseline(value));
     const editor = useEditor({
         extensions: [
-            StarterKit.configure({ heading: { levels: [2, 3, 4] },
+            StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] },
                 // No rel="nofollow" (TipTap's default) unless chosen in the link menu: the servers add rel="noopener noreferrer" themselves.
                 link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: null, target: null } } }),
+            RichTable, TableRow, RichTableHeader, RichTableCell,
+            Highlight, Subscript, Superscript,
             LinkTarget,
             LibraryImage,
         ],

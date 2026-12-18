@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Editing or pasting rich text keeps heading levels, tables with header and merged cells, and subscript, superscript and highlights in the panel and CMS.
 - Ordered lists in rich text keep their starting number when saved in the panel or CMS and when published on the site.
 
 - The starter header and 404 page link to the homepage under its configured language prefix. Sites with published templates can build the home link from `Sunrice\Cms\Support\Locales::prefix(Locales::current())`, using `/` when the prefix is empty.
