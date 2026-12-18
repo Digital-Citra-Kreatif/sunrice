@@ -63,11 +63,23 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
     const [moving, setMoving] = React.useState(false);
     const [dragging, setDragging] = React.useState(false);
     const fileInput = React.useRef<HTMLInputElement>(null);
+    const detailsTrigger = React.useRef<HTMLButtonElement>(null);
+    const typeFilter = React.useRef<HTMLButtonElement>(null);
     const { uploads, add, clear } = useUploads(folder?.id ?? null, upload);
 
     React.useEffect(() => setSelected([]), [media.data]);
     const open = media.data.find((item) => item.id === openId) ?? null;
     const canUpload = can.upload && !query.trash;
+
+    const returnDetailsFocus = (event: Event) => {
+        const trigger = detailsTrigger.current;
+        detailsTrigger.current = null;
+        const target = trigger?.isConnected ? trigger : typeFilter.current;
+        if (target) {
+            event.preventDefault();
+            target.focus({ preventScroll: target === trigger });
+        }
+    };
 
     const visit = (changes: Partial<MediaQuery>) => {
         const next = { ...query, ...changes };
@@ -147,7 +159,7 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                 <SearchInput className="sm:w-72 sm:max-w-none" value={query.search} onSearch={(search) => visit({ search })}
                     aria-label={t('Search media')} placeholder={t('Search everywhere…')} />
                 <Select value={query.type ?? ALL} onValueChange={(value) => visit({ type: value === ALL ? null : (value as MediaQuery['type']) })}>
-                    <SelectTrigger aria-label={t('Type')} className="w-36"><SelectValue /></SelectTrigger>
+                    <SelectTrigger ref={typeFilter} aria-label={t('Type')} className="w-36"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value={ALL}>{t('All types')}</SelectItem>
                         {types().map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
@@ -262,7 +274,11 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                         return (
                             <div key={item.id} style={{ '--i': i } as React.CSSProperties} draggable={canMove} onDragStart={(event) => dragFiles(event, item.id)}
                                 className={cn('sunrice-row-in group relative overflow-hidden rounded-lg border bg-card transition-[transform,box-shadow,border-color] duration-200 ease-out-quart hover:-translate-y-0.5 hover:border-border hover:shadow-card', checked && 'ring-2 ring-primary')}>
-                                <button type="button" className="block w-full text-left" onClick={() => setOpenId(item.id)} aria-label={t('Open :title', { title: item.title || item.filename })}>
+                                <button type="button" className="block w-full text-left" aria-label={t('Open :title', { title: item.title || item.filename })}
+                                    onClick={(event) => {
+                                        detailsTrigger.current = event.currentTarget;
+                                        setOpenId(item.id);
+                                    }}>
                                     <div className="flex aspect-square items-center justify-center bg-muted">
                                         {item.thumbnail
                                             ? <img src={item.thumbnail} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
@@ -308,7 +324,8 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                 </div>
             )}
 
-            <MediaDetails item={open} can={can} accept={upload.accept} locales={locales} mainLocale={mainLocale} onClose={() => setOpenId(null)} />
+            <MediaDetails item={open} can={can} accept={upload.accept} locales={locales} mainLocale={mainLocale}
+                onClose={() => setOpenId(null)} onCloseAutoFocus={returnDetailsFocus} />
             <FolderDialog state={folderDialog} parentId={folder?.id ?? null} onClose={() => setFolderDialog(null)} />
             <MoveDialog open={moving} tree={tree} onClose={() => setMoving(false)} onMove={(folderId) => { bulk('move', { folder_id: folderId }); setMoving(false); }} />
         </div>

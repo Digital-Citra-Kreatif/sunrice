@@ -29,10 +29,10 @@ interface Props {
 }
 
 /** A file's preview, details and actions, in a side sheet. */
-export function MediaDetails({ item, can, accept, locales = [], mainLocale = null, onClose }: Props) {
+export function MediaDetails({ item, can, accept, locales = [], mainLocale = null, onClose, onCloseAutoFocus }: Props & { onCloseAutoFocus: (event: Event) => void }) {
     return (
         <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
-            <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+            <SheetContent className="w-full overflow-y-auto sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 {item && <Details key={item.id} item={item} can={can} accept={accept} locales={locales} mainLocale={mainLocale} onClose={onClose} />}
             </SheetContent>
         </Sheet>

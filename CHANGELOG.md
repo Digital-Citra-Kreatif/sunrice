@@ -46,6 +46,7 @@
 
 - Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
 - Media selection is visible on touch screens and uses a larger tap target. The drag-to-folder hint appears when the primary pointer supports precise hovering.
+- Closing Media details returns keyboard focus to the selected tile or to the media type filter when the tile was removed.
 
 ## 0.8.17 (2026-12-16)
 
