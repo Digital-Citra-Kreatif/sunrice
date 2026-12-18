@@ -6,6 +6,7 @@ namespace Sunrice\Admin\Media;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
@@ -125,6 +126,8 @@ final class VariantRecovery
     /** Reconcile interrupted writes only while holding this record's row lock. */
     public static function recover(Media $media): void
     {
+        VariantOverwriteRecovery::recover($media);
+
         $private = Storage::disk(MediaConfig::trashDisk());
         $pending = self::$pending[$media->getConnection()] ?? [];
         $groups = [];
@@ -140,14 +143,7 @@ final class VariantRecovery
                 throw new RuntimeException("Could not verify the unpublished image size intent at {$key}.");
             }
             $disk = Storage::disk($manifest['disk']);
-            $config = self::configuration($disk, $manifest['disk']);
-            if (is_array($config) && ($disk instanceof LocalFilesystemAdapter || ($config['driver'] ?? null) === 'local') && is_string($config['root'] ?? null)
-                && (! is_dir($config['root']) || ! is_readable($config['root']))) {
-                throw new RuntimeException("The storage root is unavailable for the unpublished size intent at {$key}.");
-            }
-            if ($manifest['binding'] !== self::binding($disk, $manifest['disk'])) {
-                throw new RuntimeException("The storage binding changed for the unpublished size intent at {$key}.");
-            }
+            self::verifyBinding($disk, $manifest['disk'], $manifest['binding'], $key);
             $ext = strtolower(pathinfo($manifest['source'], PATHINFO_EXTENSION)) ?: 'jpg';
             $base = substr($manifest['source'], 0, -(strlen($ext) + 1)).'-';
             $name = $manifest['disk'];
@@ -173,7 +169,19 @@ final class VariantRecovery
         }
     }
 
-    private static function binding(Filesystem $disk, string $name): string
+    public static function verifyBinding(Filesystem $disk, string $name, string $binding, string $key): void
+    {
+        $config = self::configuration($disk, $name);
+        if (is_array($config) && ($disk instanceof LocalFilesystemAdapter || ($config['driver'] ?? null) === 'local') && is_string($config['root'] ?? null)
+            && (! is_dir($config['root']) || ! is_readable($config['root']))) {
+            throw new RuntimeException("The storage root is unavailable for the image size intent at {$key}.");
+        }
+        if ($binding !== self::binding($disk, $name)) {
+            throw new RuntimeException("The storage binding changed for the image size intent at {$key}.");
+        }
+    }
+
+    public static function binding(Filesystem $disk, string $name): string
     {
         return self::fingerprint(self::configuration($disk, $name));
     }
@@ -203,18 +211,7 @@ final class VariantRecovery
             return;
         }
 
-        // Distinct aliases can share a root or bucket. Count their published
-        // claims before removing an object from this physical binding.
-        $binding = self::binding($disk, $name);
-        $aliases = [$name];
-        $configured = config('filesystems.disks');
-        foreach (is_array($configured) ? $configured : [] as $alias => $description) {
-            if (is_string($alias) && $alias !== $name && self::fingerprint($description) === $binding) {
-                $aliases[] = $alias;
-            }
-        }
-
-        $query = $media->newQuery()->withTrashed()->useWritePdo()->whereIn('disk', $aliases)->select(['id', 'path', 'sizes']);
+        $query = self::claims($media, $disk, $name);
         foreach ($query->cursor() as $owner) {
             $files = array_diff_key($files, array_flip($owner->files()));
             if ($files === []) {
@@ -233,6 +230,22 @@ final class VariantRecovery
                 throw new RuntimeException("Could not remove the unpublished size at {$path}.");
             }
         }
+    }
+
+    /** @return Builder<Media> */
+    public static function claims(Media $media, Filesystem $disk, string $name): Builder
+    {
+        // Distinct aliases can share a root or bucket.
+        $binding = self::binding($disk, $name);
+        $aliases = [$name];
+        $configured = config('filesystems.disks');
+        foreach (is_array($configured) ? $configured : [] as $alias => $description) {
+            if (is_string($alias) && $alias !== $name && self::fingerprint($description) === $binding) {
+                $aliases[] = $alias;
+            }
+        }
+
+        return $media->newQuery()->withTrashed()->useWritePdo()->whereIn('disk', $aliases)->select(['id', 'path', 'sizes']);
     }
 
     private static function directory(Media $media): string

@@ -23,6 +23,7 @@ use Sunrice\Admin\Media\MediaFileWrite;
 use Sunrice\Admin\Media\MediaImage;
 use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
+use Sunrice\Admin\Media\VariantOverwriteRecovery;
 use Sunrice\Admin\Media\VariantRecovery;
 use Throwable;
 use WeakMap;
@@ -82,7 +83,7 @@ final class GenerateImageSizes implements ShouldQueue
                 }
             });
         } catch (Throwable $e) {
-            throw new MediaSizeWriteFailed('Unpublished image sizes could not be recovered.', previous: $e);
+            throw new MediaSizeWriteFailed('Interrupted image size writes could not be recovered.', previous: $e);
         }
         if ($media->trashed() || ! $media->isResizable()) {
             return false;
@@ -155,11 +156,19 @@ final class GenerateImageSizes implements ShouldQueue
             if ($intent !== null) {
                 VariantRecovery::track($current, $intent);
             }
+            $overwrite = null;
             try {
+                $revision = Str::uuid()->toString();
+                $stalePaths = array_values(array_unique(array_diff($current->sizes, array_column($variants, 'path'), [$current->path])));
+                $overwrite = VariantOverwriteRecovery::prepare($current, $disk, $revision, $variants, $stalePaths);
+                if ($overwrite !== null) {
+                    VariantOverwriteRecovery::track($current, $overwrite['key']);
+                }
+                $snapshots = $overwrite['snapshots'] ?? [];
                 $sizes = [];
                 $dimensions = [];
                 foreach ($variants as $name => ['path' => $path, 'crop' => $crop, 'bytes' => $bytes]) {
-                    $this->writeVariant($current, $disk, $path, $bytes);
+                    $this->writeVariant($current, $disk, $path, $bytes, $snapshots[$path] ?? null);
                     $sizes[$name] = $path;
                     $measured = ImageDimensions::fromBytes($bytes);
                     if ($measured !== null) {
@@ -167,19 +176,22 @@ final class GenerateImageSizes implements ShouldQueue
                     }
                 }
                 // A path may still be used by another size or by the original.
-                foreach (array_unique(array_diff($current->sizes, $sizes, [$current->path])) as $stale) {
+                foreach ($stalePaths as $stale) {
                     if ($disk->exists($stale)) {
-                        MediaFileWrite::preserve($current, $disk, 'variants', path: $stale, matchSizeRevision: true);
+                        MediaFileWrite::preserve($current, $disk, 'variants', path: $stale, matchSizeRevision: true, snapshot: $snapshots[$stale] ?? null);
                         MediaFileWrite::delete($disk, $stale);
                         if ($disk->exists($stale)) {
                             throw new RuntimeException("Could not remove image size {$stale}.");
                         }
                     }
                 }
-                if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString(), 'size_dimensions' => $dimensions])->saveQuietly()) {
+                if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => $revision, 'size_dimensions' => $dimensions])->saveQuietly()) {
                     throw new RuntimeException('Could not save the image size metadata.');
                 }
             } finally {
+                if ($overwrite !== null) {
+                    VariantOverwriteRecovery::settle($current, $overwrite['key']);
+                }
                 if ($intent !== null) {
                     VariantRecovery::settle($current, $intent);
                 }
@@ -193,14 +205,15 @@ final class GenerateImageSizes implements ShouldQueue
         });
     }
 
-    private function writeVariant(Media $media, Filesystem $disk, string $path, string $bytes): void
+    /** @param array{path: string, checksum: string}|null $snapshot */
+    private function writeVariant(Media $media, Filesystem $disk, string $path, string $bytes, ?array $snapshot): void
     {
         $existing = $disk->exists($path);
         $connection = $media->getConnection();
         $key = $media->id.':'.spl_object_id($disk).':'.$path;
         $publication = self::$newPaths[$connection][$key] ?? null;
         if ($existing) {
-            MediaFileWrite::preserve($media, $disk, 'variants', path: $path, matchSizeRevision: true);
+            MediaFileWrite::preserve($media, $disk, 'variants', path: $path, matchSizeRevision: true, snapshot: $snapshot);
         } elseif ($publication === null) {
             $publication = $this->trackNewPath($media, $disk, $path, $key);
         }

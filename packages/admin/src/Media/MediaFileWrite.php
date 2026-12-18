@@ -20,8 +20,11 @@ final class MediaFileWrite
     /** @var WeakMap<Connection, array<string, array<string, PreservedMediaBackup>>>|null */
     private static ?WeakMap $pendingBackups = null;
 
-    /** @return bool whether there was a file to preserve */
-    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null, bool $matchSizeRevision = false, bool $restoreTrashedBackup = false): bool
+    /**
+     * @param  array{path: string, checksum: string}|null  $snapshot
+     * @return bool whether there was a file to preserve
+     */
+    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null, bool $matchSizeRevision = false, bool $restoreTrashedBackup = false, ?array $snapshot = null): bool
     {
         $media = clone $media;
         $path ??= $media->path;
@@ -36,8 +39,8 @@ final class MediaFileWrite
         }
 
         $recoveryDisk = Storage::disk(MediaConfig::trashDisk());
-        $recoveryPath = MediaConfig::trashDirectory().'/'.$directory.'/'.Str::uuid();
-        $mediaChecksum = self::checksum($disk, $path);
+        $recoveryPath = $snapshot['path'] ?? MediaConfig::trashDirectory().'/'.$directory.'/'.Str::uuid();
+        $mediaChecksum = $snapshot['checksum'] ?? self::checksum($disk, $path);
         try {
             self::copy($disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum);
         } catch (Throwable $e) {
@@ -53,12 +56,12 @@ final class MediaFileWrite
         if ($backup !== null) {
             self::rememberBackupRecovery($connection, $key, $recoveryPath, $backup);
         }
-        $connection->afterRollBack(function () use ($connection, $key, $media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $restoreTrashedBackup, $backup, $matchSizeRevision): void {
+        $connection->afterRollBack(function () use ($connection, $key, $media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $restoreTrashedBackup, $backup, $matchSizeRevision, $snapshot): void {
             if ($backup !== null) {
                 self::forgetBackupRecovery($connection, $key, $recoveryPath);
             }
             $insideTransaction = $connection->transactionLevel() > 0;
-            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $restoreTrashedBackup, $backup, $matchSizeRevision, $insideTransaction): void {
+            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $restoreTrashedBackup, $backup, $matchSizeRevision, $insideTransaction, $snapshot): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
                 if (! $restoreTrashedBackup && self::ownsVersion($current, $media, $matchSizeRevision)) {
@@ -78,14 +81,18 @@ final class MediaFileWrite
                         self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
                     }
                 }
-                self::delete($recoveryDisk, $recoveryPath);
+                if ($snapshot === null) {
+                    self::delete($recoveryDisk, $recoveryPath);
+                }
             }, $recoveryPath);
         });
-        $connection->afterCommit(function () use ($connection, $key, $media, $recoveryDisk, $recoveryPath, $backup): void {
+        $connection->afterCommit(function () use ($connection, $key, $media, $recoveryDisk, $recoveryPath, $backup, $snapshot): void {
             if ($backup !== null) {
                 self::forgetBackupRecovery($connection, $key, $recoveryPath);
             }
-            self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media, $recoveryPath);
+            if ($snapshot === null) {
+                self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media, $recoveryPath);
+            }
         });
 
         return true;
@@ -218,7 +225,7 @@ final class MediaFileWrite
         }
     }
 
-    private static function copy(Filesystem $from, string $source, Filesystem $to, string $target, string $checksum): void
+    public static function copy(Filesystem $from, string $source, Filesystem $to, string $target, string $checksum): void
     {
         $stream = $from->readStream($source);
         if (! is_resource($stream)) {

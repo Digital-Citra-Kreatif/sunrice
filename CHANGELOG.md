@@ -54,6 +54,7 @@
 - Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - Rich-text image alignment controls show the actual wrapping side in right-to-left content. Existing images keep their alignment presets.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails. Uploads, replacements and restores record the displayed dimensions of EXIF-rotated JPEGs. GD also rotates and mirrors JPEG derivatives when the native EXIF reader is unavailable.
+- Retrying interrupted size regeneration restores previously published variants from verified private copies before writing a new generation.
 - Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image. Retrying interrupted optimization reconciles the verified media state and its generated sizes.
 - Rolling back an optimized upload removes its verified temporary copies and any backup created for that upload.
 
