@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- CMS rich text now supports audience blocks and a members-only divider through the optional `ContentAudience` policy. Republish both Admin and CMS assets. Use hydrated values for public templates and exports.
+## 0.8.20 (2026-12-18)
+
+- With a plugin that supplies `ContentAudience`, editors can select who sees a section of rich text or add a paywall divider for the rest of the article.
+- Public search and field-derived metadata omit audience blocks and content after the divider. Use hydrated values in public templates and exports because raw model data still contains the full text.
+- Update Admin and CMS together, run `php artisan sunrice:assets` and reload open editors. Clear cached pages before enabling restrictions.
 
 ## 0.8.19 (2026-12-18)
 
