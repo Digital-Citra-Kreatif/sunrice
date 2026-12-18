@@ -19,6 +19,7 @@
 - Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified.
 - Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes. Admin and CMS policies can allow explicitly trusted media origins when the library contains files from multiple public disks.
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
+- Resource edit forms refuse to overwrite a record that changed after the form opened, including models without timestamps. Unsaved edits remain visible so they can be copied before reloading.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.

@@ -21,6 +21,7 @@ use Sunrice\Admin\Actions\Resources\SaveRecord;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Preferences\Preferences;
+use Sunrice\Admin\Resources\EditVersion;
 use Sunrice\Admin\Resources\Forms\RelationSelect;
 use Sunrice\Admin\Resources\ListQuery;
 use Sunrice\Admin\Resources\RegisteredResource;
@@ -179,7 +180,18 @@ final class ResourceController
         $model = $this->find($resource, $record);
         $this->authorize($request, $resource, 'update', $model);
 
-        $changed = app(SaveRecord::class)->handle($resource, $model, $request->all(), 'edit');
+        $save = app(SaveRecord::class);
+        $version = $request->headers->get(EditVersion::HEADER);
+        if ($version === null) {
+            $changed = $save->handle($resource, $model, $request->all(), 'edit');
+        } else {
+            [$model, $changed] = $save->updateFromEditor($resource, $model, $request->all(), $version, function () use ($request, $resource, $record): Model {
+                $current = $this->find($resource, $record);
+                $this->authorize($request, $resource, 'update', $current);
+
+                return $current;
+            });
+        }
         $this->activity->updated($resource->key(), $model, $resource->class::title($model), $changed);
 
         return back()->with('success', __(':label saved.', ['label' => Say::it($resource->class::singularLabel())]));
@@ -383,16 +395,14 @@ final class ResourceController
         $operation = $record === null ? 'create' : 'edit';
         $sections = $resource->form()->toSections($operation, $record);
 
-        $values = [];
-        foreach ($resource->form()->fields($operation, $record) as $field) {
-            $values[$field->name] = $field->formValue($record);
-        }
+        $values = EditVersion::values($resource->form()->fields($operation, $record), $record);
 
         return Inertia::render('Resources/Edit', [
             'resource' => $this->describe($resource),
             'record' => $record === null ? null : ['id' => $record->getKey(), 'key' => $resource->recordKeyOf($record), 'title' => $resource->class::title($record)],
             'sections' => $sections,
             'values' => $values,
+            'editVersion' => $record === null ? null : EditVersion::of($resource, $record, $values),
             'can' => ['delete' => $record !== null && $resource->allows($this->user(), 'delete', $record)],
             // A row action keyed "delete" (with its questions) is the edit page's Delete too.
             'deleteAction' => $record === null ? null : $this->deleteAction($resource, $record)?->toArray($record),

@@ -146,6 +146,27 @@ it('validates input from the fields', function () {
     expect(Product::query()->count())->toBe(1);
 });
 
+it('keeps a newer rich text edit when a stale catalog form submits all of its values', function () {
+    $product = product(['description' => '<p>Original</p>']);
+    actingAs(adminUser(Panel::ACCESS, 'shop.catalog.update'));
+    $url = "/admin/shop/catalog/{$product->id}";
+    $oldVersion = get("{$url}/edit")->assertOk()->viewData('page')['props']['editVersion'];
+    $currentVersion = get("{$url}/edit")->assertOk()->viewData('page')['props']['editVersion'];
+
+    put($url, ['name' => $product->name, 'description' => '<p>New copy</p>'], ['X-Sunrice-Edit-Version' => $currentVersion])->assertSessionHasNoErrors();
+    put($url, ['name' => 'Stale tab name', 'description' => '<p>Original</p>'], ['X-Inertia' => 'true', 'X-Sunrice-Edit-Version' => $oldVersion])
+        ->assertSessionHasErrors('X-Sunrice-Edit-Version')
+        ->assertSessionMissing('_old_input');
+
+    expect($product->refresh()->description)->toBe('<p>New copy</p>')
+        ->and($product->name)->not->toBe('Stale tab name');
+
+    $fresh = get("{$url}/edit")->assertOk()->viewData('page')['props'];
+    put($url, ['name' => 'Fresh tab name', 'description' => $fresh['values']['description']], ['X-Sunrice-Edit-Version' => $fresh['editVersion']])->assertSessionHasNoErrors();
+    expect($product->refresh()->name)->toBe('Fresh tab name')
+        ->and($product->description)->toBe('<p>New copy</p>');
+});
+
 it('edits a record, ignoring its own value for unique fields', function () {
     $product = product(['sku' => 'KEEP', 'released_on' => '2026-05-06']);
     shopUser('view', 'update');

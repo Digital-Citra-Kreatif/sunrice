@@ -941,5 +941,6 @@
     "Select all": "Pilih semua",
     "Select all shown": "Pilih semua yang tampil",
     ":count of :total": ":count dari :total",
-    "Clear filters": "Bersihkan filter"
+    "Clear filters": "Bersihkan filter",
+    "This record changed after you opened it. Copy your edits before reloading to see the saved record.": "Data ini berubah setelah Anda membukanya. Salin perubahan Anda sebelum memuat ulang untuk melihat data yang tersimpan."
 }
