@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Actions\Media\TrashMedia;
 use Sunrice\Admin\Actions\Media\UpdateMedia;
@@ -41,6 +43,71 @@ it('keeps generated WebP descriptors accurate after the config changes, without 
     expect($media->srcset())->toContain($medium.' 672w')->toContain($large.' 360w')
         ->and($media->toData()['sizes']['medium'])->toBe(['url' => $medium, 'width' => 672, 'height' => 410])
         ->and($media->thumbnail())->toBe($large);
+});
+
+it('keeps populated legacy rows responsive across the upgrade and opt-in repair', function () {
+    $connection = 'media_dimensions_upgrade_fixture';
+    config(["database.connections.{$connection}" => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
+    $migrations = dirname(__DIR__, 2).'/packages/admin/database/migrations/';
+    $initial = require $migrations.'2026_01_01_000003_create_sunrice_media_tables.php';
+    $revision = require $migrations.'2026_01_01_000012_add_sunrice_media_size_revision.php';
+    $dimensions = require $migrations.'2026_01_01_000013_record_sunrice_image_size_dimensions.php';
+    $disk = Storage::disk('public');
+    $variants = ['medium' => 'media/legacy-medium.jpg', 'large' => 'media/legacy-large.jpg'];
+    $files = ['media/legacy.jpg', ...array_values($variants)];
+    foreach ([[2400, 1200], [800, 400], [1600, 800]] as $index => [$width, $height]) {
+        $disk->put($files[$index], UploadedFile::fake()->image('photo.jpg', $width, $height)->getContent());
+    }
+    $bytes = array_map($disk->get(...), $files);
+
+    try {
+        DB::usingConnection($connection, function () use ($initial, $revision, $dimensions, $variants, $disk, $files, $bytes): void {
+            Schema::clearResolvedInstance('db.schema');
+            $initial->up();
+            $revision->up();
+            $id = DB::table('sunrice_media')->insertGetId([
+                'disk' => 'public', 'path' => $files[0], 'filename' => 'legacy.jpg', 'mime_type' => 'image/jpeg',
+                'width' => 2400, 'height' => 1200, 'size' => strlen($bytes[0]), 'sizes' => json_encode($variants),
+            ]);
+
+            $dimensions->up();
+            $media = Media::query()->findOrFail($id);
+            $medium = $media->url('medium');
+            $expected = $medium.' 800w, '.$media->url('large').' 1600w, '.$media->url().' 2400w';
+            $urlOnly = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+            $urlOnly->shouldNotReceive('get', 'readStream', 'exists');
+            Storage::set('public', $urlOnly);
+            expect($media->size_dimensions)->toBeNull()
+                ->and($media->srcset())->toBe($expected)
+                ->and($media->toData()['sizes']['medium'])->toBe(['url' => $medium, 'width' => 800, 'height' => 400]);
+
+            Storage::set('public', $disk);
+            artisan('sunrice:media-sizes', ['--measure' => true, '--id' => [$id]])->assertSuccessful();
+            expect($media->refresh()->size_dimensions['medium']['width'])->toBe(800)
+                ->and($media->srcset())->toBe($expected)
+                ->and($media->toData()['sizes']['medium'])->toBe(['url' => $medium, 'width' => 800, 'height' => 400])
+                ->and(array_map($disk->get(...), $media->files()))->toBe($bytes);
+
+            $dimensions->down();
+            expect(Schema::hasColumn('sunrice_media', 'size_dimensions'))->toBeFalse()
+                ->and(Media::query()->findOrFail($id)->srcset())->toBe($expected);
+        });
+    } finally {
+        Schema::clearResolvedInstance('db.schema');
+        DB::purge($connection);
+    }
+});
+
+it('remeasures a matching crop without classifying it as a fit', function () {
+    config(['sunrice-admin.media.image_sizes' => ['square' => [300, 300, 'crop']]]);
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('square.jpg', 700, 700));
+    expect($media->size_dimensions['square']['crop'])->toBeTrue();
+    config(['sunrice-admin.media.image_sizes' => ['square' => [300, 300, 'fit']]]);
+
+    artisan('sunrice:media-sizes', ['--measure' => true, '--id' => [$media->id]])->assertSuccessful();
+    expect($media->refresh()->size_dimensions['square']['crop'])->toBeTrue()
+        ->and($media->srcset())->not->toContain($media->url('square'))
+        ->and($media->srcset('square'))->toContain($media->url('square').' 300w');
 });
 
 it('reports a missing file during measurement without publishing partial measurements', function () {
@@ -146,4 +213,10 @@ it('uses measured sizes and ignores measurements for an earlier variant path', f
         'sizes' => ['medium' => ['url' => $url('media/b-medium.jpg', 2), 'width' => null, 'height' => null]],
         'srcset' => $url('media/a.jpg', 2).' 2400w',
     ])->and($media->thumbnail())->toBe($url('media/b-medium.jpg', 2));
+
+    $media->forceFill(['size_dimensions' => null]);
+    expect($media->toData('id'))->toMatchArray([
+        'sizes' => ['medium' => ['url' => $url('media/b-medium.jpg', 2), 'width' => 1200, 'height' => 800]],
+        'srcset' => $url('media/b-medium.jpg', 2).' 1200w, '.$url('media/a.jpg', 2).' 2400w',
+    ]);
 });

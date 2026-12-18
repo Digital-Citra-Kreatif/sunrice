@@ -262,7 +262,7 @@ class Media extends Model
         $ranks = MediaConfig::imageSizeRanks();
         $candidates = [];
         foreach (array_keys($sizes) as $name) {
-            $candidates[$name] = [$this->measuredSize($name)['width'] ?? PHP_INT_MAX, $ranks[$name] ?? PHP_INT_MAX, $name];
+            $candidates[$name] = [$this->responsiveSize($name)['width'] ?? PHP_INT_MAX, $ranks[$name] ?? PHP_INT_MAX, $name];
         }
         asort($candidates);
 
@@ -283,16 +283,16 @@ class Media extends Model
         if (! $this->isResizable()) {
             return '';
         }
-        $names = $sizes !== [] ? $sizes : array_keys($this->sizePaths());
+        $names = $sizes !== [] ? $sizes : array_keys($this->sizeMeasurements() ?? MediaConfig::imageSizes());
         $url = $this->urls();
         $originalWidth = $this->width;
         // The original first: a size as wide as it is the same picture.
         $candidates = $originalWidth === null ? [] : [$originalWidth => $url($this->path).' '.$originalWidth.'w'];
         foreach ($names as $name) {
-            $measured = $this->measuredSize($name);
-            if ($measured !== null && ($sizes !== [] || ! $measured['crop'])) {
-                $width = $measured['width'];
-                $candidates[$width] ??= $url($measured['path']).' '.$width.'w';
+            $size = $this->responsiveSize($name);
+            if ($size !== null && $size['width'] !== null && ($sizes !== [] || ! $size['crop'])) {
+                $width = $size['width'];
+                $candidates[$width] ??= $url($size['path']).' '.$width.'w';
             }
         }
         ksort($candidates);
@@ -300,13 +300,59 @@ class Media extends Model
         return implode(', ', $candidates);
     }
 
-    /** @return array{path: string, width: int, height: int, crop: bool}|null */
-    private function measuredSize(string $name): ?array
+    /** @return array<string, array{path: string, width: int, height: int, crop: bool}>|null */
+    private function sizeMeasurements(): ?array
     {
-        $dimensions = $this->decoded('size_dimensions', fn (): array => $this->size_dimensions ?? []);
-        $size = $dimensions[$name] ?? null;
+        return $this->decoded('size_dimensions', fn (): ?array => $this->size_dimensions);
+    }
 
-        return $size !== null && $size['path'] === ($this->sizePaths()[$name] ?? null) ? $size : null;
+    /** @return array{path: string, width: int|null, height: int|null, crop: bool}|null */
+    private function responsiveSize(string $name): ?array
+    {
+        $path = $this->sizePaths()[$name] ?? null;
+        if ($path === null) {
+            return null;
+        }
+
+        $measurements = $this->sizeMeasurements();
+        if ($measurements !== null) {
+            $size = $measurements[$name] ?? null;
+
+            return $size !== null && $size['path'] === $path ? $size : null;
+        }
+
+        // Legacy rows retain the previous estimates until explicitly measured.
+        $config = MediaConfig::imageSizes()[$name] ?? null;
+        if ($config === null) {
+            return null;
+        }
+        [$width, $height] = self::dimensions($config, $this->width, $this->height);
+
+        return ['path' => $path, 'width' => $width, 'height' => $height, 'crop' => $config['crop']];
+    }
+
+    /**
+     * How wide and high a size (its configuration, null: none) of an
+     * original this wide and high comes out (null: unknown).
+     *
+     * @param  array{width: int|null, height: int|null, crop: bool}|null  $size
+     * @return array{0: int|null, 1: int|null}
+     */
+    private static function dimensions(?array $size, ?int $width, ?int $height): array
+    {
+        if ($size === null) {
+            return [null, null];
+        }
+        if ($size['crop']) {
+            return [$size['width'], $size['height']];
+        }
+        if ($width === null || $height === null || $width < 1 || $height < 1) {
+            return [$size['width'], null];
+        }
+        // Scaled down to fit, never up.
+        $factor = min(1, $size['width'] === null ? 1 : $size['width'] / $width, $size['height'] === null ? 1 : $size['height'] / $height);
+
+        return [max(1, (int) round($width * $factor)), max(1, (int) round($height * $factor))];
     }
 
     /**
@@ -350,8 +396,8 @@ class Media extends Model
         [$width, $height] = [$this->width, $this->height];
         $url = $this->urls();
         foreach ($names as $name) {
-            $measured = $this->measuredSize($name);
-            $sizes[$name] = ['url' => $url($paths[$name]), 'width' => $measured['width'] ?? null, 'height' => $measured['height'] ?? null];
+            $size = $this->responsiveSize($name);
+            $sizes[$name] = ['url' => $url($paths[$name]), 'width' => $size['width'] ?? null, 'height' => $size['height'] ?? null];
         }
         $image = $this->isImage();
 

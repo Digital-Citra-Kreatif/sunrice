@@ -106,7 +106,7 @@ it('measures a legacy JPEG and its actual variants without modifying their bytes
     $sizeUrl = $media->url('portrait');
     $media->forceFill(['width' => 820, 'height' => 500, 'size_dimensions' => null])->save();
     config(['sunrice-admin.media.image_sizes' => ['portrait' => [null, 300]]]);
-    expect($media->srcset())->not->toContain('portrait')
+    expect($media->srcset())->toContain($sizeUrl.' 492w')
         ->and($media->url('portrait'))->toBe($sizeUrl);
 
     artisan('sunrice:media-sizes', ['--measure' => true, '--id' => [$media->id]])

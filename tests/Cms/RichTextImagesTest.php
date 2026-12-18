@@ -43,18 +43,11 @@ beforeEach(function () {
 function richImage(string $mime = 'image/jpeg', ?array $sizes = null, ?int $width = 2400, ?int $height = 1600, string $name = 'photo'): Media
 {
     $name .= '-'.uniqid();
-    $sizes ??= ['thumbnail' => "media/{$name}-thumbnail.jpg", 'medium' => "media/{$name}-medium.jpg", 'large' => "media/{$name}-large.jpg"];
-    $dimensions = [];
-    foreach (['thumbnail' => [300, 300, true], 'medium' => [800, 533, false], 'large' => [1600, 1067, false]] as $size => [$w, $h, $crop]) {
-        if (isset($sizes[$size])) {
-            $dimensions[$size] = ['path' => $sizes[$size], 'width' => $w, 'height' => $h, 'crop' => $crop];
-        }
-    }
 
     return Media::query()->create([
         'disk' => 'public', 'path' => "media/{$name}.jpg", 'filename' => "{$name}.jpg", 'mime_type' => $mime, 'size' => 1,
         'width' => $width, 'height' => $height,
-        'sizes' => $sizes, 'size_dimensions' => $dimensions,
+        'sizes' => $sizes ?? ['thumbnail' => "media/{$name}-thumbnail.jpg", 'medium' => "media/{$name}-medium.jpg", 'large' => "media/{$name}-large.jpg"],
     ]);
 }
 

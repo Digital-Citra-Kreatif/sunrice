@@ -30,13 +30,16 @@ final class MeasureMediaSizes
                 $disk = Storage::disk($current->disk);
                 [$width, $height] = self::measure($disk, $current->path);
                 $sizes = [];
+                $measurements = $current->size_dimensions;
                 foreach ($current->sizes as $name => $path) {
                     [$sizeWidth, $sizeHeight] = self::measure($disk, $path);
                     // A historic size's crop setting is unknown. Only offer
                     // proportional candidates automatically, allowing pixel rounding.
                     $sameAspect = abs($sizeWidth - $width * $sizeHeight / $height) <= 1
                         || abs($sizeHeight - $height * $sizeWidth / $width) <= 1;
-                    $sizes[$name] = ['path' => $path, 'width' => $sizeWidth, 'height' => $sizeHeight, 'crop' => ! $sameAspect];
+                    $known = $measurements[$name] ?? null;
+                    $crop = $known !== null && $known['path'] === $path ? $known['crop'] : ! $sameAspect;
+                    $sizes[$name] = ['path' => $path, 'width' => $sizeWidth, 'height' => $sizeHeight, 'crop' => $crop];
                 }
                 if (! $current->forceFill(['width' => $width, 'height' => $height, 'size_dimensions' => $sizes])->save()) {
                     throw new RuntimeException('The media measurements could not be saved.');
