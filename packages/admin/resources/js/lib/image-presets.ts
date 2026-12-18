@@ -15,6 +15,13 @@ export const IMAGE_ALIGNMENTS = ['left', 'center', 'right', 'full'] as const;
 export type ImageWidth = (typeof IMAGE_WIDTHS)[number];
 export type ImageAlignment = (typeof IMAGE_ALIGNMENTS)[number];
 
+/** The stored left/right values float to inline start/end, respectively. */
+export function imageFloatSide(alignment: 'left' | 'right', rtl: boolean): 'left' | 'right' {
+    if (!rtl) return alignment;
+
+    return alignment === 'left' ? 'right' : 'left';
+}
+
 export interface ImagePresets {
     width: ImageWidth | null;
     align: ImageAlignment | null;

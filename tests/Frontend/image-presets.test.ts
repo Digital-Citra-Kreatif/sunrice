@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { IMAGE_ALIGNMENTS, IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageStylesOf, isStyleClass, parseImageClass, toggleStyle } from '../../packages/admin/resources/js/lib/image-presets.ts';
+import { IMAGE_ALIGNMENTS, IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageFloatSide, imageStylesOf, isStyleClass, parseImageClass, toggleStyle } from '../../packages/admin/resources/js/lib/image-presets.ts';
 
 test('image presets become classes on the <img>, and none leaves it as it was', () => {
     assert.equal(imageClass({ width: '50', align: 'left' }), 'sunrice-img sunrice-img-w-50 sunrice-img-left');
@@ -11,6 +11,14 @@ test('image presets become classes on the <img>, and none leaves it as it was', 
     assert.equal(imageClass({}), null);
     // Only the presets: no other width or alignment is written.
     assert.equal(imageClass({ width: '33', align: 'middle' }), null);
+});
+
+test('left and right buttons name the physical side without changing the stored preset', () => {
+    assert.equal(imageFloatSide('left', false), 'left');
+    assert.equal(imageFloatSide('right', false), 'right');
+    assert.equal(imageFloatSide('left', true), 'right');
+    assert.equal(imageFloatSide('right', true), 'left');
+    assert.equal(imageClass({ align: 'left' }), 'sunrice-img sunrice-img-left');
 });
 
 test('classes read back into presets, ignoring any other class', () => {
