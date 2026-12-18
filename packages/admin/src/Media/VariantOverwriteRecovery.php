@@ -17,7 +17,7 @@ use WeakMap;
  *
  * @phpstan-type Plan array{key: string, snapshots: array<string, array{path: string, checksum: string}>}
  * @phpstan-type Write array{path: string, before: string, after: string|null}
- * @phpstan-type Manifest array{disk: string, binding: string, source: string, version: int, revision: string|null, next: string, writes: list<Write>}
+ * @phpstan-type Manifest array{disk: string, binding: string, source: string, version: int, revision: string|null, next: string, writes: list<Write>, introduced: array<string, string>}
  */
 final class VariantOverwriteRecovery
 {
@@ -27,9 +27,10 @@ final class VariantOverwriteRecovery
     /**
      * @param  array<string, array{path: string, crop: bool, bytes: string}>  $variants
      * @param  list<string>  $stale
+     * @param  array<string, string>  $introduced
      * @return Plan|null
      */
-    public static function prepare(Media $media, Filesystem $disk, string $next, array $variants, array $stale): ?array
+    public static function prepare(Media $media, Filesystem $disk, string $next, array $variants, array $stale, array $introduced = []): ?array
     {
         $intended = array_fill_keys($stale, null);
         foreach ($variants as ['path' => $path, 'bytes' => $bytes]) {
@@ -43,7 +44,9 @@ final class VariantOverwriteRecovery
                 $writes[] = ['path' => $path, 'before' => MediaFileWrite::checksum($disk, $path), 'after' => $after];
             }
         }
-        if ($writes === []) {
+        // An otherwise empty generation can link a pending stale removal to
+        // a later reintroduction. Keep that revision link until the caller settles.
+        if ($writes === [] && ! self::hasActive($media)) {
             return null;
         }
 
@@ -51,7 +54,7 @@ final class VariantOverwriteRecovery
         $json = json_encode([
             'disk' => $media->disk, 'binding' => VariantRecovery::binding($disk, $media->disk),
             'source' => $media->path, 'version' => $media->version,
-            'revision' => $media->size_revision, 'next' => $next, 'writes' => $writes,
+            'revision' => $media->size_revision, 'next' => $next, 'writes' => $writes, 'introduced' => $introduced,
         ], JSON_THROW_ON_ERROR);
         $private = Storage::disk(MediaConfig::trashDisk());
         try {
@@ -109,17 +112,13 @@ final class VariantOverwriteRecovery
 
     public static function recover(Media $media): void
     {
-        $private = Storage::disk(MediaConfig::trashDisk());
-        $active = self::$active[$media->getConnection()] ?? [];
-        $directory = self::directory($media);
-        foreach ($active as $key => $_) {
-            if (str_starts_with($key, $directory.'/')) {
-                return;
-            }
+        if (self::hasActive($media)) {
+            return;
         }
 
+        $private = Storage::disk(MediaConfig::trashDisk());
         $manifests = [];
-        foreach ($private->files($directory) as $key) {
+        foreach ($private->files(self::directory($media)) as $key) {
             if (str_ends_with($key, '.json')) {
                 $manifests[$key] = self::read($private, $key);
             }
@@ -139,6 +138,18 @@ final class VariantOverwriteRecovery
         foreach ($manifests as $key => $intent) {
             self::discard($private, $key, $intent);
         }
+    }
+
+    private static function hasActive(Media $media): bool
+    {
+        $directory = self::directory($media).'/';
+        foreach (self::$active[$media->getConnection()] ?? [] as $key => $_) {
+            if (str_starts_with($key, $directory)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param Manifest $intent */
@@ -191,6 +202,9 @@ final class VariantOverwriteRecovery
             $known = $actual === $write['after'];
             foreach ($matching as $candidate) {
                 if ($candidate['binding'] === $intent['binding'] && isset($reachable[$candidate['next']])) {
+                    if ($actual !== null && ($candidate['introduced'][$path] ?? null) === $actual) {
+                        $known = true;
+                    }
                     foreach ($candidate['writes'] as $later) {
                         $known = $known || ($later['path'] === $path && $later['after'] === $actual);
                     }
@@ -243,6 +257,18 @@ final class VariantOverwriteRecovery
             $writes[] = ['path' => $write['path'], 'before' => $write['before'], 'after' => $write['after']];
         }
 
+        $introduced = [];
+        $entries = array_key_exists('introduced', $intent) ? $intent['introduced'] : [];
+        if (! is_array($entries)) {
+            throw new RuntimeException("Could not verify the introduced image sizes at {$key}.");
+        }
+        foreach ($entries as $path => $checksum) {
+            if (! is_string($path) || ! is_string($checksum) || preg_match('/^[a-f0-9]{64}$/D', $checksum) !== 1) {
+                throw new RuntimeException("Could not verify an introduced image size at {$key}.");
+            }
+            $introduced[$path] = $checksum;
+        }
+
         return [
             'disk' => $intent['disk'],
             'binding' => $intent['binding'],
@@ -251,6 +277,7 @@ final class VariantOverwriteRecovery
             'revision' => $intent['revision'],
             'next' => $intent['next'],
             'writes' => $writes,
+            'introduced' => $introduced,
         ];
     }
 

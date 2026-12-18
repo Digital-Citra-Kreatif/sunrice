@@ -163,7 +163,7 @@ final class GenerateImageSizes implements ShouldQueue
             try {
                 $revision = Str::uuid()->toString();
                 $stalePaths = array_values(array_unique(array_diff($current->sizes, array_column($variants, 'path'), [$current->path])));
-                $overwrite = VariantOverwriteRecovery::prepare($current, $disk, $revision, $variants, $stalePaths);
+                $overwrite = VariantOverwriteRecovery::prepare($current, $disk, $revision, $variants, $stalePaths, $intent['files'] ?? []);
                 if ($overwrite !== null) {
                     VariantOverwriteRecovery::track($current, $overwrite['key']);
                 }

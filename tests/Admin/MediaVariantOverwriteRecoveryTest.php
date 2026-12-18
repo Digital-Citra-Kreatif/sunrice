@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Actions\Media\UploadMedia;
@@ -146,3 +148,92 @@ it('recovers an overwrite interrupted while a second job was decoding the origin
         ->and($media->refresh()->size_dimensions['thumbnail']['width'])->toBe(170)
         ->and($private->allFiles())->toBe([]);
 });
+
+it('recovers a published variant removed and reintroduced before the caller committed', function (bool $modified, bool $emptyGeneration) {
+    $database = tempnam(sys_get_temp_dir(), 'sunrice-variant-reintroduction-');
+    expect($database)->toBeString();
+    $writer = 'variant_reintroduction_writer';
+    $restart = 'variant_reintroduction_restart';
+    $settings = ['driver' => 'sqlite', 'database' => $database, 'prefix' => '', 'foreign_key_constraints' => true];
+    config(["database.connections.{$writer}" => $settings, "database.connections.{$restart}" => $settings]);
+
+    $disk = Storage::fake('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $thumbnail = 'media/photo-thumbnail.jpg';
+    $revision = Str::uuid()->toString();
+    $original = UploadedFile::fake()->image('photo.jpg', 800, 600);
+    $published = UploadedFile::fake()->image('photo.jpg', 300, 300)->getContent();
+    $dimensions = ['thumbnail' => ['path' => $thumbnail, 'width' => 300, 'height' => 300, 'crop' => true]];
+
+    try {
+        $media = DB::usingConnection($writer, function () use ($thumbnail, $revision, $dimensions, $original): Media {
+            Schema::clearResolvedInstance('db.schema');
+            $migrations = dirname(__DIR__, 2).'/packages/admin/database/migrations/';
+            (require $migrations.'2026_01_01_000003_create_sunrice_media_tables.php')->up();
+            (require $migrations.'2026_01_01_000012_add_sunrice_media_size_revision.php')->up();
+            (require $migrations.'2026_01_01_000013_record_sunrice_image_size_dimensions.php')->up();
+
+            return Media::query()->create([
+                'disk' => 'public', 'path' => 'media/photo.jpg', 'filename' => 'photo.jpg',
+                'mime_type' => 'image/jpeg', 'width' => 800, 'height' => 600, 'size' => $original->getSize(),
+                'sizes' => ['thumbnail' => $thumbnail], 'size_dimensions' => $dimensions, 'size_revision' => $revision,
+            ]);
+        });
+        Schema::clearResolvedInstance('db.schema');
+        $disk->put($media->path, $original->getContent());
+        $disk->put($thumbnail, $published);
+
+        DB::usingConnection($writer, function () use ($media, $disk, $thumbnail, $emptyGeneration): void {
+            $connection = DB::connection();
+            $connection->setTransactionManager(new DatabaseTransactionsManager);
+            $connection->beginTransaction();
+
+            try {
+                $job = new GenerateImageSizes($media->id);
+                config(['sunrice-admin.media.image_sizes' => []]);
+                expect($job->handle())->toBeFalse();
+                $disk->assertMissing($thumbnail);
+                if ($emptyGeneration) {
+                    expect($job->handle())->toBeFalse();
+                }
+                config(['sunrice-admin.media.image_sizes' => ['thumbnail' => [110, 110, 'crop']]]);
+                expect($job->handle())->toBeTrue()
+                    ->and($media->refresh()->size_dimensions['thumbnail']['width'])->toBe(110);
+            } finally {
+                // A dead worker loses the DB transaction and cannot run Laravel callbacks.
+                $connection->getPdo()->rollBack();
+            }
+        });
+
+        $media->setConnection($restart)->refresh();
+        expect($media->size_revision)->toBe($revision)
+            ->and($media->size_dimensions)->toBe($dimensions)
+            ->and($disk->get($thumbnail))->not->toBe($published);
+
+        $recover = fn () => DB::connection($restart)->transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media)));
+        if ($modified) {
+            $disk->put($thumbnail, 'unowned bytes');
+            $evidence = $private->allFiles();
+            expect($recover)->toThrow(RuntimeException::class, 'no longer matches')
+                ->and($disk->get($thumbnail))->toBe('unowned bytes')
+                ->and($private->allFiles())->toBe($evidence);
+
+            return;
+        }
+
+        $recover();
+        $recover();
+        expect($disk->get($thumbnail))->toBe($published)
+            ->and($private->allFiles())->toBe([])
+            ->and($media->refresh()->size_dimensions)->toBe($dimensions);
+    } finally {
+        Schema::clearResolvedInstance('db.schema');
+        DB::purge($restart);
+        DB::purge($writer);
+        unlink($database);
+    }
+})->with([
+    'reintroduced immediately' => [false, false],
+    'reintroduced after an empty generation' => [false, true],
+    'changed outside the job' => [true, false],
+]);
