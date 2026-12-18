@@ -192,6 +192,73 @@ it('does not restore variants alone when there is no original in the trash', fun
     Storage::disk('public')->assertMissing($media->files());
 });
 
+it('does not mark a file trashed when the disk has been rebound to an empty location', function () {
+    $media = trashable();
+    $oldDisk = Storage::disk('public');
+    $original = $oldDisk->get($media->path);
+    $rebound = Storage::fake('rebound');
+    Storage::set('public', $rebound);
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class, 'The original is missing from its media disk.')
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($oldDisk->get($media->path))->toBe($original)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('does not fall back to the app disk when a media record has no valid disk', function (string $name) {
+    $media = trashable();
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    config(['filesystems.default' => 'public']);
+    Storage::set('0', Storage::fake('zero'));
+    $media->forceFill(['disk' => $name])->save();
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($disk->get($media->path))->toBe($original)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+})->with(['blank name' => '', 'string zero' => '0', 'unknown name' => 'removed-disk']);
+
+it('keeps a private trash copy offline when its original disk binding is invalid', function (string $name) {
+    $media = trashable();
+    $media->delete();
+    $media->forceFill(['disk' => $name])->save();
+    config(['filesystems.default' => 'public']);
+    Storage::set('0', Storage::fake('zero'));
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class, 'This media record has no storage disk.')
+        ->and($media->fresh()->trashed())->toBeTrue();
+    Storage::disk('public')->assertMissing($media->files());
+    Storage::disk('local')->assertExists(inTrash($media));
+})->with(['blank name' => '', 'string zero' => '0']);
+
+it('rejects a string zero trash destination without exposing its files on the default disk', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $original = $public->get($media->path);
+    config(['filesystems.default' => 'public', 'sunrice-admin.media.trash_disk' => '0']);
+    Storage::set('0', Storage::fake('zero'));
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($public->get($media->path))->toBe($original);
+    $public->assertMissing(inTrash($media));
+});
+
+it('uses the private local trash destination for a blank setting even when the app defaults to public', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $local = Storage::disk('local');
+    $original = $public->get($media->path);
+    config(['filesystems.default' => 'public', 'sunrice-admin.media.trash_disk' => '']);
+
+    expect($media->delete())->toBeTrue();
+    $public->assertMissing([...$media->files(), ...inTrash($media)]);
+    expect($local->get(inTrash($media)[0]))->toBe($original)
+        ->and($media->restore())->toBeTrue()
+        ->and($public->get($media->path))->toBe($original);
+});
+
 it('moves nothing and changes nothing when a file can\'t be moved', function () {
     $media = trashable();
     $files = $media->files();

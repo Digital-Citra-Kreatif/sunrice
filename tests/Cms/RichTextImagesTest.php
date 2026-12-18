@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Sunrice\Admin\Media\Media;
@@ -139,7 +140,10 @@ it('keeps the stored width and height, adding the missing one in proportion', fu
 it('leaves missing and trashed files and external images alone, and gives the others their file\'s src only', function () {
     $trashed = richImage();
     $trashedHtml = richHtml($trashed);
-    $trashed->delete();
+    $disk = Storage::fake('public');
+    $disk->put($trashed->path, 'original bytes');
+    expect($trashed->delete())->toBeTrue();
+    $disk->assertMissing($trashed->path);
     $alone = [
         'missing' => str_replace('data-media-id="', 'data-media-id="99', richHtml(richImage())),
         'trashed' => $trashedHtml,

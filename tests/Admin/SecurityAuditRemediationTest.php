@@ -286,6 +286,7 @@ it('CMS-010: requires delete permission for trashed resources, exports, and medi
 
     $mediaLive = Media::query()->create(['title' => 'Live Photo', 'disk' => 'public', 'path' => 'live.png', 'filename' => 'live.png', 'mime_type' => 'image/png', 'size' => 10]);
     $mediaTrashed = Media::query()->create(['title' => 'Secret Trash Media', 'disk' => 'public', 'path' => 'secret.png', 'filename' => 'secret.png', 'mime_type' => 'image/png', 'size' => 10]);
+    Storage::disk('public')->put($mediaTrashed->path, 'fixture bytes');
     $mediaTrashed->delete();
 
     $viewer = adminUser(Panel::ACCESS, 'shop.notes.view', 'shop.notes.export', 'sunrice.media.view');

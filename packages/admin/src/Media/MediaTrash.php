@@ -31,8 +31,8 @@ final class MediaTrash
     }
 
     /**
-     * Moves its files off its disk into the trash's. Files already there
-     * (or missing) are left as they are.
+     * Moves its files off its disk into the trash's. The original must be
+     * accessible on the record's disk.
      *
      * @return int how many files were moved
      *
@@ -40,7 +40,14 @@ final class MediaTrash
      */
     public function hide(Media $media): int
     {
-        return $this->move($media, Storage::disk($media->disk), Storage::disk(MediaConfig::trashDisk()), $this->paths($media));
+        try {
+            $source = $this->mediaDisk($media);
+            $trash = Storage::disk(MediaConfig::trashDisk());
+        } catch (Throwable $e) {
+            throw $this->failed($media, $e);
+        }
+
+        return $this->move($media, $source, $trash, $this->paths($media), requiredSource: $media->path);
     }
 
     /**
@@ -52,14 +59,25 @@ final class MediaTrash
      */
     public function reveal(Media $media): int
     {
-        $trash = Storage::disk(MediaConfig::trashDisk());
         try {
+            $trash = Storage::disk(MediaConfig::trashDisk());
+            $destination = $this->mediaDisk($media);
             $paths = $this->paths($media, $trash);
         } catch (Throwable $e) {
             throw $this->failed($media, $e);
         }
 
-        return $this->move($media, $trash, Storage::disk($media->disk), array_flip($paths), requiredSource: $paths[$media->path]);
+        return $this->move($media, $trash, $destination, array_flip($paths), requiredSource: $paths[$media->path]);
+    }
+
+    private function mediaDisk(Media $media): Filesystem
+    {
+        // Laravel resolves a falsy disk name to the application's default disk.
+        if (trim($media->disk) === '' || $media->disk === '0') {
+            throw new MediaFilesNotMoved('This media record has no storage disk.');
+        }
+
+        return Storage::disk($media->disk);
     }
 
     /** @return list<string> private keys that can be deleted with this record */
@@ -135,7 +153,9 @@ final class MediaTrash
             foreach ($pairs as $source => $target) {
                 if (! $from->exists($source)) {
                     if ($source === $requiredSource) {
-                        throw new MediaFilesNotMoved('The original is missing from the trash.');
+                        throw new MediaFilesNotMoved($source === $media->path
+                            ? 'The original is missing from its media disk.'
+                            : 'The original is missing from the trash.');
                     }
 
                     continue; // moved already (or missing)
