@@ -10,6 +10,8 @@ use Sunrice\Admin\Actions\Media\OptimizeImage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaImage;
+use Sunrice\Admin\Media\OptimizationRecovery;
 
 beforeEach(function () {
     Storage::fake('public');
@@ -147,3 +149,136 @@ it('restores the prior optimization backup state when a replacement and optimiza
         ->and(array_map($disk->get(...), $media->files()))->toBe($files)
         ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
 })->with(['prior backup' => true, 'no prior backup' => false]);
+
+it('recovers a verified interrupted optimization without a permanent backup and repeats safely', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('webp-src.jpg', 800, 600));
+    $public = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $public->get($media->path);
+    $output = MediaImage::read($original)->scaleDown(300, 300)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $output);
+    $public->put($media->path, $output);
+    $private->put('sunrice-media-trash/optimizations/older-unlinked-copy', 'unrelated recovery evidence');
+    expect($media->fresh()->width)->toBe(800);
+
+    $optimize = app(OptimizeImage::class);
+    expect($optimize->handle($media, 300, 300, 80, backup: false)['status'])->toBe('optimized');
+    expect([$media->width, $media->height, $media->size, $media->version])->toBe([300, 225, strlen($output), 2])
+        ->and($public->get($media->path))->toBe($output)
+        ->and($private->allFiles())->toBe(['sunrice-media-trash/optimizations/older-unlinked-copy']);
+    [$backupDisk, $backupPath] = $optimize->backupLocation($media);
+    $backupDisk->assertMissing($backupPath);
+    expect($optimize->handle($media, 300, 300, 80, backup: false)['status'])->toBe('skipped')
+        ->and($media->fresh()->width)->toBe(300)
+        ->and($private->allFiles())->toBe(['sunrice-media-trash/optimizations/older-unlinked-copy']);
+});
+
+it('finishes image sizes after interruption between the database commit and callbacks', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $public = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $public->get($media->path);
+    $output = MediaImage::read($original)->scaleDown(380, 380)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $output);
+    $public->put($media->path, $output);
+    $media->forceFill(['version' => 2, 'width' => 380, 'height' => 285, 'size' => strlen($output)])->save();
+    expect(getimagesizefromstring($public->get($media->sizes['medium']))[0])->toBe(800);
+
+    expect(app(OptimizeImage::class)->handle($media, 380, 380, 80, backup: false)['status'])->toBe('skipped')
+        ->and($public->get($media->path))->toBe($output)
+        ->and(getimagesizefromstring($public->get($media->refresh()->sizes['medium']))[0])->toBe(380)
+        ->and($media->version)->toBe(2)
+        ->and($private->allFiles())->toBe([]);
+});
+
+it('preserves a newer or unrecognized live object during optimization recovery', function (bool $committedReplacement) {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $public = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $public->get($media->path);
+    $output = MediaImage::read($original)->scaleDown(300, 300)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $output);
+
+    $replacement = UploadedFile::fake()->image('new.jpg', 460, 360);
+    if ($committedReplacement) {
+        app(ReplaceMedia::class)->handle($media, $replacement);
+        config(['sunrice-admin.media.max_pixels' => 1]);
+        expect(app(OptimizeImage::class)->handle($media, 200, 200, 80)['reason'])->toBe('too large to decode safely')
+            ->and($private->allFiles())->toBe([]);
+    } else {
+        $public->put($media->path, $replacement->getContent());
+        expect(fn () => app(OptimizeImage::class)->handle($media, 200, 200, 80))->toThrow(RuntimeException::class, 'The live image does not match either verified optimization state')
+            ->and($private->allFiles())->toHaveCount(2);
+    }
+
+    expect($public->get($media->path))->toBe($replacement->getContent());
+})->with(['committed newer replacement' => true, 'unrecognized live bytes' => false]);
+
+it('requires matching committed metadata before completing an interrupted optimization', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $live = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $live->get($media->path);
+    $output = MediaImage::read($original)->scaleDown(300, 300)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $output);
+    $live->put($media->path, $output);
+    $media->forceFill(['version' => 2])->save();
+
+    expect(fn () => app(OptimizeImage::class)->handle($media, 300, 300, 80))->toThrow(RuntimeException::class, 'The committed image metadata does not match')
+        ->and($media->fresh()->width)->toBe(800)
+        ->and($live->get($media->path))->toBe($output)
+        ->and($private->allFiles())->toHaveCount(2);
+});
+
+it('keeps an interrupted optimization untouched after the disk alias is rebound', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $old = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $old->get($media->path);
+    $output = MediaImage::read($original)->scaleDown(300, 300)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $output);
+    $old->put($media->path, $output);
+
+    $new = Storage::fake('rebound');
+    $new->put($media->path, $output);
+    Storage::set('public', $new);
+
+    expect(fn () => app(OptimizeImage::class)->handle($media, 500, 500, 80))->toThrow(RuntimeException::class, 'The storage binding changed')
+        ->and($media->fresh()->version)->toBe(1)
+        ->and($new->get($media->path))->toBe($output)
+        ->and($old->get($media->path))->toBe($output)
+        ->and($private->allFiles())->toHaveCount(2);
+});
+
+it('recovers a verified optimization interruption with a missing original on the same disk', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    $output = MediaImage::read($original)->scaleDown(300, 300)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $output);
+    $disk->delete($media->path);
+
+    expect(app(OptimizeImage::class)->handle($media, 300, 300, 80, backup: false)['status'])->toBe('optimized')
+        ->and($media->fresh()->width)->toBe(300)
+        ->and($disk->get($media->path))->toBe($output)
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+});
+
+it('recovers the initial bytes after two optimizations roll back in the same caller', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $public = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $public->get($media->path);
+    $originalSizes = array_map($public->get(...), $media->sizes);
+
+    $action = app(OptimizeImage::class);
+    DB::beginTransaction();
+    expect($action->handle($media, 600, 600, 75, backup: false)['status'])->toBe('optimized')
+        ->and($action->handle($media, 300, 300, 75, backup: false)['status'])->toBe('optimized');
+    DB::rollBack();
+
+    expect($media->refresh()->version)->toBe(1)
+        ->and($public->get($media->path))->toBe($original)
+        ->and(array_map($public->get(...), $media->sizes))->toBe($originalSizes)
+        ->and($private->allFiles())->toBe([]);
+});

@@ -12,6 +12,7 @@ use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\MediaFileWrite;
 use Sunrice\Admin\Media\MediaImage;
+use Sunrice\Admin\Media\OptimizationRecovery;
 use Throwable;
 
 /**
@@ -42,7 +43,22 @@ final class OptimizeImage
             return ['reason' => 'not a JPEG, PNG, WebP or AVIF image'] + $result;
         }
         $disk = Storage::disk($media->disk);
-        $original = $disk->get($media->path);
+        $connection = $media->getConnection();
+        $original = $dryRun ? $disk->get($media->path) : $connection->transaction(function () use ($connection, $media, $disk): string|null|false {
+            $current = MediaFileWrite::lock($media);
+            if ($current === null || $current->trashed() || $current->version !== $media->version
+                || $current->disk !== $media->disk || $current->path !== $media->path) {
+                return false;
+            }
+            foreach (OptimizationRecovery::recoverPending($current, $disk) as $committed) {
+                $connection->afterCommit(fn () => self::finishSizes($current, $committed));
+            }
+
+            return $disk->get($current->path);
+        });
+        if ($original === false) {
+            return ['reason' => 'the image changed during optimization'] + $result;
+        }
         if ($original === null) {
             if ($disk->exists($media->path)) {
                 throw new RuntimeException('The image could not be read.');
@@ -73,7 +89,6 @@ final class OptimizeImage
             return $result;
         }
 
-        $connection = $media->getConnection();
         $saved = $connection->transaction(function () use ($connection, $media, $backup, $original, $disk, $encoded, $result): bool {
             // Restore uses this lock to check ownership and delete the old backup.
             $current = MediaFileWrite::lock($media);
@@ -89,23 +104,24 @@ final class OptimizeImage
             if ($backup) {
                 self::backUpOriginal($current, $disk, $original, $checksum);
             }
-            MediaFileWrite::preserve($current, $disk, 'optimizations');
-            $encodedChecksum = hash('sha256', $encoded);
-            MediaFileWrite::removeOnTrashRollback($current, $disk, $current->path, $encodedChecksum);
-            if (! $disk->put($current->path, $encoded) || MediaFileWrite::checksum($disk, $current->path) !== $encodedChecksum) {
-                throw new RuntimeException('The optimized image could not be verified.');
+            $outputHash = hash('sha256', $encoded);
+            $intent = OptimizationRecovery::start($current, $original, $encoded);
+            MediaFileWrite::removeOnTrashRollback($current, $disk, $current->path, $outputHash);
+            $intent->track($current, $disk);
+            try {
+                if (! $disk->put($current->path, $encoded) || MediaFileWrite::checksum($disk, $current->path) !== $outputHash) {
+                    throw new RuntimeException('The optimized image could not be verified.');
+                }
+            } catch (Throwable $e) {
+                // Restore a known failed write while this transaction still owns the row.
+                MediaFileWrite::cleanUp(fn () => $intent->restoreOriginal($disk), $current);
+                throw $e;
             }
             if (! $current->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $current->version + 1])->save()) {
                 throw new RuntimeException('The optimized image metadata could not be saved.');
             }
 
-            $connection->afterCommit(function () use ($current): void {
-                $latest = $current->fresh();
-                if ($latest !== null && ! $latest->trashed() && $latest->version === $current->version
-                    && $latest->disk === $current->disk && $latest->path === $current->path) {
-                    GenerateImageSizes::for($latest);
-                }
-            });
+            $connection->afterCommit(fn () => self::finishSizes($current, $intent));
 
             return true;
         });
@@ -115,6 +131,16 @@ final class OptimizeImage
         $media->refresh();
 
         return $result;
+    }
+
+    private static function finishSizes(Media $media, OptimizationRecovery $intent): void
+    {
+        $latest = $media->fresh();
+        if ($latest !== null && ! $latest->trashed() && $latest->version === $media->version
+            && $latest->disk === $media->disk && $latest->path === $media->path) {
+            GenerateImageSizes::for($latest);
+        }
+        $intent->finish($media);
     }
 
     private static function backUpOriginal(Media $media, Filesystem $source, string $original, string $checksum): void
