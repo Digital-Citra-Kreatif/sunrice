@@ -149,6 +149,27 @@ it('lists the language\'s addresses in the sitemap, with alternates', function (
         ->assertDontSee(url('/id/books/'), false);
 });
 
+it('only links listing pages that exist in each language', function () {
+    config([
+        'sunrice-cms.locale_prefixes' => ['id' => 'indonesia'],
+        'sunrice-cms.site.fallback' => false,
+    ]);
+    buku();
+
+    $english = '/books?page=2';
+    $indonesian = '/indonesia/buku?page=2';
+    get($indonesian)->assertNotFound();
+    get('/books')->assertOk()->assertSee('<link rel="alternate" hreflang="id" href="'.url('/indonesia/buku').'">', false);
+    get($english)->assertOk()->assertSee('<link rel="canonical" href="'.url($english).'">', false)
+        ->assertDontSee('<link rel="alternate" hreflang=', false);
+
+    config(['sunrice-cms.site.fallback' => true]);
+    get($english)->assertOk()->assertSee('<link rel="alternate" hreflang="id" href="'.url($indonesian).'">', false);
+    get($indonesian)->assertOk()
+        ->assertSee('<link rel="alternate" hreflang="en" href="'.url($english).'">', false)
+        ->assertSee('<link rel="alternate" hreflang="x-default" href="'.url($english).'">', false);
+});
+
 it('links menus to the language\'s listing page, filters and all', function () {
     buku();
     $menu = Menu::query()->create(['handle' => 'main', 'title' => 'Main']);
