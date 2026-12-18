@@ -263,4 +263,6 @@ php artisan sunrice:assets
 
 Until they are published, admin pages show a notice saying so. When the published copy differs from the package's build (an update that didn't publish them), super admins see a warning at the top of every page they load naming what's stale (`Sunrice`, and the plugins whose bundles say where they're published from), until `sunrice:assets` has run (it publishes the plugin bundles that say where they're published from too).
 
+Pass `triggerLabelId` to `MediaPickerInput` with the ID of the field label. The trigger has ID `<id>-trigger` so the label can target it with `htmlFor`. Its accessible name includes its Choose or Change action and that label.
+
 The panel's main script carries only what every page needs. Its own pages, the admin layout, and the runtime plugins use (`window.Sunrice`, installed before the first plugin bundle loads) are chunks loaded when needed; `DatePicker`, `MediaPickerInput`, `FormSections`, `SortableList` and `SortableHandle` load their code (date-fns, the media library, dnd-kit) the first time one shows, with a placeholder for a moment, so a plugin page uses them as always. The fonts are built in too ([Branding](branding.md#fonts)), and publishing writes compressed copies of the scripts and stylesheets for the web server ([Installation](installation.md#compression-and-caching)).

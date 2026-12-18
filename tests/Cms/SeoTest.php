@@ -435,11 +435,13 @@ it('sets the site\'s SEO and each collection\'s and taxonomy\'s SEO fields in Se
         ->where('collections.0.options.image', [['value' => 'cover', 'label' => 'Cover']])
         ->where('taxonomies.0.title', 'Topics'));
     $site = ['noindex' => false, 'appendName' => true, 'separator' => '|', 'twitter' => ''];
+    $image = seoImage();
     put('/admin/settings/seo', ['site' => $site, 'mappings' => [['kind' => 'collection', 'id' => $this->blog->id, 'image' => 'headline']]])->assertSessionHasErrors('mappings.0.image');
-    put('/admin/settings/seo', ['site' => $site, 'mappings' => [
+    put('/admin/settings/seo', ['site' => $site + ['image' => $image->id], 'mappings' => [
         ['kind' => 'collection', 'id' => $this->blog->id, 'title' => 'headline', 'image' => 'cover'],
         ['kind' => 'taxonomy', 'id' => $topics->id, 'title' => 'headline'],
     ]])->assertSessionHasNoErrors();
+    get('/admin/settings/seo')->assertOk()->assertInertia(fn (Assert $page) => $page->where('site.image', $image->id));
     expect($this->blog->fresh()?->only(['seo_title_field', 'seo_description_field', 'seo_image_field']))->toBe(['seo_title_field' => 'headline', 'seo_description_field' => null, 'seo_image_field' => 'cover'])
         ->and($topics->fresh()?->seo_title_field)->toBe('headline')
         ->and(app(SiteSettings::class)->noindex)->toBeFalse();

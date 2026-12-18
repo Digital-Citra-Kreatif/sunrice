@@ -240,6 +240,8 @@ export const LinkSourcePicker = m.LinkSourcePicker as ComponentType<{
  */
 export const MediaPickerInput = m.MediaPickerInput as ComponentType<{
     id: string;
+    /** ID of the field label referenced by the Choose or Change button. */
+    triggerLabelId?: string;
     value: number | number[] | null;
     multiple: boolean;
     /** With `multiple`: at most this many. */

@@ -23,6 +23,8 @@ interface Browse {
 
 interface Props {
     id: string;
+    /** ID of the field label to include in the Choose or Change button's accessible name. */
+    triggerLabelId?: string;
     value: number | number[] | null;
     multiple: boolean;
     max: number | null;
@@ -33,7 +35,8 @@ interface Props {
 }
 
 /** A media field: the chosen files, and a dialog to choose or upload more. */
-export function MediaPickerInput({ id, value, multiple, max, types, disabled, invalid, onChange }: Props) {
+export function MediaPickerInput({ id, triggerLabelId, value, multiple, max, types, disabled, invalid, onChange }: Props) {
+    const triggerId = triggerLabelId ? `${id}-trigger` : undefined;
     const ids = React.useMemo(() => (Array.isArray(value) ? value : value ? [value] : []), [value]);
     const [chosen, setChosen] = React.useState<MediaItem[]>([]);
     const [open, setOpen] = React.useState(false);
@@ -56,6 +59,7 @@ export function MediaPickerInput({ id, value, multiple, max, types, disabled, in
         setOpen(false);
     };
     const full = multiple && max !== null && ids.length >= max;
+    const triggerText = shown.length > 0 && !multiple ? t('Change') : t('Choose');
 
     return (
         <div id={id} className={cn('grid gap-2', invalid && 'rounded-md ring-1 ring-destructive')}>
@@ -80,8 +84,10 @@ export function MediaPickerInput({ id, value, multiple, max, types, disabled, in
             )}
             {!disabled && !full && (
                 <div>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-                        <ImagePlus />{shown.length > 0 && !multiple ? t('Change') : t('Choose')}
+                    <Button id={triggerId} aria-label={triggerLabelId ? triggerText : undefined}
+                        aria-labelledby={triggerLabelId ? `${triggerId} ${triggerLabelId}` : undefined}
+                        type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+                        <ImagePlus />{triggerText}
                     </Button>
                 </div>
             )}
