@@ -30,6 +30,7 @@
 - Sites can opt in to native Chinese, Japanese and Korean entry and term slugs with `sunrice-cms.native_cjk_slugs`. Existing URLs stay valid.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
 - The frontend guide records the default Admin corner-radius scale, which the CMS shares.
+- Laravel apps can supply a shared Admin theme stylesheet for sign-in, the Admin shell and plugin pages.
 - Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails.
 - Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image.

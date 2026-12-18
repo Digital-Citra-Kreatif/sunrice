@@ -62,6 +62,46 @@ test('a lazy page that fails to load is tried again on the next visit', async ()
     await assert.rejects(pluginPage('Flaky/Empty', bundles), /no component as default export/);
 });
 
+test('registered plugin styles keep the app theme last, and append normally when it is absent', async (t) => {
+    const { pluginPage, registerPage } = await loadAdminModule<typeof import('../../packages/admin/resources/js/lib/page-registry.ts')>('lib/page-registry.ts');
+    const theme = { href: '/theme.css' };
+    const links = [theme];
+    const globals = {
+        document: {
+            createElement: () => ({ href: '' }),
+            querySelector: (selector: string) => links.find(({ href }) => selector.endsWith(`[href="${href}"]`)),
+            head: {
+                querySelector: (selector: string) => selector === 'link[data-sunrice-theme]' && links.includes(theme) ? theme : null,
+                insertBefore: (link: typeof theme, anchor: typeof theme | null) => links.splice(anchor ? links.indexOf(anchor) : links.length, 0, link),
+            },
+        },
+        CSS: { escape: (href: string) => href },
+    };
+    for (const [key, value] of Object.entries(globals)) {
+        const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+        Object.defineProperty(globalThis, key, { configurable: true, value });
+        t.after(() => {
+            if (prior) Object.defineProperty(globalThis, key, prior);
+            else Reflect.deleteProperty(globalThis, key);
+        });
+    }
+
+    const bundles = [
+        { id: 'themed', module: null, styles: ['/base.css'], pages: ['Themed/'] },
+        { id: 'extender', module: null, styles: ['/extension.css', '/base.css'], pages: [], extends: ['Themed/'] },
+        { id: 'default', module: null, styles: ['/default.css'], pages: ['Default/'] },
+    ];
+    registerPage('Themed/Index', () => null);
+    registerPage('Default/Index', () => null);
+    // Loaded plugin pages run their extenders even when their component has already registered.
+    await pluginPage('Themed/Index', bundles);
+    assert.deepEqual(links.map(({ href }) => href), ['/extension.css', '/base.css', '/theme.css']);
+
+    links.splice(links.indexOf(theme), 1);
+    await pluginPage('Default/Index', [...bundles, { id: 'default-style', module: null, styles: ['/base.css', '/default.css'], pages: [], extends: ['Default/'] }]);
+    assert.deepEqual(links.map(({ href }) => href), ['/extension.css', '/base.css', '/default.css']);
+});
+
 test('lists the bundles that add to another bundle\'s pages', () => {
     const cms = bundle('cms', 'Cms/');
     const shop = { ...bundle('shop', 'Shop/'), extends: ['Cms/'] };

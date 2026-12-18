@@ -52,6 +52,9 @@
     {{-- The panel's words in its language, for t() (none in English: the words are the keys). --}}
     <script @if (Vite::cspNonce()) nonce="{{ Vite::cspNonce() }}" @endif>window.sunriceTranslations = {!! json_encode((object) \Sunrice\Admin\Support\PanelLocale::dictionary(app()->getLocale()), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!};</script>
     {{ \Sunrice\Admin\Assets\AdminAssets::tags() }}
+    @if ($sunriceTheme = \Sunrice\Admin\Assets\AdminAssets::themeStylesheet())
+        <link rel="stylesheet" href="{{ $sunriceTheme }}" data-sunrice-theme>
+    @endif
     @inertiaHead
 </head>
 <body class="font-sans antialiased">

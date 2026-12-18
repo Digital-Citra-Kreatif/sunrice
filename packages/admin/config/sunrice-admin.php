@@ -32,6 +32,11 @@ return [
         'family' => null,
     ],
 
+    'theme' => [
+        // An app stylesheet in public/, linked on every panel page, including sign-in.
+        'stylesheet' => null,
+    ],
+
     'auth' => [
         // The password broker for "Forgot password?" (config/auth.php
         // passwords.*); null for the app's default broker.
