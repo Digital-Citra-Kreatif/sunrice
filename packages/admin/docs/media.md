@@ -158,6 +158,8 @@ Changing the upload disk leaves existing records on their original disks. If tho
 
 Image size generation verifies stored bytes before publishing the new sizes. A storage failure rolls back that generation, leaving the original and previously generated sizes available. Queued jobs make up to three attempts when storage cannot supply the original or write a size. Synchronous uploads keep their original if generation fails. Manual regeneration reports these failures and exits with a failure status after trying the remaining images.
 
+When upgrading to the version that adds `sunrice_media.size_revision`, pause the media queue workers, deploy the updated code, run `php artisan migrate`, then restart the workers with the new code. The migration leaves existing revisions empty and keeps existing rows, sizes and URLs. Each successful size generation sets its own revision. To roll back, pause the workers, restore the previous code and roll back the revision migration before restarting the previous workers. Dropping the revision column leaves the files and size paths in place.
+
 ## What's refused
 
 Media is served from your app's own domain, so a file that runs code there could act as the people signed in to it. Every upload is checked:

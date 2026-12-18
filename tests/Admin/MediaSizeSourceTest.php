@@ -6,6 +6,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
@@ -25,6 +26,51 @@ function mediaWithoutImageBytes(): Media
         'mime_type' => 'image/jpeg', 'width' => 600, 'height' => 400, 'size' => 100,
     ]);
 }
+
+it('upgrades and rolls back populated media without changing any stored file or path', function () {
+    $name = 'media_revision_migration_fixture';
+    config(["database.connections.{$name}" => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
+    $migrations = dirname(__DIR__, 2).'/packages/admin/database/migrations/';
+    $initial = require $migrations.'2026_01_01_000003_create_sunrice_media_tables.php';
+    $revisions = require $migrations.'2026_01_01_000012_add_sunrice_media_size_revision.php';
+    $public = Storage::disk('public');
+    $public->put('media/photo.webp', 'original bytes');
+    $public->put('media/photo-medium.webp', 'variant bytes');
+
+    try {
+        DB::usingConnection($name, function () use ($initial, $revisions): void {
+            Schema::clearResolvedInstance('db.schema');
+            $initial->up();
+            $row = [
+                'disk' => 'public', 'path' => 'media/photo.webp', 'filename' => 'photo.webp', 'mime_type' => 'image/webp',
+                'size' => 14, 'width' => 800, 'height' => 400, 'version' => 4,
+                'sizes' => json_encode(['medium' => 'media/photo-medium.webp']),
+                'deleted_at' => null,
+            ];
+            DB::table('sunrice_media')->insert([$row, array_replace($row, ['path' => 'media/deleted.webp', 'deleted_at' => now()])]);
+            $before = DB::table('sunrice_media')->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all();
+
+            $revisions->up();
+            expect(Schema::hasColumn('sunrice_media', 'size_revision'))->toBeTrue()
+                ->and(DB::table('sunrice_media')->whereNull('size_revision')->count())->toBe(2);
+            DB::table('sunrice_media')->where('id', 1)->update(['size_revision' => '1f506de6-01cb-4508-9aee-78e35d0a7ecc']);
+
+            $revisions->down();
+            $after = DB::table('sunrice_media')->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all();
+            expect(Schema::hasColumn('sunrice_media', 'size_revision'))->toBeFalse()
+                ->and($after)->toBe($before);
+
+            $revisions->up();
+            expect(DB::table('sunrice_media')->whereNull('size_revision')->count())->toBe(2);
+        });
+    } finally {
+        Schema::clearResolvedInstance('db.schema');
+        DB::purge($name);
+    }
+
+    expect($public->get('media/photo.webp'))->toBe('original bytes')
+        ->and($public->get('media/photo-medium.webp'))->toBe('variant bytes');
+});
 
 it('retries a queued image size job once its storage source returns', function () {
     config(['queue.default' => 'database', 'queue.connections.database.connection' => null]);
