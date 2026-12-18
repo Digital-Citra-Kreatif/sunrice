@@ -109,7 +109,7 @@ It writes `starters/my-starter` (or `--to=<folder>`):
 - `public/<folder>` for each `--public` (your CSS, fonts and images; `public/vendor` and `public/storage` are never what you want here);
 - `lang/`: the app's translation files, its own words (`lang/en/site.php`, `lang/id.json`…) and the CMS's site words you override (`lang/vendor/sunrice-cms`); other packages' published copies (`lang/vendor/<package>`) are left out (`MakeStarter::LANG_VENDOR`).
 
-A folder that isn't empty is refused unless `--force`, which replaces its contents. Check the starter on a fresh app: `php artisan sunrice:starter --path=starters/my-starter --dry-run`.
+A folder that isn't empty is refused unless `--force`. Choose a destination outside the input folders that does not contain the app root or any local media originals the starter includes. Sunrice builds and verifies the new starter in a sibling folder before replacing an existing one. A write failure keeps the old folder available for retry. If Sunrice cannot move it back, the error gives the recovery folder's path. Check the starter on a fresh app: `php artisan sunrice:starter --path=starters/my-starter --dry-run`.
 
 ## Writing a good starter
 
