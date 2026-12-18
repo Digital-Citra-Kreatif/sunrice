@@ -18,3 +18,11 @@ test('permanently deleting from the trash is confirmed with "Permanently delete"
     assert.match(resources, /\/force`, \{ preserveScroll: true \}\), true, \[\], t\('Permanently delete'\)\)/);
     assert.match(resources, /trashed && action\.key === 'force-delete' \? t\('Permanently delete'\) : undefined/);
 });
+
+test('the CMS term conflict uses the localized save action as its confirmation label', async () => {
+    const conflict = await readFile(new URL('../../packages/cms/resources/js/components/VersionConflict.tsx', import.meta.url), 'utf8');
+
+    assert.match(conflict, /const saveAnyway = t\('Save mine anyway'\)/);
+    assert.match(conflict, /onSaveMine, saveAnyway\)/);
+    assert.match(conflict, /\{saveAnyway\}/);
+});

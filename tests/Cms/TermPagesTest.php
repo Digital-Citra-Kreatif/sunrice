@@ -150,6 +150,14 @@ it('locks a term\'s page for those who manage its taxonomy', function () {
     postJson("/admin/locks/cms.term/{$this->news->id}", ['editor' => 'tab-b', 'locale' => 'id'])->assertJson(['status' => 'ok']);
 });
 
+it('provides the localized save confirmation to term editors', function () {
+    config(['sunrice-admin.locale' => 'id']);
+    actingAs(adminUser(Panel::ACCESS, 'cms.terms.view', 'cms.terms.update'));
+
+    get(termEditUrl($this->news->id, 'en'))->assertOk()
+        ->assertSee('"Save mine anyway":"Tetap simpan versi saya"', false);
+});
+
 it('names a term in a language on its own page, adding the language there', function () {
     actingAs(adminUser(Panel::ACCESS, 'cms.terms.view', 'cms.terms.update'));
     get(termEditUrl($this->news->id, 'id'))->assertInertia(fn (Assert $page) => $page
