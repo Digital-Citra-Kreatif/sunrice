@@ -183,6 +183,7 @@ async function checkMediaDetails(page) {
 const pages = [
     { name: 'dashboard', path: '/admin' },
     { name: 'resource-sort-state', path: '/admin/products', then: checkResourceSort },
+    { name: 'select-typography', path: firstLink('/admin/products', /\/admin\/products\/[\w-]+\/edit$/), then: checkSelectTypography },
     { name: 'entries-home', path: '/admin/cms/entries' },
     { name: 'entries-list', path: '/admin/cms/collections/blog/entries' },
     { name: 'entry-editor', path: firstLink('/admin/cms/collections/blog/entries', /\/cms\/collections\/[\w-]+\/entries\/\d+\/edit$/) },
@@ -302,6 +303,29 @@ async function checkResourceSort(page) {
     await price.click();
     await sorted.and(page.locator('th[aria-sort="descending"]')).filter({ has: price }).waitFor();
     if (await sorted.count() !== 1) throw new Error('multiple columns announce the active sort');
+}
+
+async function checkSelectTypography(page) {
+    const input = page.locator('#field-name');
+    const select = page.locator('#field-status');
+    const fontSize = await page.evaluate(() => matchMedia('(min-width: 48rem)').matches ? '14px' : '16px');
+    for (const control of [input, select]) {
+        const dimensions = await control.evaluate(element => ({
+            height: element.getBoundingClientRect().height,
+            font: getComputedStyle(element).fontSize,
+        }));
+        if (dimensions.height !== 40 || dimensions.font !== fontSize) {
+            throw new Error(`standard form control must be 40px high with ${fontSize} text (${JSON.stringify(dimensions)})`);
+        }
+    }
+    await page.locator('#field-price').focus();
+    await page.keyboard.press('Tab');
+    await select.and(page.locator(':focus-visible')).waitFor();
+    await select.press('Enter');
+    await page.getByRole('option', { name: 'Draft', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('listbox').waitFor({ state: 'detached' });
+    await select.and(page.locator(':focus')).waitFor();
 }
 
 function checkTitleError(id, submit) {
