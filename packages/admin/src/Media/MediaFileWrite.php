@@ -16,7 +16,7 @@ use Throwable;
 final class MediaFileWrite
 {
     /** @return bool whether there was a file to preserve */
-    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null, bool $matchSizeRevision = false): bool
+    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null, bool $matchSizeRevision = false, bool $restoreTrashedBackup = false): bool
     {
         $media = clone $media;
         $path ??= $media->path;
@@ -40,12 +40,20 @@ final class MediaFileWrite
             throw $e;
         }
 
-        $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision): void {
-            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision): void {
+        $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision, $restoreTrashedBackup): void {
+            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision, $restoreTrashedBackup): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
                 if (self::ownsVersion($current, $media, $matchSizeRevision)) {
                     self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
+                } elseif ($restoreTrashedBackup && self::ownsVersion($current, $media, trashed: true)) {
+                    // This is the first-original backup, at a key separate
+                    // from the live file the restore transaction rolled back.
+                    if (! $disk->exists($path)) {
+                        self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
+                    } elseif (self::checksum($disk, $path) !== $mediaChecksum) {
+                        throw new RuntimeException("The original backup at {$path} changed before recovery.");
+                    }
                 }
                 self::delete($recoveryDisk, $recoveryPath);
             }, $recoveryPath);
@@ -55,10 +63,10 @@ final class MediaFileWrite
         return true;
     }
 
-    private static function ownsVersion(?Media $current, Media $previous, bool $matchSizeRevision): bool
+    private static function ownsVersion(?Media $current, Media $previous, bool $matchSizeRevision = false, bool $trashed = false): bool
     {
         return $current !== null && $current->version === $previous->version
-            && $current->disk === $previous->disk && $current->path === $previous->path && ! $current->trashed()
+            && $current->disk === $previous->disk && $current->path === $previous->path && $current->trashed() === $trashed
             && (! $matchSizeRevision || $current->size_revision === $previous->size_revision);
     }
 

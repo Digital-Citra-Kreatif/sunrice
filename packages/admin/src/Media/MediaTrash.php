@@ -294,18 +294,20 @@ final class MediaTrash
 
                     return;
                 }
-                $sameFiles = $current->files() === $media->files() && $current->size === $media->size
+                $sameOriginal = $current->path === $media->path && $current->size === $media->size
                     && $current->mime_type === $media->mime_type && $current->width === $media->width && $current->height === $media->height;
+                $sameFiles = $sameOriginal && $current->files() === $media->files();
+                $sameOriginalVersion = $sameOriginal && $current->version === $media->version;
 
                 foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
                     if ($restoring && $sameFiles) {
                         $snapshot = $snapshots[$source];
                         MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, true, true, $snapshot), $media, $snapshot);
-                    } elseif (! $restoring && $sameFiles) {
+                    } elseif (! $restoring && ($sameFiles || ($sameOriginalVersion && $source === $current->path))) {
                         MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, isset($created[$target]), false), $media, $target);
-                    } elseif (! $restoring && $current->version < $media->version && isset($created[$target])) {
-                        // An earlier replacement rolled back first. Its old live
-                        // files are already back, or this key no longer belongs to it.
+                    } elseif (! $restoring && ($current->version < $media->version || $sameOriginalVersion) && isset($created[$target])) {
+                        // An earlier replacement or image-size update rolled
+                        // back before this callback. Drop only superseded copies.
                         MediaFileWrite::cleanUp(function () use ($current, $from, $to, $source, $target, $checksum): void {
                             if (! in_array($source, $current->files(), true) || $from->exists($source)) {
                                 self::removeCopy($to, $target, $checksum);

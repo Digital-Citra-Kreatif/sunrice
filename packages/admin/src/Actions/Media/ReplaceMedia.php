@@ -78,7 +78,7 @@ final class ReplaceMedia
                 if ($backupDisk === $disk && ltrim($backupPath, '/') === ltrim($path, '/')) {
                     throw new RuntimeException('The optimization backup must have a different storage location from the media file.');
                 }
-                if (MediaFileWrite::preserve($previous, $backupDisk, 'replacement-backups', allowMissing: true, path: $backupPath)) {
+                if (MediaFileWrite::preserve($previous, $backupDisk, 'replacement-backups', allowMissing: true, path: $backupPath, restoreTrashedBackup: true)) {
                     MediaFileWrite::delete($backupDisk, $backupPath);
                 }
             }

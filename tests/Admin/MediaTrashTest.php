@@ -198,6 +198,23 @@ it('restores live bytes on rollback if the caller bumped the version before tras
         ->and($private->allFiles())->toBe([]);
 });
 
+it('moves the original back on rollback after variant metadata changes in the same transaction', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $expected = array_map($public->get(...), $files);
+
+    DB::beginTransaction();
+    $media->forceFill(['sizes' => []])->save();
+    $media->delete();
+    DB::rollBack();
+
+    expect($media->fresh()->files())->toEqualCanonicalizing($files)
+        ->and(array_map($public->get(...), $files))->toBe($expected)
+        ->and($private->allFiles())->toBe([]);
+});
+
 it('unwinds restoring then replacing media in one caller rollback', function (string $extension) {
     $media = trashable();
     $public = Storage::disk('public');
@@ -300,6 +317,48 @@ it('unwinds image writes when a restored listener throws', function (string $act
     'an unrelated live object following optimization' => ['optimize', true],
     'an unrelated live object following backup restore' => ['restore original', true],
 ]);
+
+it('retains the first original backup when a restored listener replaces its optimized image', function (bool $unrelatedBackup) {
+    config(['sunrice-admin.media.optimize.backup_disk' => 'local']);
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $unoptimized = $public->get($media->path);
+    app(OptimizeImage::class)->handle($media, 800, 800, 75);
+    $optimized = $public->get($media->path);
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    expect($backupDisk->get($backupPath))->toBe($unoptimized);
+    $media->delete();
+    $reject = true;
+    Media::restored(function (Media $restored) use (&$reject, $backupDisk, $backupPath, $unrelatedBackup): void {
+        if ($reject) {
+            app(ReplaceMedia::class)->handle($restored, UploadedFile::fake()->image('replacement.jpg', 360, 240));
+            if ($unrelatedBackup) {
+                $backupDisk->put($backupPath, 'a different object at the backup key');
+            }
+            throw new RuntimeException('The restored listener failed after replacement.');
+        }
+    });
+
+    expect(fn () => $media->restore())->toThrow(RuntimeException::class, 'The restored listener failed after replacement.')
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($private->get(inTrash($media)[0]))->toBe($optimized);
+    $public->assertMissing($media->files());
+    if ($unrelatedBackup) {
+        expect($backupDisk->get($backupPath))->toBe('a different object at the backup key');
+        $saved = $private->allFiles('sunrice-media-trash/replacement-backups');
+        expect($saved)->toHaveCount(1)
+            ->and($private->get($saved[0]))->toBe($unoptimized);
+    } else {
+        expect($backupDisk->get($backupPath))->toBe($unoptimized);
+        $reject = false;
+        expect($media->restore())->toBeTrue()
+            ->and($public->get($media->path))->toBe($optimized)
+            ->and(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
+            ->and($public->get($media->path))->toBe($unoptimized);
+        $backupDisk->assertMissing($backupPath);
+    }
+})->with(['original backup key missing' => false, 'unrelated bytes at the backup key' => true]);
 
 it('takes the restored object offline when outer rollback cannot write back to its trash key', function () {
     Log::spy();
