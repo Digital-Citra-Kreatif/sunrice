@@ -635,6 +635,7 @@
     "The replacement file could not be read.": "File pengganti tidak dapat dibaca.",
     "The replacement path is already in use.": "Lokasi file pengganti sudah digunakan.",
     "The request failed (:status).": "Permintaan gagal (:status).",
+    "The upload could not be stored.": "File yang diunggah tidak dapat disimpan.",
     "The role \":role\" is still given to 1 user. Take it away from them first.": "Peran \":role\" masih diberikan ke 1 pengguna. Cabut dulu dari pengguna itu.",
     "The role \":role\" is still given to :count users. Take it away from them first.": "Peran \":role\" masih diberikan ke :count pengguna. Cabut dulu dari mereka.",
     "The security events in the activity log:": "Peristiwa keamanan di log aktivitas:",
