@@ -169,18 +169,22 @@ final class MediaTrash
                         throw new MediaFilesNotMoved("The destination already contains different bytes at {$target}.");
                     }
                 } else {
-                    $created[$target] = $checksum;
+                    $created[$target] = ['source' => $source, 'checksum' => $checksum];
                     self::copy($from, $to, $source, $target, $checksum);
                 }
                 $copied[$source] = ['target' => $target, 'checksum' => $checksum];
             }
         } catch (Throwable $e) {
-            foreach ($created as $target => $checksum) {
-                MediaFileWrite::cleanUp(
-                    fn () => $restoring ? self::removeCopy($to, $target, $checksum) : MediaFileWrite::delete($to, $target),
-                    $media,
-                    $target,
-                );
+            foreach ($created as $target => ['source' => $source, 'checksum' => $checksum]) {
+                MediaFileWrite::cleanUp(function () use ($restoring, $from, $to, $source, $target, $checksum, $copied): void {
+                    if (! $restoring) {
+                        MediaFileWrite::delete($to, $target);
+                    } elseif (isset($copied[$source])) {
+                        self::removeCopy($to, $target, $checksum);
+                    } else {
+                        self::removeIncompleteRestoreCopy($from, $to, $source, $target, $checksum);
+                    }
+                }, $media, $target);
             }
             if ($restoring) {
                 // A verified duplicate may have survived an interrupted restore.
@@ -258,6 +262,36 @@ final class MediaTrash
         if ($disk->exists($path)) {
             throw new MediaFilesNotMoved("Couldn't remove the recovery copy at {$path}.");
         }
+    }
+
+    private static function removeIncompleteRestoreCopy(Filesystem $private, Filesystem $live, string $source, string $target, string $checksum): void
+    {
+        if (! $live->exists($target)) {
+            return;
+        }
+        $actual = MediaFileWrite::checksum($live, $target);
+        if ($actual !== $checksum) {
+            // The attempted write may have left only a prefix of the verified
+            // private source. Compare both hashes before removing that prefix.
+            $stream = $private->readStream($source);
+            if (! is_resource($stream)) {
+                throw new MediaFilesNotMoved("Couldn't read {$source} for restore cleanup.");
+            }
+            try {
+                $length = $live->size($target);
+                $hash = hash_init('sha256');
+                $prefixLength = hash_update_stream($hash, $stream, $length);
+                $prefix = hash_final(hash_copy($hash));
+                hash_update_stream($hash, $stream);
+                if ($prefixLength !== $length || $prefix !== $actual || hash_final($hash) !== $checksum) {
+                    throw new MediaFilesNotMoved("The incomplete restore copy at {$target} changed before cleanup.");
+                }
+            } finally {
+                fclose($stream);
+            }
+        }
+
+        self::removeCopy($live, $target, $actual);
     }
 
     private function recoverPrivately(Media $media, Filesystem $private, Filesystem $live, string $trashPath, string $livePath, string $checksum): void

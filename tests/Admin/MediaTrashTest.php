@@ -522,3 +522,31 @@ it('keeps a live object that changed while restore was recovering the original b
         ->and($trash->get($privateKey))->toBe($original)
         ->and($public->get($media->path))->toBe('different live bytes');
 });
+
+it('removes an incomplete restore copy from an initially absent live key and allows retry', function (bool $reportsSuccess) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $contents = array_map($public->get(...), $files);
+    $media->delete();
+    $public->assertMissing($files);
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$public->getDriver(), $public->getAdapter(), $public->getConfig()])->makePartial();
+    $faulty->shouldReceive('writeStream')->once()->with($media->path, Mockery::type('resource'))
+        ->andReturnUsing(function (string $path, $stream) use ($public, $reportsSuccess): bool {
+            $public->put($path, fread($stream, 32));
+
+            return $reportsSuccess;
+        });
+    Storage::set('public', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and(array_map($private->get(...), inTrash($media)))->toBe($contents);
+    $public->assertMissing($files);
+
+    Storage::set('public', $public);
+    expect($media->restore())->toBeTrue()
+        ->and(array_map($public->get(...), $files))->toBe($contents)
+        ->and($private->allFiles())->toBe([]);
+})->with(['false response' => false, 'successful response' => true]);
