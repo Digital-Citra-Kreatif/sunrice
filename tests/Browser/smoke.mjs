@@ -190,11 +190,21 @@ const guestPages = [
 let current = { expected: new Set() };
 
 async function checkEntryPicker(page) {
-    await page.getByRole('button', { name: 'Entry', exact: true }).first().press('Enter');
     const dialog = page.getByRole('dialog');
     const input = dialog.getByRole('combobox');
     const list = dialog.getByRole('listbox');
+    await page.route('**/cms/entries/picker?*', async (route) => {
+        await dialog.getByRole('status').filter({ hasText: 'Loading entries…' }).waitFor();
+        await route.abort('aborted');
+    }, { times: 1 });
+    await page.getByRole('button', { name: 'Entry', exact: true }).first().press('Enter');
+    await dialog.getByRole('alert').filter({ hasText: 'Entries could not be loaded.' }).waitFor();
+    await input.press('Tab');
+    const retry = dialog.getByRole('button', { name: 'Try again', exact: true });
+    if (!(await retry.evaluate((element) => document.activeElement === element))) throw new Error('entry retry is outside the tab order');
+    await page.keyboard.press('Enter');
     await list.getByRole('option').first().waitFor();
+    if (!(await input.evaluate((element) => document.activeElement === element))) throw new Error('entry retry did not restore focus to the search');
     const listBox = await list.boundingBox();
     const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
     const cancelBox = await cancel.boundingBox();

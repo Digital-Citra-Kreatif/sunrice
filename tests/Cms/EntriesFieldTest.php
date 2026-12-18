@@ -19,6 +19,7 @@ use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\get;
 use function Pest\Laravel\getJson;
 
 beforeEach(function () {
@@ -82,6 +83,17 @@ it('gives templates the linked entries in the page\'s language, published ones o
     expect($schema->hydrate($data, new HydrationContext('id'))['related']->map->title->all())->toBe(['Bridge', 'Menara'])
         ->and($schema->hydrate($data, new HydrationContext('en', preview: true))['related']->map->draft_title->all())->toBe(['Bridge', 'Tower', 'Draft'])
         ->and($schema->references($data))->toContainEqual(new Reference('entry', $tower->entry_id, 'related'));
+});
+
+it('provides Indonesian picker feedback and the retry action to the panel', function () {
+    usePanel(fn (Panel $panel) => $panel->plugin(CmsPlugin::make()));
+    config(['sunrice-admin.locale' => 'id']);
+    actingAs(adminUser(Panel::ACCESS));
+
+    get('/admin')->assertOk()
+        ->assertSee('"Loading entries…":"Memuat entri…"', false)
+        ->assertSee('"Entries could not be loaded.":"Entri tidak dapat dimuat."', false)
+        ->assertSee('"Try again":"Coba lagi"', false);
 });
 
 it('finds entries for the picker', function () {
