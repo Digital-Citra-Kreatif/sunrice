@@ -14,32 +14,50 @@ use RuntimeException;
 use Throwable;
 use WeakMap;
 
-/** @internal Keeps exact ownership evidence for new public variants until publication commits. */
+/**
+ * @internal Keeps exact ownership evidence for new public variants until publication commits.
+ *
+ * @phpstan-type Intent array{key: string, checksum: string, disk: string, binding: string, files: array<string, string>}
+ */
 final class VariantRecovery
 {
-    /** @var WeakMap<Connection, array<string, true>>|null */
+    /** @var WeakMap<Connection, array<string, Intent>>|null */
     private static ?WeakMap $pending = null;
 
     /**
      * @param  array<string, array{path: string, bytes: string}>  $variants
-     * @return array{key: string, checksum: string}|null
+     * @return Intent|null
      */
     public static function prepare(Media $media, Filesystem $disk, array $variants): ?array
     {
+        $directory = self::directory($media);
+        $binding = self::binding($disk, $media->disk);
+        $known = [];
+        foreach (self::$pending[$media->getConnection()] ?? [] as $intent) {
+            if (str_starts_with($intent['key'], $directory.'/') && $intent['disk'] === $media->disk && $intent['binding'] === $binding) {
+                foreach ($intent['files'] as $path => $checksum) {
+                    $known[$path][$checksum] = true;
+                }
+            }
+        }
         $claimed = $media->files();
         $files = [];
         foreach ($variants as ['path' => $path, 'bytes' => $bytes]) {
-            if (! in_array($path, $claimed, true) && ! $disk->exists($path)) {
+            if (isset($known[$path])) {
+                if ($disk->exists($path) && ! isset($known[$path][MediaFileWrite::checksum($disk, $path)])) {
+                    throw new RuntimeException("The pending image size at {$path} changed before regeneration.");
+                }
+                $files[$path] = hash('sha256', $bytes);
+            } elseif (! in_array($path, $claimed, true) && ! $disk->exists($path)) {
                 $files[$path] = hash('sha256', $bytes);
             }
         }
         if ($files === []) {
             return null;
         }
-        $directory = self::directory($media);
         $key = $directory.'/'.Str::uuid().'.json';
         $json = json_encode([
-            'disk' => $media->disk, 'binding' => self::binding($disk, $media->disk),
+            'disk' => $media->disk, 'binding' => $binding,
             'source' => $media->path, 'files' => $files,
         ], JSON_THROW_ON_ERROR);
         $checksum = hash('sha256', $json);
@@ -53,20 +71,20 @@ final class VariantRecovery
             throw $e;
         }
 
-        return ['key' => $key, 'checksum' => $checksum];
+        return ['key' => $key, 'checksum' => $checksum, 'disk' => $media->disk, 'binding' => $binding, 'files' => $files];
     }
 
-    /** @param array{key: string, checksum: string} $intent */
+    /** @param Intent $intent */
     public static function track(Media $media, array $intent): void
     {
         $connection = $media->getConnection();
         self::$pending ??= new WeakMap;
         $keys = self::$pending[$connection] ?? [];
-        $keys[$intent['key']] = true;
+        $keys[$intent['key']] = $intent;
         self::$pending[$connection] = $keys;
     }
 
-    /** @param array{key: string, checksum: string} $intent */
+    /** @param Intent $intent */
     public static function settle(Media $media, array $intent): void
     {
         $media = clone $media;
@@ -109,6 +127,7 @@ final class VariantRecovery
     {
         $private = Storage::disk(MediaConfig::trashDisk());
         $pending = self::$pending[$media->getConnection()] ?? [];
+        $groups = [];
         foreach ($private->files(self::directory($media)) as $key) {
             if (isset($pending[$key]) || ! str_ends_with($key, '.json')) {
                 continue;
@@ -131,17 +150,26 @@ final class VariantRecovery
             }
             $ext = strtolower(pathinfo($manifest['source'], PATHINFO_EXTENSION)) ?: 'jpg';
             $base = substr($manifest['source'], 0, -(strlen($ext) + 1)).'-';
-            $files = [];
+            $name = $manifest['disk'];
+            $groups[$name]['disk'] = $disk;
+            $groups[$name]['keys'][] = $key;
+            $groups[$name]['files'] ??= [];
             foreach ($manifest['files'] as $path => $checksum) {
                 if (! is_string($path) || ! str_starts_with($path, $base) || dirname($path) !== dirname($manifest['source'])
                     || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== $ext
                     || ! is_string($checksum) || preg_match('/^[a-f0-9]{64}$/D', $checksum) !== 1) {
                     throw new RuntimeException("Could not verify an unpublished image size entry at {$key}.");
                 }
-                $files[$path] = $checksum;
+                $groups[$name]['files'][$path][$checksum] = true;
             }
-            self::removeUnclaimed($media, $disk, $manifest['disk'], $files, $key);
-            MediaFileWrite::delete($private, $key);
+        }
+        // A transaction can leave several valid write plans for the same key.
+        // Compare the surviving file to all verified plans before deleting it.
+        foreach ($groups as $name => $group) {
+            self::removeUnclaimed($media, $group['disk'], (string) $name, $group['files'], $group['keys'][0]);
+            foreach ($group['keys'] as $key) {
+                MediaFileWrite::delete($private, $key);
+            }
         }
     }
 
@@ -167,7 +195,7 @@ final class VariantRecovery
         return hash('sha256', json_encode($binding, JSON_THROW_ON_ERROR));
     }
 
-    /** @param array<string, string> $files */
+    /** @param array<string, array<string, true>> $files */
     private static function removeUnclaimed(Media $media, Filesystem $disk, string $name, array $files, string $key): void
     {
         $files = array_filter($files, fn (string $path): bool => $disk->exists($path), ARRAY_FILTER_USE_KEY);
@@ -193,11 +221,11 @@ final class VariantRecovery
                 return;
             }
         }
-        foreach ($files as $path => $checksum) {
+        foreach ($files as $path => $checksums) {
             if (! $disk->exists($path)) {
                 continue;
             }
-            if (MediaFileWrite::checksum($disk, $path) !== $checksum) {
+            if (! isset($checksums[MediaFileWrite::checksum($disk, $path)])) {
                 throw new RuntimeException("The unpublished size at {$path} no longer matches the intent at {$key}.");
             }
             MediaFileWrite::delete($disk, $path);
