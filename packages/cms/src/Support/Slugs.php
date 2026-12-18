@@ -25,7 +25,7 @@ final class Slugs
     {
         $normalized = Normalizer::normalize($slug, Normalizer::FORM_C);
 
-        return $normalized === false ? $slug : $normalized;
+        return is_string($normalized) ? $normalized : $slug;
     }
 
     public static function fromTitle(string $title, string $fallback): string
