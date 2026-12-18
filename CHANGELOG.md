@@ -9,6 +9,7 @@
 - Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes. A same-extension replacement can also repair a missing file at its original path.
 - The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
+- Share cards use the page's title without the appended site name. Set `sunrice-cms.seo.brand_share_titles` to keep the site name on share cards.
 - The site's default share image is used when the page's mapped share image cannot be displayed.
 - Publishing a new slug for a live entry redirects its former fallback URLs to its new fallback URLs in the same languages.
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.

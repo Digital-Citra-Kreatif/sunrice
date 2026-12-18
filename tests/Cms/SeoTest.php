@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Media\Media;
@@ -93,6 +94,29 @@ it('falls back to the title, and links the other languages', function () {
         ->assertSee('<link rel="alternate" hreflang="x-default" href="'.url('/blog/hello').'">', false)
         ->assertSee('<meta property="og:locale" content="id_ID">', false)
         ->assertSee('<meta property="og:locale:alternate" content="en_US">', false);
+});
+
+it('uses the bare SEO title for sharing while the saved site settings brand the browser title', function () {
+    actingAs(adminUser(Panel::ACCESS, 'cms.settings.site'));
+    put('/admin/settings/seo', ['site' => ['noindex' => false, 'appendName' => true, 'separator' => '~'], 'mappings' => []])
+        ->assertSessionHasNoErrors();
+    $entry = seoPost($this->blog, 'Hello', ['seo' => ['title' => 'Hello & friends']]);
+    actingAs(adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.update'));
+    put('/admin/cms/entries/'.$entry->entry_id, ['seo' => ['title' => 'Draft & friends'], 'version' => $entry->version])
+        ->assertSessionHasNoErrors();
+
+    $preview = URL::temporarySignedRoute('sunrice.cms.preview', now()->addMinutes(5), ['translation' => $entry->id]);
+    get($preview)->assertOk()->assertSee('<title>Draft &amp; friends ~ Acme</title>', false)
+        ->assertSee('<meta property="og:title" content="Draft &amp; friends">', false)
+        ->assertSee('<meta name="twitter:title" content="Draft &amp; friends">', false);
+
+    auth()->logout();
+    get('/blog/hello')->assertOk()->assertSee('<title>Hello &amp; friends ~ Acme</title>', false)
+        ->assertSee('<meta property="og:title" content="Hello &amp; friends">', false)
+        ->assertSee('<meta name="twitter:title" content="Hello &amp; friends">', false);
+
+    config(['sunrice-cms.seo.brand_share_titles' => true]);
+    get('/blog/hello')->assertOk()->assertSee('<meta property="og:title" content="Hello &amp; friends ~ Acme">', false);
 });
 
 it('gives each page of a listing or term its own canonical and alternate URLs', function () {
@@ -472,7 +496,7 @@ it('adds alternate locales, article times and X card tags', function () {
         ->assertDontSee('x-default" content', false)
         ->assertSee('<meta property="article:published_time" content="'.$hello->published_at?->toIso8601String().'">', false)
         ->assertSee('<meta property="article:modified_time" content="'.$hello->updated_at?->toIso8601String().'">', false)
-        ->assertSee('<meta name="twitter:title" content="Hello | Acme">', false)
+        ->assertSee('<meta name="twitter:title" content="Hello">', false)
         ->assertSee('<meta name="twitter:description" content="Words">', false)
         ->assertSee('<meta name="twitter:image" content="'.$image->url().'">', false);
 
