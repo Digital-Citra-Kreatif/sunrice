@@ -7,6 +7,7 @@
 
 - The starter header and 404 page link to the homepage under its configured language prefix. Sites with published templates can build the home link from `Sunrice\Cms\Support\Locales::prefix(Locales::current())`, using `/` when the prefix is empty.
 - Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes. A same-extension replacement can also repair a missing file at its original path.
+- Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes.
 - The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
 - Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
 - Structure exports keep the disk and path of each media reference. Legacy references resolve only when there is one match, and starters give distinct copies distinct names.
@@ -22,6 +23,7 @@
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Resource edit forms refuse to overwrite a record that changed after the form opened, including models without timestamps. Unsaved edits remain visible so they can be copied before reloading.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
+- A CMS page whose saved canonical points to another address is omitted as a sitemap location.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
 - The frontend guide records the default Admin corner-radius scale, which the CMS shares.

@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Sunrice\Admin\Panel;
+use Sunrice\Cms\Actions\Collections\SaveListing;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\CreateTranslation;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
 use Sunrice\Cms\Actions\Entries\SaveDraft;
 use Sunrice\Cms\Actions\Entries\TrashEntry;
 use Sunrice\Cms\Actions\Terms\SaveTerm;
+use Sunrice\Cms\Actions\Terms\SaveTermContent;
 use Sunrice\Cms\Actions\Terms\TrashTerm;
 use Sunrice\Cms\CmsPlugin;
+use Sunrice\Cms\Content;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Models\Term;
+use Sunrice\Cms\Models\TermTranslation;
 use Sunrice\Cms\Site\Sitemap;
 use Sunrice\Cms\Support\Seo;
 use Sunrice\Cms\Support\SiteCache;
@@ -99,9 +103,9 @@ it('reads only the columns the sitemap needs: no drafts, fields or search text',
 
     expect($reads)->not->toBeEmpty();
     foreach ($reads as $sql) {
-        // Their fields only to read "noindex", in SQL.
+        // Their fields only to read the two SEO directives, in SQL.
         expect($sql)->not->toStartWith('select *')->not->toContain('_translations.*')->not->toContain('draft_data')->not->toContain('search_text')
-            ->and(substr_count($sql, '_translations.data'))->toBe(substr_count($sql, ' as sitemap_noindex'));
+            ->and(substr_count($sql, '_translations.data'))->toBe(substr_count($sql, ' as sitemap_noindex') + substr_count($sql, ' as sitemap_canonical'));
     }
 });
 
@@ -167,6 +171,54 @@ it('leaves out pages that ask not to be indexed, but keeps them in their other l
     // As the page itself reads it.
     expect(Seo::noindex(EntryTranslation::query()->findOrFail($hidden->id)))->toBeTrue()
         ->and(Seo::noindex(EntryTranslation::query()->findOrFail($odd->id)))->toBeFalse();
+});
+
+it('omits local sitemap addresses that declare another canonical address', function () {
+    $canonical = 'https://other.example.test/original';
+    mapPost('Copy', [], ['seo' => ['canonical' => $canonical]]);
+    mapPost('Same address', [], ['seo' => ['canonical' => 'http://LOCALHOST:80/blog/same-address']]);
+    mapPost('Query copy', [], ['seo' => ['canonical' => url('/blog/query-copy?variant=original')]]);
+    get('/blog/copy')->assertOk()->assertSee('<link rel="canonical" href="'.$canonical.'">', false);
+
+    get('/sitemap.xml')->assertOk()
+        ->assertDontSee('<loc>'.url('/blog/copy').'</loc>', false)
+        ->assertDontSee('<loc>'.url('/blog/query-copy').'</loc>', false)
+        ->assertDontSee('<loc>'.$canonical.'</loc>', false)
+        ->assertSee('<loc>'.url('/blog/same-address').'</loc>', false);
+});
+
+it('uses the saved canonical when deciding which term, listing and taxonomy index URLs to list', function () {
+    $canonical = 'https://other.example.test/original';
+    $this->blog->update(['listing_route' => '/blog']);
+    $this->tags->update(['index_route' => '/tags']);
+    $term = mapTerm('News');
+    app(SaveListing::class)->handle($this->blog, [], 'en', seo: ['canonical' => $canonical]);
+    app(SaveTermContent::class)->handle($term, ['seo' => ['canonical' => $canonical]]);
+    $this->tags->listings()->create(['locale' => 'en', 'collection_id' => null, 'data' => ['seo' => ['canonical' => $canonical]]]);
+
+    $sitemap = get('/sitemap.xml')->assertOk();
+    foreach (['/blog', '/tags/news', '/tags'] as $path) {
+        get($path)->assertOk()->assertSee('<link rel="canonical" href="'.$canonical.'">', false);
+        $sitemap->assertDontSee('<loc>'.url($path).'</loc>', false);
+    }
+});
+
+it('recognizes literal and percent-encoded canonical paths without decoding path separators', function () {
+    $encoded = '/tags/'.rawurlencode('中文').'/latin';
+    Content::taxonomyUrlUsing(fn (Taxonomy $taxonomy, ?TermTranslation $term): ?string => $term === null ? null : url($encoded.'-'.$term->slug));
+
+    foreach ([
+        'Literal' => '/tags/中文/latin-literal',
+        'Escaped' => '/tags/'.strtolower(rawurlencode('中文')).'/latin-escaped',
+        'Separator' => '/tags/'.rawurlencode('中文').'%2Flatin-separator',
+    ] as $title => $canonical) {
+        app(SaveTermContent::class)->handle(mapTerm($title), ['seo' => ['canonical' => url($canonical)]]);
+    }
+
+    get('/sitemap.xml')->assertOk()
+        ->assertSee('<loc>'.url($encoded.'-literal').'</loc>', false)
+        ->assertSee('<loc>'.url($encoded.'-escaped').'</loc>', false)
+        ->assertDontSee('<loc>'.url($encoded.'-separator').'</loc>', false);
 });
 
 it('leaves out drafts, scheduled and trashed pages, and pages standing in for a language', function () {
