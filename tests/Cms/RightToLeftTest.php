@@ -140,6 +140,22 @@ it('marks English content on an Arabic page ltr, and Arabic content on an Englis
     expect($page->getContent())->toContain('<article lang="ar" dir="rtl"><h1>مرحبا</h1>');
 });
 
+it('publishes the same wrapping preset and caption in both content directions', function (string $preset) {
+    $post = rtlPost($this->blog, 'Hello', 'hello', 'مرحبا', 'marhaba');
+    $figure = '<figure class="sunrice-img sunrice-img-w-50 sunrice-img-'.$preset.'"><img src="/image.jpg" alt="Photo"><figcaption><em>A caption</em></figcaption></figure>';
+    foreach ($post->entry->translations as $translation) {
+        app(PublishEntry::class)->handle(app(SaveDraft::class)->handle($translation, ['data' => ['body' => $figure]]));
+    }
+
+    auth()->logout();
+    foreach (['/blog/hello' => 'ltr', '/ar/blog/marhaba' => 'rtl'] as $path => $direction) {
+        get($path)->assertOk()
+            ->assertSee('dir="'.$direction.'"', false)
+            ->assertSee('<figure class="sunrice-img sunrice-img-w-50 sunrice-img-'.$preset.'">', false)
+            ->assertSee('<figcaption><em>A caption</em></figcaption>', false);
+    }
+})->with(['left', 'right']);
+
 it('gives each language of the switcher its direction, and dir on links in the other one', function () {
     rtlPost($this->blog, 'Hello', 'hello', 'مرحبا', 'marhaba');
     auth()->logout();

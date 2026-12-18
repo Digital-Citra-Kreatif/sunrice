@@ -27,7 +27,7 @@ import { LinkSourcePicker } from '@/components/app/link-source-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { SharedProps } from '@/types';
 import { cn } from '@/lib/utils';
-import { IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageStylesOf, isStyleClass, parseImageClass, toggleStyle, type ImageAlignment, type ImageStyle, type ImageWidth } from '@/lib/image-presets';
+import { IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageFloatSide, imageStylesOf, isStyleClass, parseImageClass, toggleStyle, type ImageAlignment, type ImageStyle, type ImageWidth } from '@/lib/image-presets';
 import { richTextBaseline } from '@/lib/rich-text-baseline';
 import type { RichTextEditorProps } from './rich-text';
 import { t } from '@/lib/i18n';
@@ -261,11 +261,15 @@ function Toolbar({ editor, onLink, onImage }: { editor: Editor; onLink: () => vo
 
 const IMAGE_MENU = 'sunriceImageMenu';
 
-function alignments(): { value: ImageAlignment; label: string; icon: React.ReactNode }[] {
+function alignments(rtl: boolean): { value: ImageAlignment; label: string; icon: React.ReactNode }[] {
+    const flow = (value: 'left' | 'right') => imageFloatSide(value, rtl) === 'left'
+        ? { value, label: t('Left, text wraps'), icon: <AlignLeft /> }
+        : { value, label: t('Right, text wraps'), icon: <AlignRight /> };
+
     return [
-        { value: 'left', label: t('Left, text wraps'), icon: <AlignLeft /> },
+        flow('left'),
         { value: 'center', label: t('Centre'), icon: <AlignCenter /> },
-        { value: 'right', label: t('Right, text wraps'), icon: <AlignRight /> },
+        flow('right'),
         { value: 'full', label: t('Full width'), icon: <StretchHorizontal /> },
     ];
 }
@@ -283,7 +287,10 @@ function ImageMenu({ editor, styles }: { editor: Editor; styles: ImageStyle[] })
         selector: ({ editor: e }) => {
             if (!e.isActive('image')) return null;
             const attributes = e.getAttributes('image');
+            const node = e.view.nodeDOM(e.state.selection.from);
+            const rtl = getComputedStyle(node instanceof HTMLElement ? node : e.view.dom).direction === 'rtl';
             return {
+                rtl,
                 size: (typeof attributes.size === 'string' ? attributes.size : null) as ImageWidth | null,
                 align: (typeof attributes.align === 'string' ? attributes.align : null) as ImageAlignment | null,
                 alt: typeof attributes.alt === 'string' ? attributes.alt : '',
@@ -340,7 +347,7 @@ function ImageMenu({ editor, styles }: { editor: Editor; styles: ImageStyle[] })
                         ))}
                     </div>
                     <div role="group" aria-label={t('Alignment')} className={cn('flex gap-0.5', MENU_SEPARATED)}>
-                        {alignments().map((option) => (
+                        {alignments(image.rtl).map((option) => (
                             <MenuButton key={option.value} label={option.label} active={image.align === option.value}
                                 onClick={() => set({ align: image.align === option.value ? null : option.value })}>
                                 {option.icon}
