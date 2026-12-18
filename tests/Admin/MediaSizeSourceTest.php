@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\VariantRecovery;
 use Sunrice\Tests\Admin\Fixtures\DeferredMediaTransactionCallbacks;
 
 use function Pest\Laravel\artisan;
@@ -405,3 +407,47 @@ it('preserves measured dimensions, size revision and bytes across combined rollb
         ->and($disk->allFiles())->toEqualCanonicalizing($paths)
         ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
 })->with(['regenerate', 'jpg', 'png']);
+
+it('cleans a verified crashed generation before replacing its source extension', function () {
+    $media = mediaWithoutImageBytes();
+    $public = Storage::disk('public');
+    $public->put($media->path, UploadedFile::fake()->image('photo.jpg', 600, 400)->getContent());
+    $variant = UploadedFile::fake()->image('thumbnail.jpg', 200, 200)->getContent();
+    $key = 'media/photo-thumbnail.jpg';
+    $unrelated = 'media/photo-unrelated.jpg';
+    $public->put($unrelated, $variant);
+    expect(VariantRecovery::prepare($media, $public, [['path' => $key, 'bytes' => $variant]]))->not->toBeNull();
+    $public->put($key, $variant);
+
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('replacement.png', 300, 320));
+
+    $public->assertMissing($key);
+    expect($public->get($unrelated))->toBe($variant)
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+    $public->assertExists($media->refresh()->files());
+});
+
+it('keeps a reclaimed or modified variant during interrupted generation cleanup', function (bool $reclaimed) {
+    $media = mediaWithoutImageBytes();
+    $public = Storage::disk('public');
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $public, [['path' => $key, 'bytes' => 'planned bytes']]);
+    $bytes = $reclaimed ? 'planned bytes' : 'unrelated live bytes';
+    $public->put($key, $bytes);
+    if ($reclaimed) {
+        $media->forceFill(['sizes' => ['thumbnail' => $key]])->save();
+    }
+
+    $recover = fn () => DB::transaction(function () use ($media): void {
+        VariantRecovery::recover(MediaFileWrite::lock($media));
+    });
+    if ($reclaimed) {
+        $recover();
+        expect(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+    } else {
+        expect($recover)->toThrow(RuntimeException::class, 'no longer matches the intent')
+            ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
+    }
+
+    expect($public->get($key))->toBe($bytes);
+})->with(['same bytes now published by a newer generation' => true, 'different unrelated bytes' => false]);
