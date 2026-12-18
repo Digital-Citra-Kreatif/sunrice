@@ -154,7 +154,9 @@ it('keeps a newer rich text edit when a stale catalog form submits all of its va
     $currentVersion = get("{$url}/edit")->assertOk()->viewData('page')['props']['editVersion'];
 
     put($url, ['name' => $product->name, 'description' => '<p>New copy</p>'], ['X-Sunrice-Edit-Version' => $currentVersion])->assertSessionHasNoErrors();
-    put($url, ['name' => 'Stale tab name', 'description' => '<p>Original</p>'], ['X-Sunrice-Edit-Version' => $oldVersion])->assertSessionHasErrors('X-Sunrice-Edit-Version');
+    put($url, ['name' => 'Stale tab name', 'description' => '<p>Original</p>'], ['X-Inertia' => 'true', 'X-Sunrice-Edit-Version' => $oldVersion])
+        ->assertSessionHasErrors('X-Sunrice-Edit-Version')
+        ->assertSessionMissing('_old_input');
 
     expect($product->refresh()->description)->toBe('<p>New copy</p>')
         ->and($product->name)->not->toBe('Stale tab name');
