@@ -487,3 +487,42 @@ it('keeps exact matching objects on a rebound alias until an interrupted intent 
         ->and($rebound->get($key))->toBe('exact planned bytes')
         ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
 });
+
+it('protects a matching variant claimed through a second alias for the same root', function () {
+    $media = mediaWithoutImageBytes();
+    $disk = Storage::disk('public');
+    config(['filesystems.disks.same_root' => $disk->getConfig()]);
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $disk, [['path' => $key, 'bytes' => 'exact planned bytes']]);
+    $disk->put($key, 'exact planned bytes');
+    Media::query()->create([
+        'disk' => 'same_root', 'path' => $key, 'filename' => 'photo-thumbnail.jpg', 'mime_type' => 'image/jpeg', 'size' => 19,
+    ]);
+
+    DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media)));
+    expect($disk->get($key))->toBe('exact planned bytes')
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+});
+
+it('keeps an interrupted variant intent while its local storage root is unavailable', function () {
+    $media = mediaWithoutImageBytes();
+    $disk = Storage::disk('public');
+    $key = 'media/photo-thumbnail.jpg';
+    VariantRecovery::prepare($media, $disk, [['path' => $key, 'bytes' => 'exact planned bytes']]);
+    $disk->put($key, 'exact planned bytes');
+    $root = $disk->path('');
+    $offline = rtrim($root, DIRECTORY_SEPARATOR).'-offline';
+    rename($root, $offline);
+
+    try {
+        expect(fn () => DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media))))
+            ->toThrow(RuntimeException::class, 'The storage root is unavailable')
+            ->and(Storage::disk('sunrice-test-trash')->allFiles())->toHaveCount(1);
+    } finally {
+        rename($offline, $root);
+    }
+
+    DB::transaction(fn () => VariantRecovery::recover(MediaFileWrite::lock($media)));
+    $disk->assertMissing($key);
+    expect(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+});

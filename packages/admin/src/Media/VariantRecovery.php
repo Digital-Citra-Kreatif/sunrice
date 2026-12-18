@@ -7,6 +7,7 @@ namespace Sunrice\Admin\Media;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Connection;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -120,6 +121,11 @@ final class VariantRecovery
                 throw new RuntimeException("Could not verify the unpublished image size intent at {$key}.");
             }
             $disk = Storage::disk($manifest['disk']);
+            $config = self::configuration($disk, $manifest['disk']);
+            if (is_array($config) && ($disk instanceof LocalFilesystemAdapter || ($config['driver'] ?? null) === 'local') && is_string($config['root'] ?? null)
+                && (! is_dir($config['root']) || ! is_readable($config['root']))) {
+                throw new RuntimeException("The storage root is unavailable for the unpublished size intent at {$key}.");
+            }
             if ($manifest['binding'] !== self::binding($disk, $manifest['disk'])) {
                 throw new RuntimeException("The storage binding changed for the unpublished size intent at {$key}.");
             }
@@ -141,9 +147,21 @@ final class VariantRecovery
 
     private static function binding(Filesystem $disk, string $name): string
     {
-        $configuration = $disk instanceof FilesystemAdapter ? $disk->getConfig() : config("filesystems.disks.{$name}");
+        return self::fingerprint(self::configuration($disk, $name));
+    }
+
+    private static function configuration(Filesystem $disk, string $name): mixed
+    {
+        return $disk instanceof FilesystemAdapter ? $disk->getConfig() : config("filesystems.disks.{$name}");
+    }
+
+    private static function fingerprint(mixed $configuration): string
+    {
         $fields = array_fill_keys(['driver', 'disk', 'root', 'prefix', 'bucket', 'region', 'endpoint', 'use_path_style_endpoint'], true);
         $binding = is_array($configuration) ? array_intersect_key($configuration, $fields) : [];
+        if (($binding['driver'] ?? null) === 'local' && is_string($binding['root'] ?? null)) {
+            $binding['root'] = realpath($binding['root']) ?: $binding['root'];
+        }
         ksort($binding);
 
         return hash('sha256', json_encode($binding, JSON_THROW_ON_ERROR));
@@ -152,7 +170,23 @@ final class VariantRecovery
     /** @param array<string, string> $files */
     private static function removeUnclaimed(Media $media, Filesystem $disk, string $name, array $files, string $key): void
     {
-        $query = $media->newQuery()->withTrashed()->useWritePdo()->where('disk', $name)->select(['id', 'path', 'sizes']);
+        $files = array_filter($files, fn (string $path): bool => $disk->exists($path), ARRAY_FILTER_USE_KEY);
+        if ($files === []) {
+            return;
+        }
+
+        // Distinct aliases can share a root or bucket. Count their published
+        // claims before removing an object from this physical binding.
+        $binding = self::binding($disk, $name);
+        $aliases = [$name];
+        $configured = config('filesystems.disks');
+        foreach (is_array($configured) ? $configured : [] as $alias => $description) {
+            if (is_string($alias) && $alias !== $name && self::fingerprint($description) === $binding) {
+                $aliases[] = $alias;
+            }
+        }
+
+        $query = $media->newQuery()->withTrashed()->useWritePdo()->whereIn('disk', $aliases)->select(['id', 'path', 'sizes']);
         foreach ($query->cursor() as $owner) {
             $files = array_diff_key($files, array_flip($owner->files()));
             if ($files === []) {
