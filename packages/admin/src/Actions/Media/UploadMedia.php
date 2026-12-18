@@ -20,6 +20,8 @@ use Sunrice\Admin\Media\ImageDimensions;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
+use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\PendingMediaUpload;
 use Sunrice\Admin\Media\SafeSvg;
 use Sunrice\Admin\Security\SecurityLog;
 use Throwable;
@@ -57,13 +59,17 @@ final class UploadMedia
                 throw ValidationException::withMessages(['file' => __('The upload could not be stored.')]);
             }
 
-            $connection->afterRollBack(function () use ($disk, $diskName, $path, $owned): void {
+            $upload = PendingMediaUpload::track($connection, $disk, $path, $checksum);
+            $connection->afterRollBack(function () use ($connection, $media, $upload, $disk, $diskName, $path, $owned): void {
                 try {
-                    if (! $owned() && ! $disk->delete($path)) {
+                    if (! $owned() && $upload->owns($disk, $path) && ! $disk->delete($path)) {
                         throw new RuntimeException('The uploaded object could not be removed.');
                     }
                 } catch (Throwable $e) {
                     Log::error('Sunrice could not remove an incomplete upload', ['disk' => $diskName, 'path' => $path, 'error' => $e->getMessage()]);
+                } finally {
+                    $upload->settled($connection, $disk, $path);
+                    MediaFileWrite::cleanUp(fn () => $upload->removeBackups($media, $path), $media);
                 }
             });
 
@@ -71,6 +77,7 @@ final class UploadMedia
             if ($disk->putFileAs(dirname($path), $file, basename($path)) !== $path || ! self::matchesChecksum($disk, $path, $checksum)) {
                 throw ValidationException::withMessages(['file' => __('The upload could not be stored.')]);
             }
+            $upload->verified = true;
             if (! $media->forceFill([
                 'folder_id' => $attributes['folder_id'] ?? null,
                 'disk' => $diskName,

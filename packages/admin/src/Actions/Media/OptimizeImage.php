@@ -13,6 +13,7 @@ use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\MediaFileWrite;
 use Sunrice\Admin\Media\MediaImage;
 use Sunrice\Admin\Media\OptimizationRecovery;
+use Sunrice\Admin\Media\PendingMediaUpload;
 use Throwable;
 
 /**
@@ -164,6 +165,7 @@ final class OptimizeImage
             if (! $disk->put($path, $original) || MediaFileWrite::checksum($disk, $path) !== $checksum) {
                 throw new RuntimeException('The original image backup could not be verified.');
             }
+            PendingMediaUpload::rememberBackup($media, $source, $disk, $path, $checksum);
         } catch (Throwable $e) {
             MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($disk, $path), $media, $path);
             throw $e;

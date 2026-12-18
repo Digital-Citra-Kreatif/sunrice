@@ -53,6 +53,8 @@
 - Rich-text image alignment controls show the actual wrapping side in right-to-left content. Existing images keep their alignment presets.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails. Uploads, replacements and restores record the displayed dimensions of EXIF-rotated JPEGs. GD also rotates and mirrors JPEG derivatives when the native EXIF reader is unavailable.
 - Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image. Retrying interrupted optimization reconciles the verified media state and its generated sizes.
+- Rolling back an optimized upload removes its verified temporary copies and any backup created for that upload.
+
 
 - Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
 - Standard select triggers match text inputs' text size on small screens.

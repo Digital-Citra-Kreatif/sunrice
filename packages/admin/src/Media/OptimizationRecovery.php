@@ -118,7 +118,18 @@ final class OptimizationRecovery
         $connection->afterRollBack(function () use ($connection, $media, $live): void {
             $this->untrack($connection);
             MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($live): void {
-                if ($current?->trashed() && $current->version <= $this->version
+                if ($current === null) {
+                    // This callback owns the aborted publication. A restart
+                    // without this transaction cannot retire missing-row evidence.
+                    if ($this->private->exists($this->snapshot)
+                        && MediaFileWrite::checksum($this->private, $this->snapshot) !== $this->originalHash) {
+                        throw new RuntimeException("The optimization snapshot at {$this->snapshot} changed before rollback.");
+                    }
+                    $this->discard();
+
+                    return;
+                }
+                if ($current->trashed() && $current->version <= $this->version
                     && $current->disk === $this->sourceDisk && $current->path === $this->sourcePath) {
                     // MediaTrash owns the private archive and its rollback
                     // copy. Keep this intent only if our output remains live.
@@ -128,7 +139,7 @@ final class OptimizationRecovery
 
                     return;
                 }
-                if ($current !== null && $current->version < $this->version) {
+                if ($current->version < $this->version) {
                     // The caller also rolled back an earlier image write. Its
                     // recovery may still need this intent to recognize the
                     // last live output, regardless of callback order.
@@ -145,6 +156,7 @@ final class OptimizationRecovery
     /** Confirm a later in-process write without changing the durable crash intent. */
     public static function rememberVerifiedWrite(Media $media, Filesystem $disk, string $path, string $checksum): void
     {
+        PendingMediaUpload::rememberWrite($media, $disk, $path, $checksum);
         $pending = self::$pending[$media->getConnection()] ?? [];
         if ($pending === []) {
             return;

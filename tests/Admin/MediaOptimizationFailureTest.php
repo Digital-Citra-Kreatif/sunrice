@@ -348,3 +348,93 @@ it('recovers earlier bytes when a verified same-transaction write follows optimi
             ->and($private->allFiles())->toBe([]);
     }
 })->with(['replace same path', 'restore first original', 'replace and optimize again', 'unrelated bytes', 'unrelated after optimizing again']);
+
+it('cleans an optimized upload that disappears on caller rollback', function (bool $backup, bool $nested, bool $unrelated) {
+    $live = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $unrelatedKey = 'sunrice-media-trash/optimization-intents/another-record';
+    $private->put($unrelatedKey, 'unrelated evidence');
+    $path = $backupPath = null;
+    $mediaId = null;
+    $attempt = function () use ($live, $private, $backup, $unrelated, &$path, &$backupPath, &$mediaId): void {
+        $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+        $path = $media->path;
+        $mediaId = $media->id;
+        $optimizer = app(OptimizeImage::class);
+        [$backupDisk, $backupPath] = $optimizer->backupLocation($media);
+        expect($optimizer->handle($media, 300, 300, 75, backup: $backup)['status'])->toBe('optimized')
+            ->and($private->allFiles('sunrice-media-trash/optimization-intents/'.$media->id))->toHaveCount(2)
+            ->and($backupDisk->exists($backupPath))->toBe($backup);
+        if ($unrelated) {
+            $live->put($path, 'unrelated live content');
+            $backupDisk->put($backupPath, 'unrelated backup content');
+        }
+        throw new RuntimeException('Reject the caller transaction.');
+    };
+
+    if ($nested) {
+        DB::transaction(function () use ($attempt, &$mediaId): void {
+            expect(fn () => DB::transaction($attempt))->toThrow(RuntimeException::class, 'Reject the caller transaction.')
+                ->and(Media::withTrashed()->find($mediaId))->toBeNull();
+        });
+    } else {
+        expect(fn () => DB::transaction($attempt))->toThrow(RuntimeException::class, 'Reject the caller transaction.');
+    }
+
+    expect(Media::withTrashed()->find($mediaId))->toBeNull()
+        ->and($private->allFiles())->toBe([$unrelatedKey])
+        ->and($private->get($unrelatedKey))->toBe('unrelated evidence')
+        ->and($live->get($path))->toBe($unrelated ? 'unrelated live content' : null)
+        ->and(Storage::disk('local')->get($backupPath))->toBe($unrelated ? 'unrelated backup content' : null);
+})->with([
+    'backup off' => [false, false, false],
+    'backup on' => [true, false, false],
+    'nested without backup' => [false, true, false],
+    'nested with backup' => [true, true, false],
+    'unrelated files' => [true, true, true],
+]);
+
+it('keeps ownership of a new upload backup after the optimization savepoint rolls back', function () {
+    $live = Storage::disk('public');
+    DB::beginTransaction();
+    try {
+        $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+        $path = $media->path;
+        $hash = hash('sha256', $live->get($path));
+        $optimizer = app(OptimizeImage::class);
+        [$backupDisk, $backupPath] = $optimizer->backupLocation($media);
+        expect(fn () => DB::transaction(function () use ($media, $optimizer): void {
+            expect($optimizer->handle($media, 300, 300, 75)['status'])->toBe('optimized');
+            throw new RuntimeException('The optimization savepoint rolled back.');
+        }))->toThrow(RuntimeException::class, 'The optimization savepoint rolled back.')
+            ->and($media->fresh()->width)->toBe(800)
+            ->and(hash('sha256', $live->get($path)))->toBe($hash)
+            ->and($backupDisk->exists($backupPath))->toBeTrue();
+    } finally {
+        DB::rollBack();
+    }
+
+    expect($media->fresh())->toBeNull()
+        ->and($live->exists($path))->toBeFalse()
+        ->and($backupDisk->exists($backupPath))->toBeFalse()
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+});
+
+it('retains changed private optimization evidence when the caller rolls back a new upload', function () {
+    $private = Storage::disk('sunrice-test-trash');
+    DB::beginTransaction();
+    try {
+        $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+        expect(app(OptimizeImage::class)->handle($media, 300, 300, 75, backup: false)['status'])->toBe('optimized');
+        $keys = $private->allFiles('sunrice-media-trash/optimization-intents/'.$media->id);
+        $snapshot = array_find($keys, fn (string $key): bool => str_ends_with($key, '.original'));
+        $private->put($snapshot, 'unrelated snapshot bytes');
+    } finally {
+        DB::rollBack();
+    }
+
+    expect($media->fresh())->toBeNull()
+        ->and($private->allFiles())->toBe($keys)
+        ->and($private->get($snapshot))->toBe('unrelated snapshot bytes')
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+});
