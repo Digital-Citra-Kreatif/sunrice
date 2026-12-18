@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -283,6 +284,102 @@ it('puts the listing page and the parent entries of the entry shown on the trail
     (new Page(Page::ENTRY, 'en', 'cms.entry', entry: $design->fresh()))->share();
     $menu = app(Menus::class)->get('main');
     expect(array_map(fn (array $item) => [$item['active'], $item['active_trail']], $menu))->toBe([[false, true], [false, true], [false, false]]);
+});
+
+it('loads ancestor translations together when marking the trail on a warm menu', function () {
+    $this->pages->update(['hierarchical' => true]);
+    $items = [];
+    $last = null;
+    foreach (range(1, 6) as $number) {
+        $entry = page("Section {$number}");
+        $entry->entry->update(['parent_id' => $last?->entry_id]);
+        $items[] = ['entry_id' => $entry->entry_id];
+        $last = $entry;
+    }
+    $links = array_map(fn (int $number): array => ['url' => "/link-{$number}", 'labels' => ['en' => "Link {$number}"]], range(1, 48));
+    app(SaveMenu::class)->handle($this->main, [...$items, ...$links]);
+    $menu = app(Menus::class);
+    $menu->get('main', 'id');
+    $this->app->instance('request', Request::create(url('/id/section-6')));
+    (new Page(Page::ENTRY, 'id', 'cms.entry', entry: $last->fresh(['entry.collection'])))->share();
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    try {
+        $marked = $menu->get('main', 'id');
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+    }
+
+    $translationQueries = array_filter($queries, fn (array $query): bool => str_contains($query['query'], 'sunrice_entry_translations'));
+    expect(array_column(array_slice($marked, 0, 6), 'active_trail'))->toBe([true, true, true, true, true, true])
+        ->and(array_column(array_slice($marked, 0, 6), 'active'))->toBe([false, false, false, false, false, true])
+        ->and($translationQueries)->toHaveCount(1);
+});
+
+it('marks translated ancestor links on a cached menu and respects visitor visibility', function () {
+    config(['sunrice-cms.cache.enabled' => true]);
+    $this->pages->update(['hierarchical' => true]);
+    $members = page('Members');
+    $services = page('Services');
+    $services->entry->update(['parent_id' => $members->entry_id]);
+    $design = page('Design');
+    $design->entry->update(['parent_id' => $services->entry_id]);
+    $layanan = app(CreateTranslation::class)->handle($services->entry, 'id');
+    app(SaveDraft::class)->handle($layanan, ['title' => 'Layanan', 'slug' => 'layanan']);
+    app(PublishEntry::class)->handle($layanan);
+    app(SaveMenu::class)->handle($this->main, [
+        ['entry_id' => $members->entry_id, 'children' => [['url' => '/club', 'labels' => ['en' => 'Club']]]],
+        ['entry_id' => $services->entry_id],
+        ['entry_id' => $design->entry_id],
+    ]);
+
+    $member = false;
+    Content::hideEntriesUsing(
+        function (Builder $query, bool $everyone) use (&$member): void {
+            if ($everyone || ! $member) {
+                $query->where('title', '!=', 'Members');
+            }
+        },
+        function () use (&$member): string {
+            return $member ? 'member' : 'guest';
+        },
+    );
+    $render = function (string $slug, EntryTranslation $translation): array {
+        app()->forgetInstance(Menus::class);
+        app()->forgetInstance(SiteCache::class);
+        app()->instance('request', Request::create(url('/id/'.$slug)));
+        (new Page(Page::ENTRY, 'id', 'cms.entry', entry: $translation->fresh()))->share();
+
+        return app(Menus::class)->get('main', 'id');
+    };
+
+    $guestMenu = $render('design', $design);
+    expect(array_column($guestMenu, 'url'))->toBe([url('/id/layanan'), url('/id/design')])
+        ->and(array_column($guestMenu, 'active'))->toBe([false, true])
+        ->and(array_column($guestMenu, 'active_trail'))->toBe([true, true]);
+
+    $member = true;
+    $memberMenu = $render('design', $design);
+    expect(array_column($memberMenu, 'label'))->toBe(['Members', 'Layanan', 'Design'])
+        ->and($memberMenu[0]['children'][0]['label'])->toBe('Club')
+        ->and(array_column($memberMenu, 'active_trail'))->toBe([true, true, true]);
+
+    $member = false;
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    try {
+        $cachedMenu = $render('layanan', $layanan);
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+    }
+
+    expect(array_column($cachedMenu, 'url'))->toBe(array_column($guestMenu, 'url'))
+        ->and(array_column($cachedMenu, 'active'))->toBe([true, false])
+        ->and(array_column($cachedMenu, 'active_trail'))->toBe([true, false])
+        ->and(array_filter($queries, fn (array $query): bool => str_contains($query['query'], 'sunrice_menu')))->toBeEmpty();
 });
 
 it('links untranslated pages at the language\'s address, or the main page with the fallback off', function () {

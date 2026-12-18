@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
+- Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 
 ## 0.8.17 (2026-12-16)
 
