@@ -13,6 +13,7 @@
 - Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
 - Structure exports keep the disk and path of each media reference. Legacy references resolve only when there is one match, and starters give distinct copies distinct names.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
+- Resource tables announce the active sort column and its direction to assistive technology.
 - Share cards use the page's title without the appended site name. Set `sunrice-cms.seo.brand_share_titles` to keep the site name on share cards.
 - Article SEO regression coverage now checks that draft saves keep the previous public modification date and publishing advances it.
 - The site's default share image is used when the page's mapped share image cannot be displayed.

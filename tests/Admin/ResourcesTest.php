@@ -88,6 +88,7 @@ it('lists records with search, filters, sorting and pages', function () {
     get('/admin/shop/products')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('Resources/Index', shouldExist: false)
         ->where('resource.label', 'Products')
+        ->where('query.sort', 'name')
         ->where('rows.total', 2) // the archived one is outside the resource's query
         ->where('rows.data.0.title', 'Anvil') // default sort: name
         ->where('rows.data.1.cells', fn ($cells) => $cells['category.name'] === 'Tools')
@@ -106,7 +107,12 @@ it('lists records with search, filters, sorting and pages', function () {
     get('/admin/shop/products?filters[active]=0')->assertInertia(fn (Assert $page) => $page->where('rows.data.0.title', 'Anvil')->where('rows.total', 1));
     get('/admin/shop/products?filters[price]=cheap')->assertInertia(fn (Assert $page) => $page->where('rows.total', 1));
     get('/admin/shop/products?filters[status]=bogus&filters[name]=x')->assertInertia(fn (Assert $page) => $page->where('rows.total', 2)->where('query.filters', []));
-    get('/admin/shop/products?sort=-price')->assertInertia(fn (Assert $page) => $page->where('rows.data.0.title', 'Hammer'));
+    get('/admin/shop/products?sort=price')->assertInertia(fn (Assert $page) => $page
+        ->where('query.sort', 'price')
+        ->where('rows.data.0.title', 'Anvil'));
+    get('/admin/shop/products?sort=-price')->assertInertia(fn (Assert $page) => $page
+        ->where('query.sort', '-price')
+        ->where('rows.data.0.title', 'Hammer'));
     get('/admin/shop/products?sort=sku')->assertInertia(fn (Assert $page) => $page->where('query.sort', 'name')); // not sortable
     get('/admin/shop/products?per_page=10&page=2')->assertInertia(fn (Assert $page) => $page->where('rows.perPage', 10)->where('rows.data', []));
     get('/admin/shop/products?per_page=7')->assertInertia(fn (Assert $page) => $page->where('rows.perPage', 25));

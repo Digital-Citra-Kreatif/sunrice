@@ -122,6 +122,7 @@ async function checkMediaSelection(page) {
 /** Every page, signed in. `path` is fixed or found; `then` opens something on it. */
 const pages = [
     { name: 'dashboard', path: '/admin' },
+    { name: 'resource-sort-state', path: '/admin/products', then: checkResourceSort },
     { name: 'entries-home', path: '/admin/cms/entries' },
     { name: 'entries-list', path: '/admin/cms/collections/blog/entries' },
     { name: 'entry-editor', path: firstLink('/admin/cms/collections/blog/entries', /\/cms\/collections\/[\w-]+\/entries\/\d+\/edit$/) },
@@ -203,6 +204,19 @@ async function checkEntryPicker(page) {
         throw new Error('Enter did not choose the active entry');
     }
     await cancel.click();
+}
+
+async function checkResourceSort(page) {
+    const sorted = page.locator('th[aria-sort]');
+    const name = page.getByRole('button', { name: 'Name', exact: true });
+    const price = page.getByRole('button', { name: 'Price', exact: true });
+    await sorted.and(page.locator('th[aria-sort="ascending"]')).filter({ has: name }).waitFor();
+    await price.click();
+    await sorted.and(page.locator('th[aria-sort="ascending"]')).filter({ has: price }).waitFor();
+    if (await sorted.count() !== 1) throw new Error('multiple columns announce the active sort');
+    await price.click();
+    await sorted.and(page.locator('th[aria-sort="descending"]')).filter({ has: price }).waitFor();
+    if (await sorted.count() !== 1) throw new Error('multiple columns announce the active sort');
 }
 
 async function visit(page, path) {
