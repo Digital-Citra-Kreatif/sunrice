@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CMS plugins can filter term pages from sitemaps and cache preload with `Cms::sitemapTermsUsing()`.
+
 ## 0.8.19 (2026-12-18)
 
 - The CMS menu editor keeps unsaved links when another editor saves first. If you choose to replace their changes, Sunrice checks again for intervening edits.
