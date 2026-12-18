@@ -125,7 +125,7 @@ it('accepts only existing media of the allowed kinds', function () {
     $image = makeMedia();
     $pdf = makeMedia('application/pdf');
     $trashed = makeMedia();
-    $trashed->delete();
+    $trashed->forceFill(['deleted_at' => now()])->save();
     $one = Schema::make([Field::make('cover', 'media', ['types' => ['image']])]);
     $many = Schema::make([Field::make('gallery', 'media', ['multiple' => true, 'max' => 2])]);
 

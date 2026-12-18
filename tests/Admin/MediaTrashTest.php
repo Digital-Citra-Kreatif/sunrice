@@ -192,6 +192,44 @@ it('does not restore variants alone when there is no original in the trash', fun
     Storage::disk('public')->assertMissing($media->files());
 });
 
+it('does not mark a file trashed when the disk has been rebound to an empty location', function () {
+    $media = trashable();
+    $oldDisk = Storage::disk('public');
+    $original = $oldDisk->get($media->path);
+    $rebound = Storage::fake('rebound');
+    Storage::set('public', $rebound);
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class, 'The original is missing from its media disk.')
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($oldDisk->get($media->path))->toBe($original)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('does not fall back to the app disk when a media record has no valid disk', function (string $name) {
+    $media = trashable();
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    config(['filesystems.default' => 'public']);
+    $media->forceFill(['disk' => $name])->save();
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($disk->get($media->path))->toBe($original)
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+})->with(['blank name' => '', 'unknown name' => 'removed-disk']);
+
+it('keeps a private trash copy offline when its original disk binding is missing', function () {
+    $media = trashable();
+    $media->delete();
+    $media->forceFill(['disk' => ''])->save();
+    config(['filesystems.default' => 'public']);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class, 'This media record has no storage disk.')
+        ->and($media->fresh()->trashed())->toBeTrue();
+    Storage::disk('public')->assertMissing($media->files());
+    Storage::disk('local')->assertExists(inTrash($media));
+});
+
 it('moves nothing and changes nothing when a file can\'t be moved', function () {
     $media = trashable();
     $files = $media->files();

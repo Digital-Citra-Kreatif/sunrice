@@ -139,7 +139,7 @@ it('keeps the stored width and height, adding the missing one in proportion', fu
 it('leaves missing and trashed files and external images alone, and gives the others their file\'s src only', function () {
     $trashed = richImage();
     $trashedHtml = richHtml($trashed);
-    $trashed->delete();
+    $trashed->forceFill(['deleted_at' => now()])->save();
     $alone = [
         'missing' => str_replace('data-media-id="', 'data-media-id="99', richHtml(richImage())),
         'trashed' => $trashedHtml,

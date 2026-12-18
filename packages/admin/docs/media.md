@@ -19,6 +19,8 @@ The panel has one media library, shared by your app and every plugin: files on a
 
 Older trash remains under `media.trash_directory` (`sunrice-media-trash/` by default). Keep both prefixes private and give the app access to both if the trash disk limits access by prefix. Sunrice refuses to restore or purge a legacy entry when another record claims any of its paths or when a partial per-record directory also exists. Keep the private copies and verify ownership against a file inventory or backup before resolving it. Before downgrading to a version that reads only legacy keys, restore the new-format trash with the current version, or migrate the verified objects to unambiguous legacy paths while media writes are paused.
 
+Moving to trash requires an original on the record's configured disk. A missing disk name or original stops the move, and restore requires its original disk binding. If a bucket or local directory has changed, verify the file on the intended disk before retrying.
+
 When the media disk is a local disk served through a link in `filesystems.links` that doesn't exist (`php artisan storage:link` wasn't run), the page tells those who may upload, since files' links lead nowhere until it is.
 
 Turn the page off with `$panel->mediaLibrary(false)`; the library still works from code.
