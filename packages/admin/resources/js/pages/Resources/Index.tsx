@@ -248,19 +248,25 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                                         onCheckedChange={(checked) => setSelected(checked ? rows.data.map((row) => row.id) : [])} />
                                 </TableHead>
                             )}
-                            {columns.map((column) => (
-                                <TableHead key={column.name}>
-                                    {column.sortable ? (
-                                        <button type="button" onClick={() => sortBy(column.name)}
-                                            className="-ml-2 inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-accent hover:text-accent-foreground">
-                                            {column.label}
-                                            {query.sort === column.name ? <ArrowUp className="size-3" />
-                                                : query.sort === `-${column.name}` ? <ArrowDown className="size-3" />
-                                                    : <ArrowUpDown className="size-3 opacity-40" />}
-                                        </button>
-                                    ) : column.label}
-                                </TableHead>
-                            ))}
+                            {columns.map((column) => {
+                                const sortKey = column.sortable ? column.name : undefined;
+                                const direction = query.sort === sortKey ? 'ascending'
+                                    : sortKey && query.sort === `-${sortKey}` ? 'descending' : undefined;
+
+                                return (
+                                    <TableHead key={column.name} aria-sort={direction}>
+                                        {column.sortable ? (
+                                            <button type="button" onClick={() => sortBy(column.name)}
+                                                className="-ml-2 inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-accent hover:text-accent-foreground">
+                                                {column.label}
+                                                {direction === 'ascending' ? <ArrowUp className="size-3" aria-hidden />
+                                                    : direction === 'descending' ? <ArrowDown className="size-3" aria-hidden />
+                                                        : <ArrowUpDown className="size-3 opacity-40" aria-hidden />}
+                                            </button>
+                                        ) : column.label}
+                                    </TableHead>
+                                );
+                            })}
                             {trashed && <TableHead>{t('Deleted')}</TableHead>}
                             {hasRowMenu && <TableHead className="w-px"><span className="sr-only">{t('Actions')}</span></TableHead>}
                         </TableRow>
