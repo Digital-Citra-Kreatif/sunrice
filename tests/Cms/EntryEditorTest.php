@@ -9,6 +9,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
+use Sunrice\Cms\Actions\Entries\CreateTranslation;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
 use Sunrice\Cms\Actions\Entries\SaveDraft;
 use Sunrice\Cms\Actions\Entries\SaveEntrySettings;
@@ -99,6 +100,26 @@ it('tells the editor the slug visitors have known, so a new one gets a note, and
     $this->articles->forceFill(['route' => null])->save();
     get(entryEditUrl($translation->entry_id))->assertInertia(fn (Assert $page) => expect($slug($page))->toBeNull());
 });
+
+it('uses the content and shared languages for rich text direction in the entry editor', function (string $mainLocale, string $locale, string $mainDirection, string $direction) {
+    config(['sunrice-cms.locales' => [$mainLocale, $locale]]);
+    $this->articles->forceFill(['route' => '/articles/{slug}'])->save();
+    $main = draft('Direction case');
+    $translated = app(CreateTranslation::class)->handle($main->entry, $locale);
+    app(PublishEntry::class)->handle($translated);
+    editor('view', 'create');
+
+    get('/admin/cms/collections/articles/entries/create')->assertInertia(fn (Assert $page) => $page->where('contentDirection', $mainDirection));
+    get(entryEditUrl($main->entry_id))->assertInertia(fn (Assert $page) => $page->where('contentDirection', $mainDirection));
+    get(entryEditUrl($main->entry_id, $locale))->assertInertia(fn (Assert $page) => $page
+        ->where('contentDirection', $direction)
+        ->where('sharedContentDirection', $mainDirection));
+    get("/{$locale}/articles/direction-case")->assertOk()->assertSee('dir="'.$direction.'"', escape: false);
+})->with([
+    'Arabic translation' => ['en', 'ar', 'ltr', 'rtl'],
+    'Hebrew translation' => ['en', 'he', 'ltr', 'rtl'],
+    'Arabic main language' => ['ar', 'en', 'rtl', 'ltr'],
+]);
 
 it('opens the first collection from the sidebar', function () {
     Collection::query()->create(['handle' => 'pages', 'title' => 'Pages']);

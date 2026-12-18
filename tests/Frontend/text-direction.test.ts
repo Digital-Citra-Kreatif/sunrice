@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import type { ComponentType } from 'react';
+import { createElement, useContext, type ComponentType, type Context, type ReactNode } from 'react';
 import { textDir } from '../../packages/admin/resources/js/lib/text-dir.ts';
 import { loadAdminModule, loadCmsModule, render } from './support/render.ts';
 
@@ -34,13 +34,41 @@ test('the CMS\'s text, text area and link text fields get dir="auto"', async () 
     assert.match(render(FieldInput, { ...props, id: 'f-cta', field: { handle: 'cta', label: 'Call to action', type: 'link' } }), /<input[^>]*dir="auto"[^>]*aria-label="Call to action: link text"/);
 });
 
-test('the rich text editor\'s content takes its direction from its text, each paragraph its own', async () => {
+test('the rich text editor uses per-paragraph bidi only when its direction is automatic', async () => {
     const editor = await readFile(new URL('../../packages/admin/resources/js/components/app/rich-text-editor.tsx', import.meta.url), 'utf8');
-    assert.match(editor, /class: 'sunrice-prose',\s*\/\/[^\n]*\n\s*dir: 'auto',/);
+    assert.match(editor, /direction = 'auto'/);
+    assert.match(editor, /class: 'sunrice-prose',\s*dir: direction,/);
 
     const css = await readFile(new URL('../../packages/admin/resources/css/admin.css', import.meta.url), 'utf8');
-    assert.match(css, /\.sunrice-prose :is\(p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, th, td\) \{ unicode-bidi: plaintext; text-align: start; \}/);
+    assert.match(css, /\.sunrice-prose\[dir=auto\] :is\([^)]*\) \{ unicode-bidi: plaintext; \}/);
     // The image presets float to the start and end of the line, as on the site.
     assert.match(css, /\.sunrice-img-left \{ float: inline-start;/);
     assert.match(css, /\.sunrice-img-right \{ float: inline-end;/);
+});
+
+test('shared rich text and shared groups use the main text direction', async () => {
+    type Direction = 'ltr' | 'rtl';
+    const { RichTextDirection, RichTextFieldScope, RichTextReadOnly } = await loadCmsModule<{
+        RichTextDirection: Context<{ content?: Direction; shared?: Direction }>;
+        RichTextFieldScope: ComponentType<{ shared?: boolean; disabled?: boolean; children: ReactNode }>;
+        RichTextReadOnly: Context<boolean>;
+    }>('components/FieldInput.tsx');
+    function Probe() {
+        return createElement('span', {
+            'data-direction': useContext(RichTextDirection).content,
+            'data-read-only': useContext(RichTextReadOnly),
+        });
+    }
+
+    for (const [content, main] of [['rtl', 'ltr'], ['ltr', 'rtl']] as const) {
+        const html = render(RichTextDirection.Provider, { value: { content, shared: main } },
+            createElement(RichTextFieldScope, { shared: true, children:
+                createElement(RichTextFieldScope, { children: createElement(Probe) }) }),
+            createElement(RichTextFieldScope, { disabled: true, children: createElement(Probe) }),
+            createElement(RichTextFieldScope, { children: createElement(Probe) }),
+        );
+        assert.match(html, new RegExp(`data-direction="${main}" data-read-only="true"`));
+        assert.match(html, new RegExp(`data-direction="${content}" data-read-only="true"`));
+        assert.match(html, new RegExp(`data-direction="${content}" data-read-only="false"`));
+    }
 });

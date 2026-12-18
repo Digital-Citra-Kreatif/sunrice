@@ -600,7 +600,8 @@
     .sunrice-prose :is(img, figure).sunrice-img-right { float: inline-end; margin-block: 0.25em 0.75em; margin-inline: 1.25em 0; }
     .sunrice-prose :is(img, figure):is(.sunrice-img-left, .sunrice-img-right):not([class*="sunrice-img-w-"]) { max-width: 50%; }
     .sunrice-prose :is(h1, h2, h3, h4, h5, h6, hr, pre, blockquote, table) { clear: both; }
-    /* The editor has dir="auto": each paragraph, heading and list item takes the direction of its own text, so an Arabic one starts on the right. */
-    .sunrice-prose :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, th, td) { unicode-bidi: plaintext; text-align: start; }
+    /* When direction is automatic, each text block follows its own text. */
+    .sunrice-prose :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, th, td) { text-align: start; }
+    .sunrice-prose[dir=auto] :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, th, td) { unicode-bidi: plaintext; }
     .sunrice-prose p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }
 }
