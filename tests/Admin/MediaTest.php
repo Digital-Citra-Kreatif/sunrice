@@ -239,6 +239,45 @@ it('keeps the original, sizes and backup when the new path is blocked', function
     $disk->assertExists($media->files());
 });
 
+it('repairs a missing object at the same path and restores its absence on rollback', function () {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $path = $media->path;
+    $disk = Storage::disk('public');
+    $disk->delete($path);
+    $file = UploadedFile::fake()->image('new.jpg', 50, 50);
+    $replacement = file_get_contents($file->getPathname());
+
+    DB::beginTransaction();
+    app(ReplaceMedia::class)->handle($media, $file);
+    expect($media->path)->toBe($path)
+        ->and($disk->get($path))->toBe($replacement);
+    DB::rollBack();
+
+    expect($media->fresh()->version)->toBe(1)
+        ->and($disk->exists($path))->toBeFalse();
+
+    app(ReplaceMedia::class)->handle($media, $file);
+    expect($media->path)->toBe($path)
+        ->and($media->version)->toBe(2)
+        ->and($disk->get($path))->toBe($replacement);
+    $disk->assertExists($media->files());
+});
+
+it('does not repair over an unreadable object that still exists', function () {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $disk = Storage::disk('public');
+    $original = $disk->get($media->path);
+    $unreadableDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $unreadableDisk->shouldReceive('readStream')->once()->with($media->path)->andReturnNull();
+    $unreadableDisk->shouldNotReceive('putFileAs');
+    Storage::set('public', $unreadableDisk);
+
+    expect(fn () => app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('new.jpg', 50, 50)))
+        ->toThrow(RuntimeException::class, 'Could not read media file');
+    expect($media->fresh()->version)->toBe(1)
+        ->and($disk->get($media->path))->toBe($original);
+});
+
 it('recovers the original bytes after a partial same-path write', function (string $failure) {
     $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
     $disk = Storage::disk('public');

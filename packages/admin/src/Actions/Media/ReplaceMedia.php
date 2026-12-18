@@ -54,7 +54,7 @@ final class ReplaceMedia
             $disk = Storage::disk($previous->disk);
 
             if ($path === $previous->path) {
-                MediaFileWrite::preserve($previous, $disk, 'replacements');
+                MediaFileWrite::preserve($previous, $disk, 'replacements', allowMissing: true);
             } else {
                 if ($disk->exists($path) || $media->newQuery()->withTrashed()->where('disk', $media->disk)->where('path', $path)->exists()) {
                     throw ValidationException::withMessages(['file' => __('The replacement path is already in use.')]);
