@@ -10,11 +10,9 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Intervention\Image\Drivers\Gd\Driver as GdDriver;
-use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
-use Intervention\Image\ImageManager;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
+use Sunrice\Admin\Media\MediaImage;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
 use Throwable;
 
@@ -82,7 +80,7 @@ final class GenerateImageSizes implements ShouldQueue
         $base = substr($media->path, 0, -(strlen($extension) + 1));
 
         try {
-            $source = (new ImageManager(extension_loaded('imagick') ? new ImagickDriver : new GdDriver))->read($original);
+            $source = MediaImage::read($original);
         } catch (Throwable $e) {
             Log::warning('Sunrice: can\'t make image sizes', ['media' => $media->id, 'error' => $e->getMessage()]);
 

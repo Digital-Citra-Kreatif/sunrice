@@ -29,7 +29,7 @@ When the media disk is a local disk served through a link in `filesystems.links`
 
 Turn the page off with `$panel->mediaLibrary(false)`; the library still works from code.
 
-New uploads, replacements and original restores record a JPEG's displayed width and height when its EXIF orientation swaps the axes. The original file keeps its exact bytes. Rows created earlier retain their saved dimensions until the image is replaced or restored.
+New uploads, replacements and original restores record a JPEG's displayed width and height when its EXIF orientation swaps the axes. The original file keeps its exact bytes. GD also applies the JPEG orientation when making image sizes or optimizing an image, even if the native EXIF reader is unavailable. To rebuild older derivatives on a GD host, run `php artisan sunrice:media-sizes --id=<media id>`. Rows created earlier retain their saved original dimensions until the image is replaced or restored.
 
 ## Where files are used
 
