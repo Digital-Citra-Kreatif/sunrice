@@ -156,7 +156,10 @@ final class GenerateImageSizes implements ShouldQueue
     private function writeVariant(Media $media, Filesystem $disk, string $path, string $bytes): void
     {
         $existing = $disk->exists($path);
-        $writtenHash = null;
+        $publication = new class
+        {
+            public ?string $checksum = null;
+        };
         if ($existing) {
             MediaFileWrite::preserve($media, $disk, 'variants', path: $path, matchSizeRevision: true);
         } else {
@@ -164,12 +167,12 @@ final class GenerateImageSizes implements ShouldQueue
             // immediately preceding one. A brand-new path is owned by this
             // write if its exact bytes remain and the restored row has no claim on it.
             $media = clone $media;
-            $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, &$writtenHash): void {
-                MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $writtenHash): void {
-                    if ($writtenHash !== null && $current !== null && $current->disk === $media->disk
+            $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $publication): void {
+                MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $publication): void {
+                    if ($publication->checksum !== null && $current !== null && $current->disk === $media->disk
                         && $current->path === $media->path && $current->version <= $media->version
                         && ! in_array($path, $current->files(), true) && $disk->exists($path)
-                        && MediaFileWrite::checksum($disk, $path) === $writtenHash) {
+                        && MediaFileWrite::checksum($disk, $path) === $publication->checksum) {
                         MediaFileWrite::delete($disk, $path);
                     }
                 }, $path);
@@ -181,10 +184,10 @@ final class GenerateImageSizes implements ShouldQueue
         } finally {
             // A write can throw or return false after leaving bytes behind.
             if (! $existing && $disk->exists($path)) {
-                $writtenHash = MediaFileWrite::checksum($disk, $path);
+                $publication->checksum = MediaFileWrite::checksum($disk, $path);
             }
         }
-        if (! $saved || ($existing ? MediaFileWrite::checksum($disk, $path) : $writtenHash) !== hash('sha256', $bytes)) {
+        if (! $saved || ($existing ? MediaFileWrite::checksum($disk, $path) : $publication->checksum) !== hash('sha256', $bytes)) {
             throw new RuntimeException("Could not verify image size {$path}.");
         }
     }
