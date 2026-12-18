@@ -120,6 +120,23 @@ async function checkMediaSelection(page) {
     await page.getByRole('dialog').getByRole('heading', { name: 'Move to folder' }).waitFor();
 }
 
+async function checkMediaDetails(page) {
+    const tile = page.getByRole('button', { name: /^Open / }).first();
+    const details = page.locator('[data-slot="sheet-content"]');
+    for (const closeWith of [
+        () => page.keyboard.press('Escape'),
+        () => details.getByRole('button', { name: 'Close', exact: true }).click(),
+    ]) {
+        await tile.press('Enter');
+        await details.waitFor();
+        await closeWith();
+        await details.waitFor({ state: 'detached' });
+        await page.waitForFunction((element) => document.activeElement === element, await tile.elementHandle());
+    }
+    await tile.press('Enter');
+    await details.waitFor();
+}
+
 /** Every page, signed in. `path` is fixed or found; `then` opens something on it. */
 const pages = [
     { name: 'dashboard', path: '/admin' },
@@ -147,7 +164,7 @@ const pages = [
     { name: 'fieldset-builder', path: firstLink('/admin/cms/fieldsets', /\/cms\/fieldsets\/[\w-]+\/edit$/) },
     { name: 'media', path: '/admin/media' },
     { name: 'media-selection', path: '/admin/media', then: checkMediaSelection },
-    { name: 'media-details', path: '/admin/media', then: clickFirst('button[aria-label^="Open "]') },
+    { name: 'media-details', path: '/admin/media', then: checkMediaDetails },
     { name: 'media-picker-search-seo', path: '/admin/settings/seo', then: (page) => checkMediaPickerSearch(page, {
         trigger: page.getByRole('button', { name: /^(Choose|Change) Default share image$/ }),
         field: page.locator('#seo-twitter'),
