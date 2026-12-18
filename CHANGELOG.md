@@ -63,7 +63,7 @@
 
 
 - Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
-- Optional automatic WebP image sizes keep the existing JPEG or PNG as the responsive fallback and skip animated originals.
+- Optional automatic WebP image sizes keep the existing JPEG or PNG as the responsive fallback and skip animated originals. Admin requires Intervention Image 3.7 or later in the 3.x series for its existing EXIF correction.
 - Standard select triggers match text inputs' text size on small screens.
 - Media selection is visible on touch screens and uses a larger tap target. The drag-to-folder hint appears when the primary pointer supports precise hovering.
 - Media tiles use their visible file title and size as the name of the button that opens their details.

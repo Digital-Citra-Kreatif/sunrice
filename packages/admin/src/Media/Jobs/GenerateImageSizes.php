@@ -117,7 +117,16 @@ final class GenerateImageSizes implements ShouldQueue
         }
 
         $webpQuality = MediaConfig::webpQuality();
-        $webpQuality = $webpQuality !== null && WebpVariant::supports($original, $source) ? $webpQuality : null;
+        if ($webpQuality !== null) {
+            try {
+                if (! WebpVariant::eligible($original, $source)) {
+                    $webpQuality = null;
+                }
+            } catch (Throwable $e) {
+                $webpQuality = null;
+                Log::warning('Sunrice: could not inspect optional WebP source', ['media' => $media->id, 'error' => $e->getMessage()]);
+            }
+        }
         $variants = [];
         $webpVariants = [];
         foreach (MediaConfig::imageSizes() as $name => $size) {

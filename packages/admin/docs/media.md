@@ -49,7 +49,7 @@ app(MediaUsages::class)->of($media); // [['type' => …, 'label' => …, 'url' =
 
 ## Optional WebP sizes
 
-Set `media.webp.enabled` to true in `sunrice-admin.php` to generate additional WebP copies of still JPEG and PNG sizes. Set `media.webp.quality` from 1 to 100 (default 82). Deploy and run the migration before enabling the setting or restarting image workers. Existing native images and URLs are kept. GIF, animated PNG and sources already in WebP are excluded from automatic conversion. When the active GD or Imagick driver cannot encode WebP, the original format remains available.
+Set `media.webp.enabled` to true in `sunrice-admin.php` to generate additional WebP copies of still JPEG and PNG sizes. Set `media.webp.quality` from 1 to 100 (default 82). Deploy and run the migration before enabling the setting or restarting image workers. Existing native images and URLs are kept. GIF, animated PNG and sources already in WebP are excluded from automatic conversion. When the active GD or Imagick driver cannot encode WebP, Sunrice still generates native sizes. Intervention Image 3.7 or newer in the 3.x series is required for native encoding and EXIF correction.
 
 Run `php artisan sunrice:media-sizes` to generate copies for existing images. Templates can use `$media->webpSrcset()` in a `<source type="image/webp">` inside a picture with the normal image as fallback. Responsive CMS rich text uses that source when available. Sites that style images as direct children of a figure should also match `figure > picture > img` when enabling this option. Turning the setting off stops WebP delivery immediately. Regenerate the images to remove former copies before rolling back the migration.
 

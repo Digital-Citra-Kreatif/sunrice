@@ -6,7 +6,6 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Intervention\Image\Interfaces\DriverInterface;
 use Intervention\Image\Interfaces\ImageInterface;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
@@ -112,13 +111,31 @@ it('keeps animated PNG and GIF originals without generating WebP copies', functi
     'animated GIF' => ['gif', 'R0lGODlhCAAIAIEAAPooFAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAACAAIAAAIDwABCBxIsKDBgwgTKkwYEAAh+QQBCgABACwAAAAACAAIAIEPHvAAAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7'],
 ]);
 
-it('skips conversion when the active driver cannot encode WebP', function () {
-    $driver = Mockery::mock(DriverInterface::class);
-    $driver->shouldReceive('supports')->once()->with('webp')->andReturnFalse();
+it('checks still images without depending on a driver capability method', function () {
     $image = Mockery::mock(ImageInterface::class);
-    $image->shouldReceive('isAnimated')->andReturnFalse();
-    $image->shouldReceive('driver')->andReturn($driver);
-    expect(WebpVariant::supports("\xff\xd8\xff", $image))->toBeFalse();
+    $image->shouldReceive('isAnimated')->once()->andReturnFalse();
+    $image->shouldNotReceive('driver');
+
+    expect(WebpVariant::eligible("\xff\xd8\xff", $image))->toBeTrue();
+});
+
+it('publishes native JPEG sizes even when optional WebP encoding is unavailable', function () {
+    config([
+        'sunrice-admin.media.webp.enabled' => true,
+        'sunrice-admin.media.image_sizes' => ['medium' => [450, null]],
+    ]);
+    $file = UploadedFile::fake()->image('photo.jpg', 900, 600);
+    $media = app(UploadMedia::class)->handle($file);
+    $disk = Storage::disk('public');
+    $size = getimagesizefromstring($disk->get($media->sizes['medium']));
+
+    expect($disk->get($media->path))->toBe($file->getContent())
+        ->and([$size[0], $size[1], $size['mime']])->toBe([450, 300, 'image/jpeg'])
+        ->and($media->srcset())->toContain('450w');
+    if (! extension_loaded('imagick') && ! function_exists('imagewebp')) {
+        expect($media->webpSrcset())->toBe('')
+            ->and($disk->allFiles())->toEqualCanonicalizing([$media->path, $media->sizes['medium']]);
+    }
 });
 
 it('rolls back failed optional WebP writes and preserves the available fallback', function (bool $priorWebp, bool $throws) {

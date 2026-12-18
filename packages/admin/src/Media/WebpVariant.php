@@ -9,9 +9,9 @@ use Intervention\Image\Interfaces\ImageInterface;
 /** @internal Supported still-image sources for optional WebP delivery. */
 final class WebpVariant
 {
-    public static function supports(string $bytes, ImageInterface $image): bool
+    public static function eligible(string $bytes, ImageInterface $image): bool
     {
-        return ! $image->isAnimated() && $image->driver()->supports('webp')
+        return ! $image->isAnimated()
             && (str_starts_with($bytes, "\xff\xd8\xff") || self::isStillPng($bytes));
     }
 
