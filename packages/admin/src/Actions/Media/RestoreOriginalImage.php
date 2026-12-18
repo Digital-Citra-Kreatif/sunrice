@@ -6,6 +6,7 @@ namespace Sunrice\Admin\Actions\Media;
 
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Sunrice\Admin\Media\ImageDimensions;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaFileWrite;
@@ -32,8 +33,8 @@ final class RestoreOriginalImage
                 return false;
             }
             $original = $backupDisk->get($backupPath);
-            $info = $original === null ? false : @getimagesizefromstring($original);
-            if ($original === null || $info === false) {
+            $dimensions = $original === null ? null : ImageDimensions::fromBytes($original);
+            if ($original === null || $dimensions === null) {
                 throw new RuntimeException('The original image backup could not be read.');
             }
 
@@ -45,8 +46,8 @@ final class RestoreOriginalImage
             }
             if (! $media->forceFill([
                 'size' => strlen($original),
-                'width' => $info[0],
-                'height' => $info[1],
+                'width' => $dimensions[0],
+                'height' => $dimensions[1],
                 'version' => $media->version + 1,
             ])->save()) {
                 throw new RuntimeException('The restored image could not be saved.');
