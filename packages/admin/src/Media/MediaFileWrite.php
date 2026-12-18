@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Media;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
+use WeakMap;
 
 /** @internal */
 final class MediaFileWrite
 {
+    /** @var WeakMap<Connection, array<string, array<string, PreservedMediaBackup>>>|null */
+    private static ?WeakMap $pendingBackups = null;
+
     /** @return bool whether there was a file to preserve */
     public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false, ?string $path = null, bool $matchSizeRevision = false, bool $restoreTrashedBackup = false): bool
     {
@@ -40,27 +45,68 @@ final class MediaFileWrite
             throw $e;
         }
 
-        $media->getConnection()->afterRollBack(function () use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision, $restoreTrashedBackup): void {
-            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $matchSizeRevision, $restoreTrashedBackup): void {
+        $connection = $media->getConnection();
+        $key = self::backupKey($media, $disk, $path);
+        $backup = $restoreTrashedBackup ? new PreservedMediaBackup($media->version, $mediaChecksum) : null;
+        if ($backup !== null) {
+            self::$pendingBackups ??= new WeakMap;
+            $pending = self::$pendingBackups[$connection] ?? [];
+            $pending[$key][$recoveryPath] = $backup;
+            self::$pendingBackups[$connection] = $pending;
+        }
+        $connection->afterRollBack(function () use ($connection, $key, $media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $backup, $matchSizeRevision): void {
+            if ($backup !== null) {
+                self::forgetBackupRecovery($connection, $key, $recoveryPath);
+            }
+            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $backup, $matchSizeRevision): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
                 if (self::ownsVersion($current, $media, $matchSizeRevision)) {
                     self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
-                } elseif ($restoreTrashedBackup && self::ownsVersion($current, $media, trashed: true)) {
+                } elseif ($backup !== null && self::ownsVersion($current, $media, trashed: true)) {
                     // This is the first-original backup, at a key separate
                     // from the live file the restore transaction rolled back.
-                    if (! $disk->exists($path)) {
+                    $actual = $disk->exists($path) ? self::checksum($disk, $path) : null;
+                    if ($actual !== $mediaChecksum) {
+                        if ($actual !== null && ! isset($backup->writes[$actual])) {
+                            throw new RuntimeException("The original backup at {$path} changed before recovery.");
+                        }
                         self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
-                    } elseif (self::checksum($disk, $path) !== $mediaChecksum) {
-                        throw new RuntimeException("The original backup at {$path} changed before recovery.");
                     }
                 }
                 self::delete($recoveryDisk, $recoveryPath);
             }, $recoveryPath);
         });
-        $media->getConnection()->afterCommit(fn () => self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media, $recoveryPath));
+        $connection->afterCommit(function () use ($connection, $key, $media, $recoveryDisk, $recoveryPath, $backup): void {
+            if ($backup !== null) {
+                self::forgetBackupRecovery($connection, $key, $recoveryPath);
+            }
+            self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media, $recoveryPath);
+        });
 
         return true;
+    }
+
+    private static function backupKey(Media $media, Filesystem $disk, string $path): string
+    {
+        return $media->id.':'.spl_object_id($disk).':'.ltrim($path, '/');
+    }
+
+    private static function forgetBackupRecovery(Connection $connection, string $key, string $snapshot): void
+    {
+        if (self::$pendingBackups === null || ! isset(self::$pendingBackups[$connection])) {
+            return;
+        }
+        $pending = self::$pendingBackups[$connection];
+        unset($pending[$key][$snapshot]);
+        if (($pending[$key] ?? []) === []) {
+            unset($pending[$key]);
+        }
+        if ($pending === []) {
+            unset(self::$pendingBackups[$connection]);
+        } else {
+            self::$pendingBackups[$connection] = $pending;
+        }
     }
 
     private static function ownsVersion(?Media $current, Media $previous, bool $matchSizeRevision = false, bool $trashed = false): bool
@@ -77,10 +123,22 @@ final class MediaFileWrite
     public static function removeOnTrashRollback(Media $media, Filesystem $disk, string $path, string $checksum): void
     {
         $media = clone $media;
-        $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $checksum): void {
+        $connection = $media->getConnection();
+        $earlier = self::$pendingBackups[$connection][self::backupKey($media, $disk, $path)] ?? [];
+        foreach ($earlier as $backup) {
+            $backup->writes[$checksum] = true;
+        }
+        $connection->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $checksum, $earlier): void {
             if ($current !== null && $current->trashed() && $current->disk === $media->disk
                 && $current->path === $media->path && $current->version <= $media->version
                 && $disk->exists($path) && self::checksum($disk, $path) === $checksum) {
+                // An earlier callback may already have put back the original,
+                // which can contain exactly the same bytes as this later write.
+                foreach ($earlier as $backup) {
+                    if ($backup->version === $current->version && $backup->checksum === $checksum) {
+                        return;
+                    }
+                }
                 self::delete($disk, $path);
                 if ($disk->exists($path)) {
                     throw new RuntimeException("Could not remove rolled-back media file {$path}.");
