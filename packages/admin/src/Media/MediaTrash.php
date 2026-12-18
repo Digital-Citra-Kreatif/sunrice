@@ -220,15 +220,22 @@ final class MediaTrash
                 $removeCopy = $restoring || isset($created[$target]);
                 if (! isset($attempted[$source])) {
                     // The verified source was never touched.
+                    if (isset($snapshots[$source])) {
+                        $this->discardSnapshots($media, $from, [$snapshots[$source]]);
+                    }
                     if ($removeCopy) {
                         MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target, $checksum), $media, $target);
                     }
 
                     continue;
                 }
-                MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, $removeCopy, $restoring), $media, $target);
+                $snapshot = $snapshots[$source] ?? null;
+                MediaFileWrite::cleanUp(
+                    fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, $removeCopy, $restoring, $snapshot),
+                    $media,
+                    $snapshot ?? $target,
+                );
             }
-            $this->discardSnapshots($media, $from, $snapshots);
             throw $this->failed($media, $e);
         }
 
@@ -317,7 +324,7 @@ final class MediaTrash
         }
     }
 
-    private function undoCopy(Media $media, Filesystem $from, Filesystem $to, string $source, string $target, string $checksum, bool $removeCopy, bool $restoring): void
+    private function undoCopy(Media $media, Filesystem $from, Filesystem $to, string $source, string $target, string $checksum, bool $removeCopy, bool $restoring, ?string $snapshot = null): void
     {
         try {
             if (! $from->exists($source)) {
@@ -334,7 +341,23 @@ final class MediaTrash
                 throw $e;
             }
 
-            $this->recoverPrivately($media, $from, $to, $source, $target, $checksum);
+            try {
+                $this->recoverPrivately($media, $from, $to, $source, $target, $checksum);
+            } catch (Throwable $privateFailure) {
+                if ($snapshot === null || MediaFileWrite::checksum($from, $snapshot) !== $checksum) {
+                    throw $privateFailure;
+                }
+                Log::warning('Sunrice kept a verified private snapshot after a failed media restore', [
+                    'media' => $media->id,
+                    'trash_path' => $source,
+                    'recovery_path' => $snapshot,
+                ]);
+                $snapshot = null; // This is the remaining verified private copy.
+            }
+        }
+
+        if ($snapshot !== null) {
+            $this->discardSnapshots($media, $from, [$snapshot]);
         }
 
         if ($removeCopy) {

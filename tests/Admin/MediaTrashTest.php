@@ -632,8 +632,10 @@ it('moves the recovery copy off the public disk if another private key can be ve
     $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))->andReturnFalse();
     if ($alternateWrite !== 'success') {
         $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => str_starts_with($path, 'sunrice-media-trash-recovery/')), Mockery::type('resource'))
-            ->andReturnUsing(function (string $path, $stream) use ($trash, $alternateWrite): false {
-                if ($alternateWrite !== 'failed') {
+            ->andReturnUsing(function (string $path, $stream) use ($trash, $public, $media, $alternateWrite): false {
+                if ($alternateWrite === 'failed with changed target') {
+                    $public->put($media->path, 'unrelated live bytes');
+                } elseif ($alternateWrite !== 'failed') {
                     $trash->writeStream($path, $stream);
                 }
                 if ($alternateWrite === 'throws after writing') {
@@ -648,7 +650,7 @@ it('moves the recovery copy off the public disk if another private key can be ve
     expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
         ->and($media->fresh()->trashed())->toBeTrue();
     $trash->assertMissing($privateKey);
-    if ($alternateWrite !== 'failed') {
+    if (! str_starts_with($alternateWrite, 'failed')) {
         $recovered = $trash->allFiles('sunrice-media-trash-recovery/'.$media->id);
         expect($recovered)->toHaveCount(1)
             ->and($trash->get($recovered[0]))->toBe($original);
@@ -662,16 +664,34 @@ it('moves the recovery copy off the public disk if another private key can be ve
         expect($media->restore())->toBeTrue()
             ->and($public->get($media->path))->toBe($original);
     } else {
-        expect($public->get($media->path))->toBe($original);
-        Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media file write', Mockery::on(
-            fn (array $context): bool => $context['recovery_path'] === $media->path,
+        $snapshots = $trash->allFiles('sunrice-media-trash/restore-transactions');
+        expect($snapshots)->toHaveCount(1)
+            ->and($trash->get($snapshots[0]))->toBe($original);
+        Log::shouldHaveReceived('warning')->with('Sunrice kept a verified private snapshot after a failed media restore', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $snapshots[0],
         ))->once();
+        Storage::set('local', $trash);
+        $trash->put($privateKey, $trash->get($snapshots[0]));
+        if ($alternateWrite === 'failed with changed target') {
+            expect($public->get($media->path))->toBe('unrelated live bytes')
+                ->and(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+                ->and($public->get($media->path))->toBe('unrelated live bytes')
+                ->and($trash->get($privateKey))->toBe($original);
+            $public->delete($media->path);
+        } else {
+            $public->assertMissing($media->files());
+        }
+        expect($media->restore())->toBeTrue()
+            ->and($public->get($media->path))->toBe($original);
+        $trash->delete($snapshots);
+        expect($trash->allFiles())->toBe([]);
     }
 })->with([
     'verified alternate' => 'success',
     'false acknowledgement of verified bytes' => 'false after writing',
     'thrown acknowledgement of verified bytes' => 'throws after writing',
-    'only public recovery remains' => 'failed',
+    'both private compensation writes fail' => 'failed',
+    'both private compensation writes fail after a live object changed' => 'failed with changed target',
 ]);
 
 it('keeps a live object that changed while restore was recovering the original bytes', function () {
