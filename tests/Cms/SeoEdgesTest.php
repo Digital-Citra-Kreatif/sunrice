@@ -89,6 +89,22 @@ it('asks search engines not to index a hidden page, but still to follow its link
     get('/blog/hidden')->assertOk()->assertSee('<meta name="robots" content="noindex">', false);
 });
 
+it('uses the listing override on page one and self-canonicalizes later pages', function () {
+    $this->blog->update(['per_page' => 1]);
+    edgePost('One');
+    edgePost('Two');
+    $canonical = 'https://other.example.test/original-blog';
+    app(SaveListing::class)->handle($this->blog, [], 'en', seo: ['canonical' => $canonical]);
+
+    get('/blog')->assertOk()->assertSee('<link rel="canonical" href="'.$canonical.'">', false);
+    get('/blog?page=2')->assertOk()->assertSee('<link rel="canonical" href="'.url('/blog?page=2').'">', false)
+        ->assertSee('<meta property="og:url" content="'.url('/blog?page=2').'">', false)
+        ->assertSee('<link rel="alternate" hreflang="id" href="'.url('/id/blog?page=2').'">', false);
+
+    config(['sunrice-cms.seo.canonical_override_all_pages' => true]);
+    get('/blog?page=2')->assertOk()->assertSee('<link rel="canonical" href="'.$canonical.'">', false);
+});
+
 it('names the article\'s author a template gives, and the website per language', function () {
     $post = edgePost('Hello');
     $id = app(CreateTranslation::class)->handle($post->entry, 'id');
