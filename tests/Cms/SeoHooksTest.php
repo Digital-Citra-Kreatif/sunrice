@@ -6,10 +6,12 @@ use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
+use Sunrice\Cms\Actions\Terms\SaveTerm;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Content as Cms;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
+use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Site\Page;
 use Sunrice\Cms\Site\Sitemap;
 use Sunrice\Cms\Support\SiteCache;
@@ -98,6 +100,21 @@ it('lets plugins change the structured data graph', function () {
     expect($graph->firstWhere('@id', url('/blog/hello').'#webpage')['@type'])->toBe('ItemPage')
         ->and($graph->firstWhere('@type', 'Product'))->toBe(['@type' => 'Product', '@id' => url('/blog/hello').'#product', 'name' => 'Hello'])
         ->and($graph->where('@type', 'WebSite'))->toHaveCount(1);
+});
+
+it('describes fallback content in its own language and the website in the requested language', function () {
+    config(['sunrice-cms.locales' => ['en', 'ar'], 'sunrice-cms.locale_prefixes' => ['ar' => 'arabic']]);
+    hookPost('Hello');
+    $topics = Taxonomy::query()->create(['handle' => 'topics', 'title' => 'Topics', 'route' => '/topics/{slug}']);
+    app(SaveTerm::class)->handle($topics, ['title' => 'News']);
+
+    foreach (['/blog/hello', '/topics/news'] as $path) {
+        $html = get('/arabic'.$path)->assertOk()->assertSee('<html lang="ar"', false)->getContent();
+        $graph = collect(hookGraph($html))->keyBy('@id');
+
+        expect($graph[url($path).'#webpage']['inLanguage'])->toBe('en')
+            ->and($graph[url('/arabic').'#website']['inLanguage'])->toBe('ar');
+    }
 });
 
 it('lists plugins\' images and pages in the sitemap', function () {
