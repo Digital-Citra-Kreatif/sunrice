@@ -23,8 +23,11 @@ final class PutBackDraft
     {
         EntryInput::write(function () use ($translation, $draft, $version): void {
             RevisionDraft::lock($translation, $version ?? $translation->version);
+            $lockedLive = null;
             if (isset($draft['terms'])) {
-                RevisionDraft::checkTerms(RevisionDraft::lockTerms($translation->entry), $draft['terms_version'] ?? null);
+                $current = RevisionDraft::lockTerms($translation->entry);
+                RevisionDraft::checkTerms($current['draft'], $draft['terms_version'] ?? null);
+                $lockedLive = $current['live'];
             }
             $taken = EntryInput::taken($draft['slug'], $translation->collection_id, $translation->locale, $translation->id);
             $translation->fill([
@@ -34,7 +37,7 @@ final class PutBackDraft
                 'version' => $translation->version + 1,
             ])->save();
             if (isset($draft['terms'])) {
-                $this->terms->setDraft($translation->entry, $draft['terms']);
+                $this->terms->setDraft($translation->entry, $draft['terms'], lockedLive: $lockedLive);
             }
         });
         $this->activity->record('updated', 'entry', $translation->entry, $draft['title'], ['locale' => $translation->locale, 'note' => 'undid a revision restore']);

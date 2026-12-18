@@ -301,6 +301,72 @@ it('undoes a text-only restore without replacing a newer shared taxonomy choice'
         ->and($note->entry->fresh()->draftTermIds())->toBe([$this->laravel->id]);
 });
 
+/**
+ * Publish through a second connection while the editor connection keeps its
+ * outer transaction and its repeatable-read snapshot open.
+ */
+function publishRevisionTermsFromAnotherConnection(EntryTranslation $translation, array $terms = []): void
+{
+    $editorConnection = DB::getDefaultConnection();
+    $publisherConnection = 'revision_terms_publisher';
+    config(["database.connections.{$publisherConnection}" => config("database.connections.{$editorConnection}")]);
+
+    DB::setDefaultConnection($publisherConnection);
+    try {
+        $current = EntryTranslation::query()->findOrFail($translation->id);
+        app(PublishEntry::class)->handle(app(SaveDraft::class)->handle($current, ['terms' => $terms]));
+    } finally {
+        DB::setDefaultConnection($editorConnection);
+        DB::purge($publisherConnection);
+    }
+}
+
+it('rejects undo when a concurrent publish replaces the shared terms seen by an outer transaction', function () {
+    $note = liveNote(['tags' => [$this->php->id]]);
+    $other = app(CreateTranslation::class)->handle($note->entry, 'id');
+    $revision = $note->revisions()->sole();
+    $entryUrl = "/admin/cms/entries/{$note->entry_id}";
+    app(SaveDraft::class)->handle($note, ['title' => 'Before restore', 'terms' => ['tags' => [$this->laravel->id]]]);
+    post("{$entryUrl}/revisions/{$revision->id}/restore")->assertSessionHasNoErrors();
+    expect($note->refresh()->draft_title)->toBe('Hello');
+    $version = $note->version;
+
+    commitForFullText(); // Commit the fixture so the publisher connection can see it.
+    DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    DB::transaction(function () use ($note, $other, $entryUrl, $version): void {
+        expect(liveTerms($note))->toBe([$this->php->id]);
+        publishRevisionTermsFromAnotherConnection($other, ['tags' => [], 'format' => [$this->guide->id]]);
+        expect(liveTerms($note))->toBe([$this->php->id]); // The outer snapshot is still older.
+
+        post("{$entryUrl}/translations/en/undo-restore", ['version' => $version])->assertSessionHasErrors('version');
+    });
+    expect($note->refresh()->draft_title)->toBe('Hello')
+        ->and($note->entry->draft_terms)->toBeNull()
+        ->and(liveTerms($note))->toBe([$this->guide->id]);
+})->skip(fn () => ! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true), 'Requires InnoDB repeatable reads.');
+
+it('undoes a restore when a concurrent publish keeps its shared choices and uses the new live terms', function () {
+    $note = liveNote(['tags' => [$this->php->id]]);
+    $other = app(CreateTranslation::class)->handle($note->entry, 'id');
+    $revision = $note->revisions()->sole();
+    $entryUrl = "/admin/cms/entries/{$note->entry_id}";
+    app(PublishEntry::class)->handle(app(SaveDraft::class)->handle($note, ['terms' => ['tags' => [$this->laravel->id]]]));
+    post("{$entryUrl}/revisions/{$revision->id}/restore")->assertSessionHasNoErrors();
+    $version = $note->refresh()->version;
+
+    commitForFullText();
+    DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    DB::transaction(function () use ($note, $other, $entryUrl, $version): void {
+        expect(liveTerms($note))->toBe([$this->laravel->id]);
+        publishRevisionTermsFromAnotherConnection($other);
+        expect(liveTerms($note))->toBe([$this->laravel->id]);
+
+        post("{$entryUrl}/translations/en/undo-restore", ['version' => $version])->assertSessionHasNoErrors();
+    });
+    expect(liveTerms($note))->toBe([$this->php->id])
+        ->and($note->entry->fresh()->draftTermIds())->toBe([$this->laravel->id]);
+})->skip(fn () => ! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true), 'Requires InnoDB repeatable reads.');
+
 it('creates an entry with its terms from the editor', function () {
     post('/admin/cms/collections/notes/entries', ['title' => 'New', 'terms' => ['tags' => [$this->php->id], 'format' => []]])->assertSessionHasNoErrors();
     $entry = Entry::query()->latest('id')->firstOrFail();

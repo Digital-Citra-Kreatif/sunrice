@@ -43,10 +43,10 @@ final class RestoreRevision
         $translation = $revision->translation;
         $snapshot = EntryInput::write(function () use ($revision, $translation, $withTerms, $version, $termsVersion): array {
             RevisionDraft::lock($translation, $version ?? $translation->version);
-            $before = $withTerms ? RevisionDraft::lockTerms($translation->entry) : [];
-            $terms = $withTerms ? ($revision->terms !== null ? array_values(array_filter($revision->terms, is_int(...))) : self::fromFields($translation, $revision->data, $before)) : null;
+            $before = $withTerms ? RevisionDraft::lockTerms($translation->entry) : ['draft' => [], 'live' => []];
+            $terms = $withTerms ? ($revision->terms !== null ? array_values(array_filter($revision->terms, is_int(...))) : self::fromFields($translation, $revision->data, $before['draft'])) : null;
             if ($terms !== null) {
-                RevisionDraft::checkTerms($before, $termsVersion);
+                RevisionDraft::checkTerms($before['draft'], $termsVersion);
             }
             $draft = [
                 'title' => $translation->draft_title,
@@ -61,9 +61,10 @@ final class RestoreRevision
                 'draft_data' => $translation->ownData($revision->data),
                 'version' => $draft['version'],
             ])->save();
-            if ($terms !== null && $this->terms->setDraft($translation->entry, $terms)) {
-                $draft['terms'] = $before;
-                $draft['terms_version'] = RevisionDraft::termsVersion($translation->entry->draftTermIds());
+            if ($terms !== null && $this->terms->setDraft($translation->entry, $terms, lockedLive: $before['live'])) {
+                $draft['terms'] = $before['draft'];
+                $after = $translation->entry->hasUnpublishedTerms() ? $translation->entry->draftTermIds() : $before['live'];
+                $draft['terms_version'] = RevisionDraft::termsVersion($after);
             }
 
             return $draft;

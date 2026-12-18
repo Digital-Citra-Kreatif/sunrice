@@ -7,6 +7,7 @@ namespace Sunrice\Cms\Actions\Entries;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Cms\Models\Entry;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Support\Ids;
 
 /** @internal Locks the draft while a revision or an undo snapshot replaces it. */
 final class RevisionDraft
@@ -21,14 +22,17 @@ final class RevisionDraft
         $translation->setRawAttributes($stored->getAttributes(), true);
     }
 
-    /** @return list<int> */
+    /** @return array{draft: list<int>, live: list<int>} */
     public static function lockTerms(Entry $entry): array
     {
         $stored = Entry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail(['draft_terms']);
         $entry->draft_terms = $stored->draft_terms;
         $entry->syncOriginalAttribute('draft_terms');
 
-        return $entry->draftTermIds();
+        // On InnoDB an ordinary read can still see the caller's earlier snapshot.
+        $live = Ids::of($entry->terms()->lockForUpdate()->pluck('sunrice_terms.id'));
+
+        return ['draft' => $entry->hasUnpublishedTerms() ? $entry->draftTermIds() : $live, 'live' => $live];
     }
 
     /** @param list<int> $terms */
