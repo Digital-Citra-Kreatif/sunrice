@@ -26,6 +26,7 @@
 - Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image.
 
 - Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
+- Media selection is visible on touch screens and uses a larger tap target. The drag-to-folder hint appears when the primary pointer supports precise hovering.
 
 ## 0.8.17 (2026-12-16)
 

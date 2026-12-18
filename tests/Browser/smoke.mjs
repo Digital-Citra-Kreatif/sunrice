@@ -68,6 +68,57 @@ const clickFirst = (selector) => async (page) => {
     await page.waitForTimeout(450);
 };
 
+async function checkMediaSelection(page) {
+    const selection = page.getByRole('checkbox', { name: /^Select / }).first();
+    await selection.waitFor();
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    await selection.scrollIntoViewIfNeeded();
+    const initial = await selection.evaluate((element) => ({
+        opacity: getComputedStyle(element).opacity,
+        width: element.getBoundingClientRect().width,
+        height: element.getBoundingClientRect().height,
+        faceWidth: getComputedStyle(element, '::before').width,
+    }));
+
+    if (touch) {
+        if (initial.opacity !== '1' || initial.width !== 44 || initial.height !== 44 || initial.faceWidth !== '20px') {
+            throw new Error(`touch selection must have a visible compact face inside a 44px target (${JSON.stringify(initial)})`);
+        }
+        if (await page.getByText('Drag files onto a folder to move them.').isVisible()) {
+            throw new Error('mouse drag hint is visible on touch');
+        }
+        const { x, y } = await selection.boundingBox();
+        const edge = { x: x + 1, y: y + 1 };
+        const oppositeEdge = { x: x + initial.width - 1, y: y + initial.height - 1 };
+        for (const point of [edge, oppositeEdge]) {
+            const hitsSelection = await selection.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), point);
+            if (!hitsSelection) throw new Error('touch hit area does not cover the 44px target');
+        }
+        await page.touchscreen.tap(edge.x, edge.y);
+        if (await selection.getAttribute('aria-checked') !== 'true') throw new Error('an edge tap did not select exactly once');
+        await page.locator('button[aria-label^="Open "]').first().tap();
+        const details = page.locator('[data-slot="sheet-content"]');
+        await details.waitFor();
+        await details.getByRole('button', { name: 'Close', exact: true }).tap();
+        await details.waitFor({ state: 'hidden' });
+    } else {
+        if (initial.opacity !== '0') throw new Error('idle desktop selection should be hidden');
+        await selection.hover();
+        if (await selection.evaluate((element) => getComputedStyle(element).opacity) !== '1') {
+            throw new Error('hover did not reveal desktop selection');
+        }
+        await page.mouse.move(0, 0);
+        await selection.focus();
+        if (await selection.evaluate((element) => getComputedStyle(element).opacity) !== '1') {
+            throw new Error('keyboard focus did not reveal desktop selection');
+        }
+        await selection.press('Space');
+    }
+    if (await selection.getAttribute('aria-checked') !== 'true') throw new Error('selection did not toggle');
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    await page.getByRole('dialog').getByRole('heading', { name: 'Move to folder' }).waitFor();
+}
+
 /** Every page, signed in. `path` is fixed or found; `then` opens something on it. */
 const pages = [
     { name: 'dashboard', path: '/admin' },
@@ -92,6 +143,7 @@ const pages = [
     { name: 'fieldsets', path: '/admin/cms/fieldsets' },
     { name: 'fieldset-builder', path: firstLink('/admin/cms/fieldsets', /\/cms\/fieldsets\/[\w-]+\/edit$/) },
     { name: 'media', path: '/admin/media' },
+    { name: 'media-selection', path: '/admin/media', then: checkMediaSelection },
     { name: 'media-details', path: '/admin/media', then: clickFirst('button[aria-label^="Open "]') },
     { name: 'activity', path: '/admin/activity' },
     { name: 'ai-access', path: '/admin/ai' },
@@ -174,7 +226,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 let count = 0;
 for (const viewportName of wantedViewports) {
     for (const scheme of schemes) {
-        const context = await browser.newContext({ viewport: viewports[viewportName], colorScheme: scheme, reducedMotion: 'no-preference' });
+        const context = await browser.newContext({ viewport: viewports[viewportName], hasTouch: viewportName === 'mobile', isMobile: viewportName === 'mobile', colorScheme: scheme, reducedMotion: 'no-preference' });
         // The panel follows the system theme unless a choice is stored (hooks/use-appearance.ts).
         await context.addInitScript(() => { try { localStorage.removeItem('sunrice-appearance'); } catch { /* none */ } });
         const page = await context.newPage();

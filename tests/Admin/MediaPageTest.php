@@ -104,6 +104,15 @@ it('lists media move destinations in sibling name order through depth twenty', f
         ->where('path.20', ['id' => $parent->id, 'name' => 'Level 20']));
 });
 
+it('offers bulk selection permissions to users who can move or trash media', function (string $ability) {
+    mediaFile('selectable.jpg');
+    mediaUser('view', $ability);
+
+    get('/admin/media')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('media.data', 1)
+        ->where('can', ['upload' => false, 'update' => $ability === 'update', 'delete' => $ability === 'delete']));
+})->with(['update', 'delete']);
+
 it('uploads into a folder, edits details and replaces the file', function () {
     $folder = MediaFolder::query()->create(['name' => 'Logos']);
     mediaUser('view', 'upload');
