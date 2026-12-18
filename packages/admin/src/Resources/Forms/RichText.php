@@ -100,13 +100,14 @@ final class RichText extends Field
             ->withAttributeSanitizer(new RichTextLinkAttributes)
             ->allowElement('img', ['src', 'alt', 'title', 'width', 'height', 'data-media-id', 'class'])
             ->allowElement('figure', ['class'])
+            ->allowElement('ol', ['start'])
             ->withAttributeSanitizer(new RichTextImageClasses)
             ->allowLinkSchemes(['http', 'https', 'mailto', 'tel'])
             ->allowMediaSchemes(['http', 'https'])
             ->allowRelativeLinks()
             ->allowRelativeMedias()
             ->withMaxInputLength(self::MAX_LENGTH);
-        foreach (['p', 'br', 'hr', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'figcaption'] as $element) {
+        foreach (['p', 'br', 'hr', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'code', 'pre', 'blockquote', 'ul', 'li', 'figcaption'] as $element) {
             $config = $config->allowElement($element);
         }
 

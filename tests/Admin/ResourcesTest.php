@@ -306,6 +306,18 @@ it('keeps only the editor\'s formatting in rich text', function () {
     expect(Product::query()->whereKey($id)->value('description'))->toBeNull();
 });
 
+it('keeps ordered list numbering when reopening saved catalog rich text', function () {
+    catalogUser('view', 'update');
+    $product = product();
+    $url = "/admin/shop/catalog/{$product->id}";
+    $html = '<ol start="4" type="a"><li>Fourth<ol start="-2"><li>Nested</li></ol></li></ol><ul start="3"><li>Unordered</li></ul>';
+    $saved = '<ol start="4"><li>Fourth<ol start="-2"><li>Nested</li></ol></li></ol><ul><li>Unordered</li></ul>';
+
+    put($url, ['name' => $product->name, 'description' => $html])->assertSessionHasNoErrors();
+    expect($product->refresh()->description)->toBe($saved);
+    get("{$url}/edit")->assertInertia(fn (Assert $page) => $page->where('values.description', $saved));
+});
+
 it('filters by several values of an options filter, comma-separated or as a list, and single values still work', function () {
     product(['name' => 'Draft one', 'price' => 5]);
     product(['name' => 'Live one', 'status' => 'live', 'price' => 20]);
