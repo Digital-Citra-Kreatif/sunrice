@@ -69,6 +69,8 @@ it('lets plugins change the tags and add meta properties, kept consistent in the
 
     $html = get('/blog/hello')->assertOk()
         ->assertSee('<title>Hello — Shop | Acme</title>', false)
+        ->assertSee('<meta property="og:title" content="Hello — Shop | Acme">', false)
+        ->assertSee('<meta name="twitter:title" content="Hello — Shop | Acme">', false)
         ->assertSee('<meta property="og:type" content="product">', false)
         ->assertSee('<meta name="description" content="Made for the page">', false)
         ->assertSee('<meta name="robots" content="noindex, follow">', false)
