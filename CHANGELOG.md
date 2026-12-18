@@ -16,6 +16,7 @@
 - Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
+- Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails.
 
 ## 0.8.17 (2026-12-16)
