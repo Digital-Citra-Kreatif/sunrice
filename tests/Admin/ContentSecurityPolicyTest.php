@@ -157,6 +157,32 @@ it('leaves the framework\'s debug error page without a policy', function () {
     get('/admin/broken')->assertStatus(500)->assertHeaderMissing('Content-Security-Policy');
 });
 
+it('allows explicitly trusted media origins after changing the upload disk', function () {
+    config([
+        'sunrice-admin.media.disk' => 'public',
+        'filesystems.disks.public.url' => '/storage',
+        'filesystems.disks.untrusted.url' => 'https://unconfigured.example.com',
+        'sunrice-admin.media.trusted_origins' => [
+            'https://legacy.example.com:8443',
+            'HTTPS://LEGACY.EXAMPLE.COM:8443/',
+            'http://[::1]:8080',
+            'https://*.example.com',
+            'wss://socket.example.com',
+            'https://name@credentials.example.com',
+            'https://file.example.com/path',
+            'https://bad.example.com; script-src *',
+        ],
+    ]);
+    usePanel();
+    $directives = cspDirectives(get('/admin/login')->assertOk());
+
+    expect(ContentSecurityPolicy::mediaOrigins())->toBe(['https://legacy.example.com:8443', 'http://[::1]:8080'])
+        ->and($directives['img-src'])->toBe(["'self'", 'data:', 'blob:', 'https://legacy.example.com:8443', 'http://[::1]:8080'])
+        ->and($directives['media-src'])->toBe(["'self'", 'blob:', 'https://legacy.example.com:8443', 'http://[::1]:8080'])
+        ->and($directives['script-src'])->not->toContain('https://legacy.example.com:8443')
+        ->and($directives['connect-src'])->not->toContain('https://legacy.example.com:8443');
+});
+
 it('builds policies source by source, dropping what could break the header', function () {
     $policy = ContentSecurityPolicy::make()
         ->add('default-src', "'self'")

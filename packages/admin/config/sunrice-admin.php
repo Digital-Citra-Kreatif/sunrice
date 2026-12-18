@@ -83,6 +83,10 @@ return [
         'disk' => 'public',
         'directory' => 'media',
 
+        // Additional HTTP(S) origins trusted for media in the admin and site CSP,
+        // for example an older storage disk's CDN during a disk migration.
+        'trusted_origins' => [],
+
         // Where files in the trash are kept, off the public disk, so their
         // links stop working until they're restored: a private disk and a
         // folder in it ({trash_directory}/{the file's path}). The default
