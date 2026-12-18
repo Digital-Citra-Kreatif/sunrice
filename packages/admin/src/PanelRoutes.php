@@ -16,6 +16,7 @@ use Sunrice\Admin\Http\Middleware\AuthenticateAiToken;
 use Sunrice\Admin\Http\Middleware\EnsureAccountActive;
 use Sunrice\Admin\Http\Middleware\EnsureCanAccessPanel;
 use Sunrice\Admin\Http\Middleware\HandleInertiaRequests;
+use Sunrice\Admin\Http\Middleware\KeepResourceValidationErrors;
 use Sunrice\Admin\Http\Middleware\PanelSecurityHeaders;
 use Sunrice\Admin\Http\Middleware\RecordRefusedPages;
 use Sunrice\Admin\Http\Middleware\RedirectIfAuthenticated;
@@ -66,14 +67,14 @@ final class PanelRoutes
             $routes = [
                 Route::get('/', [ResourceController::class, 'index'])->name('index'),
                 Route::get('create', [ResourceController::class, 'create'])->name('create'),
-                Route::post('/', [ResourceController::class, 'store'])->name('store'),
+                Route::post('/', [ResourceController::class, 'store'])->middleware(KeepResourceValidationErrors::class)->name('store'),
                 Route::get('export', [ResourceController::class, 'export'])->name('export'),
                 // The action ("delete", or a bulk action's key) and "ids" in the body.
                 Route::post('bulk', [ResourceController::class, 'bulk'])->name('bulk'),
                 // What a relation field may choose: "/admin/shop/products/options/category?q=".
                 Route::get('options/{field}', [ResourceController::class, 'options'])->name('options'),
                 Route::get('{record}/edit', [ResourceController::class, 'edit'])->name('edit'),
-                Route::put('{record}', [ResourceController::class, 'update'])->name('update'),
+                Route::put('{record}', [ResourceController::class, 'update'])->middleware(KeepResourceValidationErrors::class)->name('update'),
                 Route::delete('{record}', [ResourceController::class, 'destroy'])->name('destroy'),
                 Route::post('{record}/actions/{action}', [ResourceController::class, 'action'])->name('action'),
             ];

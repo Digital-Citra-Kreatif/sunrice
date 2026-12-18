@@ -330,6 +330,25 @@ it('keeps imported heading levels, marks and tables in saved Admin rich text', f
     get("{$url}/edit")->assertInertia(fn (Assert $page) => $page->where('values.description', $saved));
 });
 
+it('keeps resource validation errors without flashing large Inertia form input', function () {
+    catalogUser('view', 'create', 'update');
+    $product = product(['description' => '<p>Saved body</p>']);
+    $tooLong = '<p>'.str_repeat('x', RichText::MAX_LENGTH).'</p>';
+
+    put("/admin/shop/catalog/{$product->id}", ['name' => $product->name, 'description' => $tooLong], ['X-Inertia' => 'true'])
+        ->assertSessionHasErrors('description')
+        ->assertSessionMissing('_old_input');
+    expect($product->refresh()->description)->toBe('<p>Saved body</p>');
+
+    post('/admin/shop/catalog', ['name' => 'New', 'sku' => 'NEW', 'description' => $tooLong], ['X-Inertia' => 'true'])
+        ->assertSessionHasErrors('description')
+        ->assertSessionMissing('_old_input');
+
+    put("/admin/shop/catalog/{$product->id}", ['name' => $product->name, 'description' => $tooLong])
+        ->assertSessionHasErrors('description')
+        ->assertSessionHasInput('description', $tooLong);
+});
+
 it('filters by several values of an options filter, comma-separated or as a list, and single values still work', function () {
     product(['name' => 'Draft one', 'price' => 5]);
     product(['name' => 'Live one', 'status' => 'live', 'price' => 20]);
