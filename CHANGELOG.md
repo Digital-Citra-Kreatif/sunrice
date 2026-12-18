@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Menu link saves require the version opened by the editor. A conflict keeps unsaved links, and confirming a replacement checks for another save.
+
 ## 0.8.18 (2026-12-18)
 
 ### Security and upgrades

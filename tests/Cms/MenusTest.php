@@ -125,7 +125,7 @@ it('edits menus in the admin', function () {
     put('/admin/cms/menus/main/links', ['items' => []])->assertForbidden();
 
     actingAs(adminUser(Panel::ACCESS, 'cms.menus.view', 'cms.menus.update'));
-    put('/admin/cms/menus/main/links', ['items' => [['url' => '/contact', 'labels' => ['en' => 'Contact']]]])->assertSessionHasNoErrors();
+    put('/admin/cms/menus/main/links', ['version' => $this->main->refresh()->version, 'items' => [['url' => '/contact', 'labels' => ['en' => 'Contact']]]])->assertSessionHasNoErrors();
     expect(array_column(app(Menus::class)->get('main'), 'label'))->toBe(['Contact']);
 });
 
@@ -139,10 +139,10 @@ it('requires the links when saving them: an empty list clears the menu, a missin
     $this->putJson('/admin/cms/menus/main/links', ['items' => 'nope'])->assertStatus(422)->assertJsonValidationErrors('items');
     expect($this->main->items()->count())->toBe(2);
 
-    put('/admin/cms/menus/main/links', ['items' => [['url' => '/c', 'labels' => ['en' => 'C']]]])->assertSessionHasNoErrors();
+    put('/admin/cms/menus/main/links', ['version' => $this->main->refresh()->version, 'items' => [['url' => '/c', 'labels' => ['en' => 'C']]]])->assertSessionHasNoErrors();
     expect(array_column(app(Menus::class)->get('main'), 'label'))->toBe(['C']);
 
-    $this->putJson('/admin/cms/menus/main/links', ['items' => []])->assertSessionHasNoErrors();
+    $this->putJson('/admin/cms/menus/main/links', ['version' => $this->main->refresh()->version, 'items' => []])->assertSessionHasNoErrors();
     expect($this->main->items()->count())->toBe(0);
 });
 
@@ -467,7 +467,7 @@ it('lets editors edit a menu\'s links but not change its title or handle', funct
     put('/admin/cms/menus/main', ['title' => 'Top', 'handle' => 'main'])->assertForbidden();
     expect($this->main->fresh())->handle->toBe('main')->title->toBe('Main');
 
-    put('/admin/cms/menus/main/links', ['items' => [['url' => '/contact', 'labels' => ['en' => 'Contact']]]])->assertSessionHasNoErrors();
+    put('/admin/cms/menus/main/links', ['version' => $this->main->refresh()->version, 'items' => [['url' => '/contact', 'labels' => ['en' => 'Contact']]]])->assertSessionHasNoErrors();
     expect(array_column(app(Menus::class)->get('main'), 'label'))->toBe(['Contact']);
 });
 
@@ -554,9 +554,14 @@ it('refuses a save from an editor opened before someone else\'s save, and keeps 
     expect(array_column(app(Menus::class)->get('main'), 'label'))->toBe(['One updated', 'Two updated'])
         ->and($this->main->fresh()?->version)->toBe($version + 2);
 
-    // "Save mine anyway": sent without a version, it saves over theirs.
-    put('/admin/cms/menus/main/links', ['items' => $items, 'version' => $version])->assertSessionHasErrors('version');
-    put('/admin/cms/menus/main/links', ['items' => $items])->assertSessionHasNoErrors();
+    // Even an explicit replacement must use the version seen at confirmation.
+    put('/admin/cms/menus/main/links', ['items' => $items, 'version' => $version + 1])->assertSessionHasErrors('version');
+    foreach ([[], ['version' => null], ['version' => false], ['version' => true], ['version' => []], ['version' => 'invalid']] as $input) {
+        $this->putJson('/admin/cms/menus/main/links', $input + ['items' => []])->assertUnprocessable()->assertJsonValidationErrors('version');
+    }
+    expect($this->main->refresh()->version)->toBe($version + 2)
+        ->and(array_column(app(Menus::class)->get('main'), 'label'))->toBe(['One updated', 'Two updated']);
+    put('/admin/cms/menus/main/links', ['items' => $items, 'version' => $version + 2])->assertSessionHasNoErrors();
     expect(array_column(app(Menus::class)->get('main'), 'label'))->toBe(['One', 'Two'])
         ->and(fn () => app(SaveMenu::class)->handle($this->main->fresh() ?? $this->main, [], 'nope'))->toThrow(ValidationException::class, 'The version must be a number.');
 });

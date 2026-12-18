@@ -200,6 +200,7 @@ const pages = [
     { name: 'globals', path: '/admin/cms/globals/site/values' },
     { name: 'menus-home', path: '/admin/cms/menus' },
     { name: 'menu', path: '/admin/cms/menus/main/links' },
+    { name: 'menu-conflict', path: '/admin/cms/menus/main/links', then: checkMenuConflict },
     { name: 'cms-entry-picker', path: '/admin/cms/menus/main/links', then: checkEntryPicker },
     { name: 'comments', path: '/admin/cms/comments' },
     { name: 'submissions-home', path: '/admin/cms/submissions' },
@@ -253,6 +254,42 @@ const guestPages = [
 ];
 
 let current = { expected: new Set() };
+
+// Simulate consecutive Inertia redirects without writing to the workbench menu.
+async function checkMenuConflict(page) {
+    const initial = JSON.parse(await page.locator('script[data-page="app"]').textContent());
+    const opened = initial.props.version;
+    const label = page.locator('input[aria-label^="Label"]').first();
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const replace = page.getByRole('button', { name: 'Save mine anyway', exact: true });
+    const versions = [];
+    const url = page.url();
+    const intercept = async route => {
+        if (route.request().method() !== 'PUT') return route.continue();
+        versions.push(route.request().postDataJSON().version);
+        const response = structuredClone(initial);
+        response.props.version = opened + versions.length;
+        response.props.errors = { version: 'Conflict ' + versions.length };
+        await route.fulfill({ headers: { 'X-Inertia': 'true' }, json: response });
+    };
+    await page.route(url, intercept);
+    try {
+        await label.fill('Unsaved menu label');
+        for (const [index, expected] of [opened, opened, opened + 2].entries()) {
+            if (index === 2) {
+                await replace.click();
+                await page.getByRole('dialog').getByRole('button', { name: 'Save mine anyway' }).click();
+            } else {
+                await save.click();
+            }
+            await page.locator('form [role=alert]').getByText('Conflict ' + (index + 1), { exact: true }).waitFor();
+            if (versions[index] !== expected) throw new Error('wrong menu version on save ' + (index + 1));
+            if (await label.inputValue() !== 'Unsaved menu label') throw new Error('lost edits on menu conflict');
+        }
+    } finally {
+        await page.unroute(url, intercept);
+    }
+}
 
 async function checkEntryPicker(page) {
     const dialog = page.getByRole('dialog');

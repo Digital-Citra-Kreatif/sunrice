@@ -188,6 +188,7 @@ it('CMS-007: scopes SaveMenu, MenuController, Link fields, and EntryList against
     ], user: $menuUser))->toThrow(ValidationException::class);
 
     put("/admin/cms/menus/{$probeMenu->handle}/links", [
+        'version' => $probeMenu->refresh()->version,
         'items' => [
             ['id' => 0, 'parent_id' => null, 'title' => 'Probe', 'type' => 'entry', 'entry_id' => $secretDraft->entry_id, 'term_id' => null, 'url' => null, 'new_tab' => false],
         ],
