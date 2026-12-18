@@ -369,3 +369,39 @@ it('leaves the newer size generation intact when an earlier rollback runs late',
     expect($disk->get($current->sizes['thumbnail']))->toBe($latest)
         ->and($disk->allFiles())->toEqualCanonicalizing($current->files());
 });
+
+it('preserves measured dimensions, size revision and bytes across combined rollback', function (string $operation) {
+    $media = mediaWithoutImageBytes();
+    $disk = Storage::disk('public');
+    $disk->put($media->path, UploadedFile::fake()->image('photo.jpg', 600, 400)->getContent());
+    $job = new GenerateImageSizes($media->id);
+    $job->handle();
+    $media->refresh();
+    $prior = [$media->sizes, $media->size_revision, $media->size_dimensions];
+    $paths = $media->files();
+    $before = array_map(fn (string $path) => hash('sha256', $disk->get($path)), $paths);
+    expect($prior[1])->not->toBeNull()->and($prior[2]['thumbnail']['width'])->toBe(300);
+
+    DB::beginTransaction();
+    try {
+        if ($operation === 'regenerate') {
+            config(['sunrice-admin.media.image_sizes' => ['thumbnail' => [150, 150, 'crop'], 'different' => [200, null]]]);
+            expect($job->handle())->toBeTrue()
+                ->and($media->refresh()->size_dimensions['thumbnail']['width'])->toBe(150)
+                ->and($media->size_revision)->not->toBe($prior[1]);
+        } else {
+            app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('replacement.'.$operation, 480, 320));
+            expect($media->refresh()->size_dimensions)->toBeNull()->and($media->sizes)->toBe([]);
+        }
+        expect($media->delete())->toBeTrue()->and($media->restore())->toBeTrue();
+    } finally {
+        DB::rollBack();
+    }
+
+    $media->refresh();
+    expect([$media->sizes, $media->size_revision, $media->size_dimensions])->toBe($prior)
+        ->and($media->trashed())->toBeFalse()
+        ->and(array_map(fn (string $path) => hash('sha256', $disk->get($path)), $paths))->toBe($before)
+        ->and($disk->allFiles())->toEqualCanonicalizing($paths)
+        ->and(Storage::disk('sunrice-test-trash')->allFiles())->toBe([]);
+})->with(['regenerate', 'jpg', 'png']);

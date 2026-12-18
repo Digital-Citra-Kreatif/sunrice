@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
-use Throwable;
 
 /**
  * A file in the media library, shared by the panel and its plugins.
@@ -107,16 +106,14 @@ class Media extends Model
      */
     protected function runSoftDelete(): void
     {
-        $trash = app(MediaTrash::class);
-        $trash->hide($this);
-        try {
-            $this->softDeleteRecord();
-        } catch (Throwable $e) {
-            if (! $this->trashedInDatabase()) {
-                $trash->reveal($this);
+        $this->getConnection()->transaction(function (): void {
+            $current = MediaFileWrite::lock($this);
+            if ($current === null || $current->trashed()) {
+                return;
             }
-            throw $e;
-        }
+            app(MediaTrash::class)->hide($current, recoverOnRollback: true);
+            $this->softDeleteRecord();
+        });
     }
 
     /**
@@ -127,26 +124,27 @@ class Media extends Model
      */
     public function restore(): bool
     {
-        $trash = app(MediaTrash::class);
-        $trash->reveal($this);
         try {
-            $restored = $this->restoreRecord();
-        } catch (Throwable $e) {
-            if ($this->trashedInDatabase()) {
-                $trash->hide($this);
-            }
-            throw $e;
-        }
-        if (! $restored) {
-            $trash->hide($this);
-        }
+            return $this->getConnection()->transaction(function (): bool {
+                $current = MediaFileWrite::lock($this);
+                if ($current === null || ! $current->trashed()) {
+                    return false;
+                }
+                app(MediaTrash::class)->reveal($current, recoverOnRollback: true);
 
-        return $restored;
-    }
+                // A caller may retry using the same instance after an outer rollback.
+                $column = $this->getDeletedAtColumn();
+                $this->setAttribute($column, $current->getAttribute($column));
+                $this->syncOriginalAttribute($column);
+                if (! $this->restoreRecord()) {
+                    throw new MediaRestoreCancelled;
+                }
 
-    private function trashedInDatabase(): bool
-    {
-        return static::withTrashed()->whereKey($this->getKey())->whereNotNull($this->getDeletedAtColumn())->exists();
+                return true;
+            });
+        } catch (MediaRestoreCancelled) {
+            return false;
+        }
     }
 
     /**
