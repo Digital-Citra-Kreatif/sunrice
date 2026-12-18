@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -326,3 +328,225 @@ it('doesn\'t put back on the public disk the sizes a queued job makes for a tras
     expect(Storage::disk('public')->allFiles())->toBe([])
         ->and(Media::withTrashed()->findOrFail($media->id)->sizes)->toBe([]);
 });
+
+it('retains a verified private recovery copy when undoing a failed trash move also fails', function (bool $deleteThrowsAfterRemoving, bool $writeBackFails) {
+    Log::spy();
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$public->getDriver(), $public->getAdapter(), $public->getConfig()])->makePartial();
+    if ($deleteThrowsAfterRemoving) {
+        $faulty->shouldReceive('delete')->once()->with($media->path)->andReturnUsing(function (string $path) use ($public): never {
+            $public->delete($path);
+
+            throw new RuntimeException('The disk disconnected after removing the original.');
+        });
+    } else {
+        $faulty->shouldReceive('delete')->once()->with($media->files()[1])->andReturnFalse();
+    }
+    if ($writeBackFails) {
+        $faulty->shouldReceive('writeStream')->with($media->path, Mockery::type('resource'))->andReturnFalse();
+    }
+    Storage::set('public', $faulty);
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse();
+    if ($writeBackFails) {
+        $recoveryPath = inTrash($media)[0];
+        expect($trash->get($recoveryPath))->toBe($original);
+        $public->assertMissing($media->path);
+        Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media file write', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $recoveryPath,
+        ))->once();
+
+        Storage::set('public', $public);
+        $public->put($media->path, $original);
+        expect($media->delete())->toBeTrue()
+            ->and($trash->get($recoveryPath))->toBe($original);
+        $public->assertMissing($media->files());
+    } else {
+        expect($public->get($media->path))->toBe($original)
+            ->and($trash->allFiles())->toBe([]);
+    }
+})->with([
+    'cannot write back after a later deletion fails' => [false, true],
+    'deletion throws after removing the object' => [true, false],
+    'deletion and writeback both fail' => [true, true],
+]);
+
+it('rejects a same-length corrupt trash copy before deleting any original bytes', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $target = inTrash($media)[0];
+    $previous = array_map($public->get(...), $media->files());
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('writeStream')->once()->with($target, Mockery::type('resource'))
+        ->andReturnUsing(fn (string $path, $stream): bool => $trash->put($path, str_repeat('x', strlen(stream_get_contents($stream)))));
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and(array_map($public->get(...), $media->files()))->toBe($previous)
+        ->and($trash->allFiles())->toBe([]);
+});
+
+it('keeps an earlier recovery copy when the source has different bytes at the same key', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $target = inTrash($media)[0];
+    $original = $public->get($media->path);
+    $trash->put($target, $original);
+    $public->put($media->path, 'unrelated bytes');
+
+    expect(fn () => $media->delete())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeFalse()
+        ->and($public->get($media->path))->toBe('unrelated bytes')
+        ->and($trash->get($target))->toBe($original);
+});
+
+it('takes a failed restore back offline when the private original can be verified', function (bool $reportsSuccess) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $public->put($media->path, $original); // A verified copy from an interrupted earlier restore.
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('delete')->once()->with($privateKey)->andReturnUsing(function (string $path) use ($trash): never {
+        $trash->delete($path);
+
+        throw new RuntimeException('The private disk disconnected after deletion.');
+    });
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))
+        ->andReturnUsing(function (string $path, $stream) use ($trash, $reportsSuccess): bool {
+            $trash->writeStream($path, $stream);
+
+            return $reportsSuccess;
+        });
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($trash->get($privateKey))->toBe($original);
+    $public->assertMissing($media->files());
+    expect($trash->allFiles('sunrice-media-trash-recovery'))->toBe([]);
+})->with(['normal write response' => true, 'false response after verified bytes reach storage' => false]);
+
+it('moves the recovery copy off the public disk if another private key can be verified', function (string $alternateWrite) {
+    Log::spy();
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('delete')->once()->with($privateKey)->andReturnUsing(function (string $path) use ($trash): never {
+        $trash->delete($path);
+
+        throw new RuntimeException('The private disk disconnected after deletion.');
+    });
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))->andReturnFalse();
+    if ($alternateWrite !== 'success') {
+        $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => $path !== $privateKey), Mockery::type('resource'))
+            ->andReturnUsing(function (string $path, $stream) use ($trash, $alternateWrite): false {
+                if ($alternateWrite !== 'failed') {
+                    $trash->writeStream($path, $stream);
+                }
+                if ($alternateWrite === 'throws after writing') {
+                    throw new RuntimeException('The adapter timed out after writing the complete recovery object.');
+                }
+
+                return false;
+            });
+    }
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue();
+    $trash->assertMissing($privateKey);
+    if ($alternateWrite !== 'failed') {
+        $recovered = $trash->allFiles('sunrice-media-trash-recovery/'.$media->id);
+        expect($recovered)->toHaveCount(1)
+            ->and($trash->get($recovered[0]))->toBe($original);
+        $public->assertMissing($media->files());
+        Log::shouldHaveReceived('warning')->with('Sunrice moved a restored media file back to a private recovery key', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $recovered[0],
+        ))->once();
+
+        Storage::set('local', $trash);
+        $trash->put($privateKey, $trash->get($recovered[0]));
+        expect($media->restore())->toBeTrue()
+            ->and($public->get($media->path))->toBe($original);
+    } else {
+        expect($public->get($media->path))->toBe($original);
+        Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media file write', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $media->path,
+        ))->once();
+    }
+})->with([
+    'verified alternate' => 'success',
+    'false acknowledgement of verified bytes' => 'false after writing',
+    'thrown acknowledgement of verified bytes' => 'throws after writing',
+    'only public recovery remains' => 'failed',
+]);
+
+it('keeps a live object that changed while restore was recovering the original bytes', function () {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('delete')->once()->with($privateKey)->andReturnUsing(function (string $path) use ($trash): never {
+        $trash->delete($path);
+
+        throw new RuntimeException('The private disk disconnected after deletion.');
+    });
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))
+        ->andReturnUsing(function (string $path, $stream) use ($trash, $public, $media): bool {
+            $written = $trash->writeStream($path, $stream);
+            $public->put($media->path, 'different live bytes');
+
+            return $written;
+        });
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($trash->get($privateKey))->toBe($original)
+        ->and($public->get($media->path))->toBe('different live bytes');
+});
+
+it('removes an incomplete restore copy from an initially absent live key and allows retry', function (bool $reportsSuccess) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $contents = array_map($public->get(...), $files);
+    $media->delete();
+    $public->assertMissing($files);
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$public->getDriver(), $public->getAdapter(), $public->getConfig()])->makePartial();
+    $faulty->shouldReceive('writeStream')->once()->with($media->path, Mockery::type('resource'))
+        ->andReturnUsing(function (string $path, $stream) use ($public, $reportsSuccess): bool {
+            $public->put($path, fread($stream, 32));
+
+            return $reportsSuccess;
+        });
+    Storage::set('public', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and(array_map($private->get(...), inTrash($media)))->toBe($contents);
+    $public->assertMissing($files);
+
+    Storage::set('public', $public);
+    expect($media->restore())->toBeTrue()
+        ->and(array_map($public->get(...), $files))->toBe($contents)
+        ->and($private->allFiles())->toBe([]);
+})->with(['false response' => false, 'successful response' => true]);
