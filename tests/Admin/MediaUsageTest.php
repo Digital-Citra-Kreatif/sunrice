@@ -170,6 +170,66 @@ it('keeps an unreadable backup and leaves the optimized image untouched', functi
         ->and($backupDisk->get($backupPath))->toBe('unreadable image');
 });
 
+it('restores a missing live object from the original backup', function () {
+    $media = usedFile('photo.jpg', 600, 400);
+    app(OptimizeImage::class)->handle($media, 250, 250, 70);
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $original = $backupDisk->get($backupPath);
+    $disk = Storage::disk('public');
+    $disk->delete($media->path);
+
+    expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
+        ->and($disk->get($media->path))->toBe($original)
+        ->and($media->width)->toBe(600)
+        ->and($backupDisk->exists($backupPath))->toBeFalse();
+});
+
+it('does not treat an unreadable live object as a missing one', function () {
+    $media = usedFile('photo.jpg', 600, 400);
+    app(OptimizeImage::class)->handle($media, 250, 250, 70);
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $original = $backupDisk->get($backupPath);
+    $disk = Storage::disk('public');
+    $optimized = $disk->get($media->path);
+    $unreadableDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $unreadableDisk->shouldReceive('readStream')->once()->with($media->path)->andReturnNull();
+    $unreadableDisk->shouldNotReceive('put');
+    Storage::set('public', $unreadableDisk);
+
+    expect(fn () => app(RestoreOriginalImage::class)->handle($media))->toThrow(RuntimeException::class, 'Could not read media file');
+    expect($disk->get($media->path))->toBe($optimized)
+        ->and($backupDisk->get($backupPath))->toBe($original);
+});
+
+it('removes a restored missing object on rollback unless a newer version owns the key', function (bool $newerVersion) {
+    $media = usedFile('photo.jpg', 600, 400);
+    $optimizer = app(OptimizeImage::class);
+    $optimizer->handle($media, 250, 250, 70);
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $original = $backupDisk->get($backupPath);
+    $disk = Storage::disk('public');
+    $disk->delete($media->path);
+    $callbacks = $newerVersion ? DeferredMediaTransactionCallbacks::install() : null;
+
+    DB::beginTransaction();
+    expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
+        ->and($disk->get($media->path))->toBe($original);
+    DB::rollBack();
+
+    if ($callbacks !== null) {
+        $callbacks->defer = false;
+        $optimizer->handle($media->refresh(), 150, 150, 70);
+        $newer = $disk->get($media->path);
+        $callbacks->flush();
+        expect($media->fresh()->version)->toBe(3)
+            ->and($disk->get($media->path))->toBe($newer);
+    } else {
+        expect($media->fresh()->version)->toBe(2)
+            ->and($disk->exists($media->path))->toBeFalse();
+    }
+    expect($backupDisk->get($backupPath))->toBe($original);
+})->with(['no newer version' => false, 'newer version' => true]);
+
 it('keeps the original backup across a failed save or a caller rollback', function (bool $rejectSave) {
     $media = usedFile('photo.jpg', 600, 400);
     app(OptimizeImage::class)->handle($media, 250, 250, 70);

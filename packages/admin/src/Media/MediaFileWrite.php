@@ -15,9 +15,19 @@ use Throwable;
 /** @internal */
 final class MediaFileWrite
 {
-    public static function preserve(Media $media, Filesystem $disk, string $directory): void
+    public static function preserve(Media $media, Filesystem $disk, string $directory, bool $allowMissing = false): void
     {
         $media = clone $media;
+        if ($allowMissing && ! $disk->exists($media->path)) {
+            $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk): void {
+                if (self::ownsVersion($current, $media)) {
+                    self::delete($disk, $media->path);
+                }
+            }));
+
+            return;
+        }
+
         $recoveryDisk = Storage::disk(MediaConfig::trashDisk());
         $recoveryPath = MediaConfig::trashDirectory().'/'.$directory.'/'.Str::uuid();
         $mediaChecksum = self::checksum($disk, $media->path);
@@ -32,14 +42,19 @@ final class MediaFileWrite
             self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $recoveryDisk, $recoveryPath, $mediaChecksum): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
-                if ($current?->version === $media->version && $current->disk === $media->disk
-                    && $current->path === $media->path && ! $current->trashed()) {
+                if (self::ownsVersion($current, $media)) {
                     self::copy($recoveryDisk, $recoveryPath, $disk, $media->path, $mediaChecksum);
                 }
                 self::delete($recoveryDisk, $recoveryPath);
             }, $recoveryPath);
         });
         $media->getConnection()->afterCommit(fn () => self::cleanUp(fn () => self::delete($recoveryDisk, $recoveryPath), $media, $recoveryPath));
+    }
+
+    private static function ownsVersion(?Media $current, Media $previous): bool
+    {
+        return $current !== null && $current->version === $previous->version
+            && $current->disk === $previous->disk && $current->path === $previous->path && ! $current->trashed();
     }
 
     public static function lock(Media $media): ?Media
