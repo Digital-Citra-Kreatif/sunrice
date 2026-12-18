@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Actions\Media;
 
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Events\MediaUploaded;
 use Sunrice\Admin\Media\FileContent;
@@ -18,6 +21,7 @@ use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\SafeSvg;
 use Sunrice\Admin\Security\SecurityLog;
+use Throwable;
 
 /**
  * Adds a file to the media library: checks it (size, allowed type, no
@@ -39,33 +43,79 @@ final class UploadMedia
     {
         self::validate($file);
 
-        $disk = MediaConfig::disk();
+        $diskName = MediaConfig::disk();
+        $disk = Storage::disk($diskName);
         $path = self::newPath($file);
-        // Streamed from the temporary upload, not read into memory.
-        Storage::disk($disk)->putFileAs(dirname($path), $file, basename($path));
         [$width, $height] = self::dimensions($file);
+        $checksum = hash_file('sha256', $file->getPathname());
+        $media = new Media;
+        $connection = $media->getConnection();
+        $connection->transaction(function () use ($connection, $media, $disk, $diskName, $file, $path, $checksum, $attributes, $width, $height): void {
+            $owned = fn (): bool => $media->newQuery()->withTrashed()->useWritePdo()->where('disk', $diskName)->where('path', $path)->exists();
+            if ($checksum === false || $disk->exists($path) || $owned()) {
+                throw ValidationException::withMessages(['file' => __('The upload could not be stored.')]);
+            }
 
-        $media = Media::query()->create([
-            'folder_id' => $attributes['folder_id'] ?? null,
-            'disk' => $disk,
-            'path' => $path,
-            'filename' => Str::limit($file->getClientOriginalName(), 250, ''),
-            'mime_type' => self::mimeType($file),
-            'size' => $file->getSize() ?: 0,
-            'width' => $width,
-            'height' => $height,
-            'title' => $attributes['title'] ?? Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 250, ''),
-            'alt' => $attributes['alt'] ?? null,
-            'sizes' => [],
-            'version' => 1,
-            'uploaded_by' => $attributes['uploaded_by'] ?? null,
-        ]);
-        GenerateImageSizes::for($media);
-        $this->activity->record('uploaded', 'media', $media, $media->title ?? $media->filename);
-        $media->refresh();
-        MediaUploaded::dispatch($media);
+            $connection->afterRollBack(function () use ($disk, $diskName, $path, $owned): void {
+                try {
+                    if (! $owned() && ! $disk->delete($path)) {
+                        throw new RuntimeException('The uploaded object could not be removed.');
+                    }
+                } catch (Throwable $e) {
+                    Log::error('Sunrice could not remove an incomplete upload', ['disk' => $diskName, 'path' => $path, 'error' => $e->getMessage()]);
+                }
+            });
 
-        return $media;
+            // Stream both the upload and verification to keep large files out of memory.
+            if ($disk->putFileAs(dirname($path), $file, basename($path)) !== $path || ! self::matchesChecksum($disk, $path, $checksum)) {
+                throw ValidationException::withMessages(['file' => __('The upload could not be stored.')]);
+            }
+            if (! $media->forceFill([
+                'folder_id' => $attributes['folder_id'] ?? null,
+                'disk' => $diskName,
+                'path' => $path,
+                'filename' => Str::limit($file->getClientOriginalName(), 250, ''),
+                'mime_type' => self::mimeType($file),
+                'size' => $file->getSize() ?: 0,
+                'width' => $width,
+                'height' => $height,
+                'title' => $attributes['title'] ?? Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 250, ''),
+                'alt' => $attributes['alt'] ?? null,
+                'sizes' => [],
+                'version' => 1,
+                'uploaded_by' => $attributes['uploaded_by'] ?? null,
+            ])->save()) {
+                throw new RuntimeException('The uploaded file metadata could not be saved.');
+            }
+
+            $this->activity->record('uploaded', 'media', $media, $media->title ?? $media->filename);
+            $connection->afterCommit(function () use ($media): void {
+                $current = $media->fresh();
+                if ($current !== null && ! $current->trashed()) {
+                    GenerateImageSizes::for($current);
+                    MediaUploaded::dispatch($current->refresh());
+                }
+            });
+        });
+
+        return $media->refresh();
+    }
+
+    private static function matchesChecksum(Filesystem $disk, string $path, string $checksum): bool
+    {
+        $stream = $disk->readStream($path);
+        if (! is_resource($stream)) {
+            return false;
+        }
+
+        try {
+            $hash = hash_init('sha256');
+            hash_update_stream($hash, $stream);
+
+            return hash_final($hash) === $checksum;
+        } finally {
+            fclose($stream);
+        }
     }
 
     /**

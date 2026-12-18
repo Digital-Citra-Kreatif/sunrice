@@ -99,6 +99,8 @@ app(DeleteMediaFolder::class)->handle($folder);                      // its cont
 
 URLs end in `?v=<version>`, so a replaced file is fetched again rather than served from a cache.
 
+`UploadMedia` verifies the file on the configured disk before saving the record. When a caller wraps an upload in a database transaction, image sizes start after commit and a rollback removes the uploaded file.
+
 `ReplaceMedia` verifies the new bytes before updating the record and keeps the old sizes and optimization backup until the database commits. Replacing in place requires a writable private trash disk for a temporary recovery copy. If a replacement rolls back and the media disk still prevents writing, the copy remains on the trash disk. The application log records its recovery path and the original disk and path.
 
 `srcset()` gives the value of an `<img srcset>`: each size's URL with its width, worked out from the size's settings and the original's dimensions, and the original's. Without names it uses the sizes that keep the picture's proportions (`fit`, not `crop`); sizes as wide as the original, or as one already listed, are left out, and files that can't have sizes (SVGs, documents) give `''`:
