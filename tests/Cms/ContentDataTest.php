@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Sunrice\Admin\Actions\Media\TrashMedia;
@@ -193,9 +194,24 @@ it('never gives stored data the blueprint doesn\'t define', function () {
 
 it('leaves out media in the trash, as templates do', function () {
     [$cover, $one, $two] = [dataMedia('cover'), dataMedia('one'), dataMedia('two')];
+    $public = Storage::fake('public');
+    foreach ([$cover, $one, $two] as $media) {
+        foreach ($media->files() as $path) {
+            $public->put($path, "bytes for {$path}");
+        }
+    }
     dataPlace('Villa', ['cover' => $cover->id, 'gallery' => [$one->id, $two->id]]);
     app(TrashMedia::class)->handle($cover);
     app(TrashMedia::class)->handle($one);
+
+    $trash = Storage::disk('sunrice-test-trash');
+    foreach ([$cover, $one] as $media) {
+        $public->assertMissing($media->files());
+        foreach ($media->files() as $path) {
+            expect($trash->get("sunrice-media-trash-records/{$media->id}/{$path}"))->toBe("bytes for {$path}");
+        }
+    }
+    $public->assertExists($two->files());
 
     $fields = Cms::entries('places')->first()?->toData(['cover', 'gallery'])['fields'];
     expect($fields)->toHaveKey('cover', null)
