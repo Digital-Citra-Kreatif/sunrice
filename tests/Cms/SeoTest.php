@@ -182,13 +182,25 @@ it('flattens chains and drops a redirect away from a page that came back', funct
     }
 
     expect(Redirect::query()->orderBy('from_path')->pluck('to_url', 'from_path')->all())
-        ->toBe(['/blog/hello' => '/blog/three', '/blog/two' => '/blog/three']);
+        ->toBe([
+            '/blog/hello' => '/blog/three',
+            '/blog/two' => '/blog/three',
+            '/id/blog/hello' => '/id/blog/three',
+            '/id/blog/two' => '/id/blog/three',
+        ]);
 
     app(SaveDraft::class)->handle($hello = $hello->fresh() ?? $hello, ['slug' => 'hello']);
     app(PublishEntry::class)->handle($hello->fresh() ?? $hello);
 
     get('/blog/hello')->assertOk();
-    expect(Redirect::query()->pluck('to_url', 'from_path')->all())->each->toBe('/blog/hello');
+    get('/id/blog/hello')->assertOk();
+    expect(Redirect::query()->orderBy('from_path')->pluck('to_url', 'from_path')->all())
+        ->toBe([
+            '/blog/three' => '/blog/hello',
+            '/blog/two' => '/blog/hello',
+            '/id/blog/three' => '/id/blog/hello',
+            '/id/blog/two' => '/id/blog/hello',
+        ]);
 });
 
 it('doesn\'t redirect when a live page has the address', function () {
