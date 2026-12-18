@@ -6,6 +6,7 @@ namespace Sunrice\StarterKit\Actions;
 
 use FilesystemIterator;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -72,7 +73,7 @@ final class MakeStarter
         }
 
         try {
-            $this->build($stage, $name, $title, $description, $public);
+            $this->build($stage, $directory, $name, $title, $description, $public);
             Starter::load($stage);
             $this->assertOutsideSources($directory, $public);
             $this->publish($stage, $directory, $existing, $force);
@@ -86,14 +87,14 @@ final class MakeStarter
     }
 
     /** @param list<string> $public */
-    private function build(string $directory, string $name, string $title, string $description, array $public): void
+    private function build(string $directory, string $destination, string $name, string $title, string $description, array $public): void
     {
         $this->assertOutsideSources($directory, $public);
 
         // The export keeps some maps as objects; as arrays here, to walk them (an empty one is written [], read the same on import).
         $site = json_decode(json_encode($this->exporter->export(content: true, settings: true), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
         $site = is_array($site) ? $site : [];
-        [$site, $media] = $this->withMedia($site, $directory);
+        [$site, $media] = $this->withMedia($site, $directory, realpath($destination));
         $this->writeJson("{$directory}/site.json", $site);
         if ($media !== []) {
             $this->writeJson("{$directory}/media.json", $media);
@@ -111,7 +112,6 @@ final class MakeStarter
             'description' => $description,
             'locales' => Locales::all(),
         ]);
-
     }
 
     /** @param list<string> $public */
@@ -138,8 +138,8 @@ final class MakeStarter
     private static function contains(string $directory, string $path): bool
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            $directory = strtolower($directory);
-            $path = strtolower($path);
+            $directory = strtolower(str_replace('/', '\\', $directory));
+            $path = strtolower(str_replace('/', '\\', $path));
         }
 
         return $directory === $path || str_starts_with($path, rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR);
@@ -199,7 +199,7 @@ final class MakeStarter
      * @param  array<mixed>  $site
      * @return array{0: array<mixed>, 1: array<string, array<string, mixed>>}
      */
-    private function withMedia(array $site, string $directory): array
+    private function withMedia(array $site, string $directory, string|false $destination): array
     {
         $paths = [];
         array_walk_recursive($site, function (mixed $value, int|string $key) use (&$paths): void {
@@ -218,6 +218,13 @@ final class MakeStarter
             $disk = Storage::disk($media->disk);
             if (! $disk->exists($media->path)) {
                 continue;
+            }
+            if ($destination !== false && $disk instanceof LocalFilesystemAdapter) {
+                $path = $disk->path($media->path);
+                $source = realpath($path);
+                if (self::contains($destination, $path) || ($source !== false && self::contains($destination, $source))) {
+                    throw new StarterWriteFailed("Choose an output folder that does not contain the media file {$media->filename}.");
+                }
             }
             $bytes = $disk->get($media->path);
             if ($bytes === null) {

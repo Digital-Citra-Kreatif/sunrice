@@ -121,6 +121,27 @@ it('refuses the app root and its parent even with force', function (bool $ancest
     expect($files->get("{$app}/app-source.txt"))->toBe('fixture app bytes');
 })->with(['app root' => false, 'app parent' => true]);
 
+it('protects a referenced local media file while allowing a sibling export on the same disk', function (bool $rootDestination) {
+    $library = "{$this->root}/media-library";
+    config([
+        'sunrice-admin.media.disk' => 'starter-source',
+        'filesystems.disks.starter-source' => ['driver' => 'local', 'root' => $library],
+    ]);
+    $logo = app(UploadMedia::class)->handle(UploadedFile::fake()->image('logo.png', 80, 60));
+    app(SaveSettings::class)->handle(new SiteSettings, ['logo' => $logo->id]);
+    $disk = Storage::disk('starter-source');
+    $bytes = $disk->get($logo->path);
+    $destination = $rootDestination ? $library : dirname($disk->path($logo->path));
+
+    expect(fn () => app(MakeStarter::class)->handle('starter', $destination, force: true))
+        ->toThrow(StarterWriteFailed::class, 'Choose an output folder that does not contain the media file logo.png.');
+    expect($disk->get($logo->path))->toBe($bytes);
+
+    $starter = app(MakeStarter::class)->handle('starter', "{$library}/exports/starter");
+    expect(file_get_contents("{$starter->path}/media/logo.png"))->toBe($bytes)
+        ->and($disk->get($logo->path))->toBe($bytes);
+})->with(['file directory' => false, 'media disk root' => true]);
+
 it('reports the retained recovery path when the previous directory cannot move back', function () {
     $directory = "{$this->root}/starter";
     $files = new Filesystem;
