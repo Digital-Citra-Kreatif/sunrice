@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\ViewErrorBag;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panel;
@@ -347,6 +349,20 @@ it('keeps resource validation errors without flashing large Inertia form input',
     put("/admin/shop/catalog/{$product->id}", ['name' => $product->name, 'description' => $tooLong])
         ->assertSessionHasErrors('description')
         ->assertSessionHasInput('description', $tooLong);
+});
+
+it('preserves old input on an unrelated successful resource redirect', function () {
+    catalogUser('view', 'update');
+    $product = product();
+    test()->withSession([
+        'errors' => (new ViewErrorBag)->put('default', new MessageBag(['other' => 'Another form failed.'])),
+        '_old_input' => ['other' => 'Earlier input'],
+    ]);
+
+    put("/admin/shop/catalog/{$product->id}", ['name' => 'Updated description', 'description' => '<p>New</p>'], ['X-Inertia' => 'true'])
+        ->assertRedirect()
+        ->assertSessionHasInput('other', 'Earlier input');
+    expect($product->refresh()->description)->toBe('<p>New</p>');
 });
 
 it('filters by several values of an options filter, comma-separated or as a list, and single values still work', function () {
