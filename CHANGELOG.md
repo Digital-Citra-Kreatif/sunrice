@@ -2,73 +2,90 @@
 
 ## Unreleased
 
-- Without a warning, inline errors sit 4px below the field description or 8px below an input without a description.
+## 0.8.18 (2026-12-18)
+
+### Security and upgrades
+
 - The Admin, CMS and plugin SDK development tools require Vite 7.3.8 or later in the 7.x series to address CVE-2026-140097. Update existing plugin workspaces and restart running development servers.
-- CMS plugin cards reopen to show inline errors when a save is rejected while the card is collapsed.
+- Update the installed Sunrice packages together. Admin now requires Intervention Image `^3.7` for EXIF orientation handling.
+- Pause media workers before deploying. Run `php artisan migrate` to add `size_revision`, `size_dimensions` and `webp_sizes`, then publish the updated assets with `php artisan sunrice:assets`. Follow the [upgrade guide](docs/upgrading.md) to clear caches and restart workers with the new code.
+
+### Media and image processing
+
+- Optional automatic WebP image sizes keep the existing JPEG or PNG as the responsive fallback and skip animated originals. To enable WebP after migration, set `media.webp.enabled` to `true` in `sunrice-admin.php`. It is off by default.
+- Responsive widths follow measured image dimensions. Existing images can be measured without rewriting their files. Run `php artisan sunrice:media-sizes --measure` to refresh existing measurements without regenerating files.
+- Thumbnail crops use smaller proportional dimensions when the original is too small for the configured crop.
+- Regenerated image sizes use a new browser cache key while their paths and the original URL stay the same.
+- Cached CMS pages update their responsive image markup after verified image sizes commit.
+- **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
+- Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes. Admin and CMS policies can allow explicitly trusted media origins when the library contains files from multiple public disks.
+- Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes. A same-extension replacement can also repair a missing file at its original path.
+- Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image. Retrying interrupted optimization reconciles the verified media state and its generated sizes.
+- Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails. Uploads, replacements and restores record the displayed dimensions of EXIF-rotated JPEGs. GD also rotates and mirrors JPEG derivatives when the native EXIF reader is unavailable.
+- Rolling back an optimized upload removes its verified temporary copies and any backup created for that upload.
+- Image size jobs retry when the original cannot be read from storage. Manual regeneration reports the unreadable image and exits with a failure status. Generated sizes are recorded only after all writes verify successfully. Failed regeneration keeps the prior sizes and reports the failure.
+- Interrupted image size jobs record new variant paths privately before writing. Later regeneration, replacement or trash removes abandoned copies whose bytes and ownership still match.
+- Retrying interrupted size regeneration restores previously published variants from verified private copies before writing a new generation.
+- Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified. Moving to trash also requires the original on its configured disk. Failed moves keep a verified destination copy when the source cannot be recovered. Rolling back a trash or restore transaction also moves the files back to their prior locations.
+
+### Editing and draft protection
+
+- The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
+- Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
+- Restoring a CMS revision or undoing its restore refuses to overwrite shared taxonomy choices saved from another language.
+- Resource edit forms refuse to overwrite a record that changed after the form opened, including models without timestamps. Unsaved edits remain visible so they can be copied before reloading.
+- Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
+- Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
+- The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Editing or pasting rich text keeps heading levels, tables with header and merged cells, and subscript, superscript and highlights in the panel and CMS.
 - Ordered lists in rich text keep their starting number when saved in the panel or CMS and when published on the site.
-
-- The starter header and 404 page link to the homepage under its configured language prefix. Sites with published templates can build the home link from `Sunrice\Cms\Support\Locales::prefix(Locales::current())`, using `/` when the prefix is empty.
-- Making a starter verifies package writes before replacing an existing output folder, so a failed build leaves the previous files available.
-- Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes. A same-extension replacement can also repair a missing file at its original path.
-- Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes.
-- The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
-- The entry and term editors associate title and slug validation messages with their fields.
-- CMS version-conflict confirmations use the same save label as the action that opens them.
-- Restoring a CMS revision or undoing its restore refuses to overwrite shared taxonomy choices saved from another language.
-- Rich text in the CMS entry editor follows the content language’s direction, matching the built-in published page.
 - Pasted and stored image captions keep inline formatting when the rest of the rich text is edited.
-- Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
-- Structure exports keep the disk and path of each media reference. Legacy references resolve only when there is one match, and starters give distinct copies distinct names.
-- Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
-- Resource tables announce the active sort column and its direction to assistive technology.
-- Share cards use the page's title without the appended site name. Set `sunrice-cms.seo.brand_share_titles` to keep the site name on share cards.
-- Article SEO regression coverage now checks that draft saves keep the previous public modification date and publishing advances it.
-- The site's default share image is used when the page's mapped share image cannot be displayed.
+- Rich text in the CMS entry editor follows the content language’s direction, matching the built-in published page.
+- Rich-text image alignment controls show the actual wrapping side in right-to-left content. Existing images keep their alignment presets.
+
+### SEO and multilingual URLs
+
+- Sites can opt in to native Chinese, Japanese and Korean entry and term slugs with `sunrice-cms.native_cjk_slugs`. Existing URLs stay valid.
 - Publishing a new slug for a live entry redirects its former fallback URLs to its new fallback URLs in the same languages.
-- **Large media libraries open faster.** The folder list for moving files now groups folders by parent once and walks them in order.
-- Image size jobs retry when the original cannot be read from storage. Manual regeneration reports the unreadable image and exits with a failure status. Generated sizes are recorded only after all writes verify successfully. Failed regeneration keeps the prior sizes and reports the failure.
-- Regenerated image sizes use a new browser cache key while their paths and the original URL stay the same.
-- Responsive widths follow measured image dimensions. Existing images can be measured without rewriting their files.
-- Thumbnail crops use smaller proportional dimensions when the original is too small for the configured crop.
-- The default share image picker includes its field label in the Choose and Change buttons' accessible names. Admin's `MediaPickerInput` accepts a `triggerLabelId` for this association.
-- Searching in the media picker keeps edits in the enclosing form unsaved. Its search button also supports pointer submission.
-- Sitemaps omit modification dates for term pages because the date of a term edit can be older than changes to its list of entries.
-- Structured data uses the language of the content shown when an entry or term page falls back to the main language.
-- Trash stores each media record in its own directory so matching paths on different disks keep distinct bytes. Ambiguous legacy files stay in the trash until their ownership can be verified. Moving to trash also requires the original on its configured disk. Failed moves keep a verified destination copy when the source cannot be recovered. Rolling back a trash or restore transaction also moves the files back to their prior locations.
-- Cached CMS pages update their responsive image markup after verified image sizes commit.
-- Interrupted image size jobs record new variant paths privately before writing. Later regeneration, replacement or trash removes abandoned copies whose bytes and ownership still match.
-- Uploading verifies the stored file before creating a media record. A database rollback removes the upload and skips its image sizes. Admin and CMS policies can allow explicitly trusted media origins when the library contains files from multiple public disks.
-- The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
-- Resource edit forms refuse to overwrite a record that changed after the form opened, including models without timestamps. Unsaved edits remain visible so they can be copied before reloading.
-- Standard Admin form controls, including the Account password, link their validation messages alongside their help text.
-- Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
-- The CMS entry picker supports keyboard selection and keeps menu dialog actions clear of search results.
-- Entry search announces when it is loading and offers a keyboard-accessible retry after a failed request.
+- Collection listings include a paginated language alternate only when the corresponding page exists in that language.
+- Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - A CMS page whose saved canonical points to another address is omitted as a sitemap location.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
-- Sites can opt in to native Chinese, Japanese and Korean entry and term slugs with `sunrice-cms.native_cjk_slugs`. Existing URLs stay valid.
+- Sitemaps omit modification dates for term pages because the date of a term edit can be older than changes to its list of entries.
+- Structured data uses the language of the content shown when an entry or term page falls back to the main language.
+- Share cards use the page's title without the appended site name. Set `sunrice-cms.seo.brand_share_titles` to keep the site name on share cards.
+- The site's default share image is used when the page's mapped share image cannot be displayed.
+- Article SEO regression coverage now checks that draft saves keep the previous public modification date and publishing advances it.
+- The default share image picker includes its field label in the Choose and Change buttons' accessible names. Admin's `MediaPickerInput` accepts a `triggerLabelId` for this association.
+
+### Admin and CMS interface
+
 - Configured panel locales can opt into right-to-left navigation and shared controls in Admin and CMS Admin.
-- Collection listings include a paginated language alternate only when the corresponding page exists in that language.
-- The frontend guide records the default Admin corner-radius scale, which the CMS shares.
 - Laravel apps can supply a shared Admin theme stylesheet for sign-in, the Admin shell and plugin pages.
-- The frontend guide records the shared Admin and CMS layout, typography and control spacing defaults.
-- Dismissing mobile navigation returns keyboard focus to the control that opened it.
-- Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
-- Rich-text image alignment controls show the actual wrapping side in right-to-left content. Existing images keep their alignment presets.
-- Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails. Uploads, replacements and restores record the displayed dimensions of EXIF-rotated JPEGs. GD also rotates and mirrors JPEG derivatives when the native EXIF reader is unavailable.
-- Retrying interrupted size regeneration restores previously published variants from verified private copies before writing a new generation.
-- Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image. Retrying interrupted optimization reconciles the verified media state and its generated sizes.
-- Rolling back an optimized upload removes its verified temporary copies and any backup created for that upload.
-
-
-- Resource forms keep validation errors visible when invalid rich text is too large to flash back through a cookie session.
-- Optional automatic WebP image sizes keep the existing JPEG or PNG as the responsive fallback and skip animated originals. Admin requires Intervention Image 3.7 or later in the 3.x series for its existing EXIF correction.
-- Standard select triggers match text inputs' text size on small screens.
+- CMS plugin cards reopen to show inline errors when a save is rejected while the card is collapsed.
+- Without a warning, inline errors sit 4px below the field description or 8px below an input without a description.
+- Standard Admin form controls, including the Account password, link their validation messages alongside their help text.
+- The entry and term editors associate title and slug validation messages with their fields.
+- CMS version-conflict confirmations use the same save label as the action that opens them.
+- Resource tables announce the active sort column and its direction to assistive technology.
+- The CMS entry picker supports keyboard selection and keeps menu dialog actions clear of search results.
+- Entry search announces when it is loading and offers a keyboard-accessible retry after a failed request.
+- Searching in the media picker keeps edits in the enclosing form unsaved. Its search button also supports pointer submission.
 - Media selection is visible on touch screens and uses a larger tap target. The drag-to-folder hint appears when the primary pointer supports precise hovering.
 - Media tiles use their visible file title and size as the name of the button that opens their details.
 - Closing Media details returns keyboard focus to the selected tile or to the media type filter when the tile was removed.
+- Dismissing mobile navigation returns keyboard focus to the control that opened it.
 - The compact sidebar toggle has a 44px touch target.
+- Standard select triggers match text inputs' text size on small screens.
+- The frontend guide records the default Admin corner-radius scale, which the CMS shares.
+- The frontend guide records the shared Admin and CMS layout, typography and control spacing defaults.
+
+### Starter kits and site navigation
+
+- The starter header and 404 page link to the homepage under its configured language prefix. Sites with published templates can build the home link from `Sunrice\Cms\Support\Locales::prefix(Locales::current())`, using `/` when the prefix is empty.
+- Making a starter verifies package writes before replacing an existing output folder, so a failed build leaves the previous files available.
+- Structure exports keep the disk and path of each media reference. Legacy references resolve only when there is one match, and starters give distinct copies distinct names.
+- Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 
 ## 0.8.17 (2026-12-16)
 
