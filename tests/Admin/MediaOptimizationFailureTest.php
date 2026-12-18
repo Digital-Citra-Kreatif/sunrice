@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Actions\Media\OptimizeImage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
+use Sunrice\Admin\Actions\Media\RestoreOriginalImage;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaImage;
@@ -282,3 +283,42 @@ it('recovers the initial bytes after two optimizations roll back in the same cal
         ->and(array_map($public->get(...), $media->sizes))->toBe($originalSizes)
         ->and($private->allFiles())->toBe([]);
 });
+
+it('recovers earlier bytes when a verified same-transaction write follows optimization', function (string $action) {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $optimizer = app(OptimizeImage::class);
+    $optimizer->handle($media, 620, 620, 80);
+    $disk = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $state = $media->getAttributes();
+    $files = $media->files();
+    $prior = array_map($disk->get(...), $files);
+    [$backupDisk, $backupPath] = $optimizer->backupLocation($media);
+    $backup = $backupDisk->get($backupPath);
+
+    DB::beginTransaction();
+    try {
+        expect($optimizer->handle($media, 400, 400, 75)['status'])->toBe('optimized');
+        if ($action === 'restore first original') {
+            expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue();
+        } else {
+            app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('replacement.jpg', 560, 420));
+        }
+        expect($disk->get($media->path))->not->toBe($prior[0]);
+        if ($action === 'unrelated bytes') {
+            $disk->put($media->path, 'changed outside the media actions');
+        }
+    } finally {
+        DB::rollBack();
+    }
+
+    expect($media->refresh()->getAttributes())->toBe($state)
+        ->and($backupDisk->get($backupPath))->toBe($backup);
+    if ($action === 'unrelated bytes') {
+        expect($disk->get($media->path))->toBe('changed outside the media actions')
+            ->and($private->allFiles('sunrice-media-trash/optimization-intents'))->toHaveCount(2);
+    } else {
+        expect(array_map($disk->get(...), $files))->toBe($prior)
+            ->and($private->allFiles())->toBe([]);
+    }
+})->with(['replace same path', 'restore first original', 'unrelated bytes']);

@@ -16,8 +16,11 @@ use WeakMap;
 /** @internal Durable evidence for an in-place optimized write under the media row lock. */
 final class OptimizationRecovery
 {
-    /** @var WeakMap<Connection, array<string, true>>|null */
+    /** @var WeakMap<Connection, array<string, self>>|null */
     private static ?WeakMap $pending = null;
+
+    /** @var array<string, true> */
+    private array $verifiedWrites = [];
 
     private function __construct(
         private readonly Filesystem $private,
@@ -98,7 +101,7 @@ final class OptimizationRecovery
         $connection = $media->getConnection();
         self::$pending ??= new WeakMap;
         $keys = self::$pending[$connection] ?? [];
-        $keys[$this->manifest] = true;
+        $keys[$this->manifest] = $this;
         self::$pending[$connection] = $keys;
 
         $connection->afterRollBack(function () use ($connection, $media, $live): void {
@@ -122,10 +125,27 @@ final class OptimizationRecovery
                         $this->discard();
                     }
                 } else {
-                    $this->reconcile($current, $live);
+                    $this->reconcile($current, $live, callerRollback: true);
                 }
             }, $this->snapshot);
         });
+    }
+
+    /** Confirm a later in-process write without changing the durable crash intent. */
+    public static function rememberVerifiedWrite(Media $media, Filesystem $disk, string $path, string $checksum): void
+    {
+        $pending = self::$pending[$media->getConnection()] ?? [];
+        if ($pending === []) {
+            return;
+        }
+        $directory = self::directory($media).'/';
+        foreach ($pending as $manifest => $intent) {
+            if (str_starts_with($manifest, $directory) && $intent->version < $media->version
+                && $intent->sourceDisk === $media->disk && $intent->sourcePath === $path
+                && $intent->sourceBinding === self::diskBinding($disk, $media->disk)) {
+                $intent->verifiedWrites[$checksum] = true;
+            }
+        }
     }
 
     public function finish(Media $media): void
@@ -204,7 +224,7 @@ final class OptimizationRecovery
             $data['disk'], $data['binding'], $data['path'], $data['version'], $data['original'], $data['output'], $data['width'], $data['height'], $data['size']);
     }
 
-    private function reconcile(?Media $current, Filesystem $live): bool
+    private function reconcile(?Media $current, Filesystem $live, bool $callerRollback = false): bool
     {
         if (! $this->stillOwnsManifest() || $current === null || $current->trashed()) {
             return false;
@@ -233,7 +253,9 @@ final class OptimizationRecovery
         $liveHash = $live->exists($this->sourcePath) ? MediaFileWrite::checksum($live, $this->sourcePath) : null;
         $chain = $this->successors($current);
         if ($liveHash !== $this->originalHash) {
-            if ($liveHash !== null && $liveHash !== $this->outputHash && ! array_any($chain, fn (self $intent): bool => $intent->outputHash === $liveHash)) {
+            $laterWrite = $callerRollback && $liveHash !== null && isset($this->verifiedWrites[$liveHash]);
+            if ($liveHash !== null && $liveHash !== $this->outputHash && ! $laterWrite
+                && ! array_any($chain, fn (self $intent): bool => $intent->outputHash === $liveHash)) {
                 throw new RuntimeException("The live image does not match either verified optimization state at {$this->manifest}.");
             }
             $this->restoreOriginal($live);
