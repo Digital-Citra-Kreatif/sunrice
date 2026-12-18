@@ -45,22 +45,24 @@ final class ImageDimensions
         $offset = 2;
         while ($offset < $length - 3 && $jpeg[$offset] === "\xff") {
             $marker = ord($jpeg[$offset + 1]);
-            if ($marker === 0xff) {
+            if ($marker === 0xFF) {
                 $offset++; // Padding between segments.
+
                 continue;
             }
             if ($marker === 0x01) {
                 $offset += 2; // A standalone marker with no length.
+
                 continue;
             }
-            if ($marker === 0xda || $marker === 0xd9) {
+            if ($marker === 0xDA || $marker === 0xD9) {
                 break; // Start of the encoded image or end of the file.
             }
             $size = (ord($jpeg[$offset + 2]) << 8) | ord($jpeg[$offset + 3]);
             if ($size < 2 || $size > $length - $offset - 2) {
                 break;
             }
-            if ($marker === 0xe1 && $size >= 8 && substr($jpeg, $offset + 4, 6) === "Exif\0\0") {
+            if ($marker === 0xE1 && $size >= 8 && substr($jpeg, $offset + 4, 6) === "Exif\0\0") {
                 return substr($jpeg, $offset + 4, $size - 2);
             }
             $offset += $size + 2;

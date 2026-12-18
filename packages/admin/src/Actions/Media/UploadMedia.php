@@ -215,6 +215,7 @@ final class UploadMedia
         if (! str_starts_with($mime, 'image/')) {
             return [null, null];
         }
-        return ImageDimensions::fromFile($file->getRealPath()) ?? [null, null];
+
+        return ImageDimensions::fromFile($file->getPathname()) ?? [null, null];
     }
 }
