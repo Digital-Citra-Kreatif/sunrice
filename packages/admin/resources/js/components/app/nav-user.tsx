@@ -1,4 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { Direction } from 'radix-ui';
 import { ChevronsUpDown, Languages, LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -20,7 +21,7 @@ function UserInfo({ user }: { user: User }) {
             <Avatar className="size-8">
                 <AvatarFallback className="bg-sidebar-accent text-xs font-medium text-sidebar-accent-foreground">{initials(user.name, user.email)}</AvatarFallback>
             </Avatar>
-            <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+            <span className="grid min-w-0 flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-medium">{user.name ?? user.email}</span>
                 {user.name && <span className="truncate text-xs text-muted-foreground">{user.email}</span>}
             </span>
@@ -32,6 +33,7 @@ function UserInfo({ user }: { user: User }) {
 export function NavUser() {
     const { auth, sunrice } = usePage<SharedProps>().props;
     const { isMobile, state } = useSidebar();
+    const towardsContent = Direction.useDirection() === 'rtl' ? 'left' : 'right';
     const { appearance, updateAppearance } = useAppearance();
     const user = auth.user;
     if (!user) return null;
@@ -44,11 +46,11 @@ export function NavUser() {
                         <SidebarMenuButton size="lg" tooltip={user.name ?? user.email ?? t('Account')}
                             className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
                             <UserInfo user={user} />
-                            <ChevronsUpDown className="ml-auto size-4" />
+                            <ChevronsUpDown className="ms-auto size-4" />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-                        side={isMobile ? 'bottom' : state === 'collapsed' ? 'right' : 'top'} align="end" sideOffset={4}>
+                        side={isMobile ? 'bottom' : state === 'collapsed' ? towardsContent : 'top'} align="end" sideOffset={4}>
                         <DropdownMenuLabel className="p-0 font-normal">
                             <div className="flex items-center gap-2 px-1 py-1.5"><UserInfo user={user} /></div>
                         </DropdownMenuLabel>

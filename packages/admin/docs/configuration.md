@@ -10,6 +10,19 @@ php artisan vendor:publish --tag=sunrice-admin-config
 
 A dash in the *Env* column means the key has no environment variable: change it in the published file.
 
+## Panel text direction
+
+The panel reads left to right by default. To mirror the shell and shared controls for a configured panel language, add its locale code to `rtl_locales` in `config/sunrice-admin.php`:
+
+```php
+'locales' => ['en' => 'English', 'ar' => 'العربية'],
+'locale' => 'en',
+'rtl_locales' => ['ar'],
+```
+
+The direction follows the selected panel language on sign-in, Admin and CMS Admin. Use logical CSS properties such as `padding-inline-start` for plugin layouts. Public CMS pages resolve direction through their own content language configuration.
+
+
 ## General
 
 | Key | Default | Env | |

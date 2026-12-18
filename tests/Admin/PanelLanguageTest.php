@@ -11,6 +11,7 @@ use Sunrice\Admin\Support\PanelLocale;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
 use function Pest\Laravel\put;
 
 beforeEach(function () {
@@ -54,6 +55,63 @@ it('says flash messages and definitions in the panel\'s language, and uses the d
     config(['sunrice-admin.locales' => ['en' => 'English'], 'sunrice-admin.locale' => 'id']);
     expect(PanelLocale::default())->toBe('en')->and(PanelLocale::valid('id'))->toBeFalse();
 });
+
+it('opts panel locales into right-to-left layout for guests and signed-in users', function () {
+    config([
+        'sunrice-admin.locales' => ['en' => 'English', 'ar' => 'Arabic'],
+        'sunrice-admin.locale' => 'ar',
+    ]);
+
+    get('/admin/login')->assertOk()->assertSee('<html lang="ar" dir="ltr"', false);
+    config(['sunrice-admin.rtl_locales' => ['ar']]);
+    get('/admin/login')->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
+
+    actingAs(adminUser(Panel::ACCESS));
+    get('/admin')->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
+    put('/admin/language', ['locale' => 'en'])->assertRedirect();
+    get('/admin')->assertOk()->assertSee('<html lang="en" dir="ltr"', false);
+});
+
+it('uses the default panel direction for a locale cookie outside the configured choices', function () {
+    config([
+        'sunrice-admin.locales' => ['en' => 'English', 'ar' => 'Arabic'],
+        'sunrice-admin.locale' => 'en',
+        'sunrice-admin.rtl_locales' => ['ar', 'fr'],
+    ]);
+
+    $this->withCookie(PanelLocale::COOKIE, 'fr')->get('/admin/login')
+        ->assertOk()->assertSee('<html lang="en" dir="ltr"', false);
+    $this->withCookie(PanelLocale::COOKIE, 'ar')->get('/admin/login')
+        ->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
+});
+
+it('shares the resolved panel locale and direction before login after login and after logout', function (
+    string $guestLocale, string $guestDirection, string $userLocale, string $userDirection,
+) {
+    config([
+        'sunrice-admin.locales' => ['en' => 'English', 'ar' => 'Arabic'],
+        'sunrice-admin.locale' => $guestLocale,
+        'sunrice-admin.rtl_locales' => ['ar'],
+        'sunrice-admin.auth.two_factor' => false,
+        'sunrice-admin.auth.password_uncompromised' => false,
+    ]);
+    $user = adminUser(Panel::ACCESS);
+    $user->forceFill(['password' => 'Panel-direction-fixture42!'])->save();
+    app(Preferences::class)->set($user, PanelLocale::PREFERENCE, $userLocale);
+
+    get('/admin/login')->assertInertia(fn (Assert $page) => $page
+        ->where('sunrice.locale', $guestLocale)->where('sunrice.direction', $guestDirection));
+    post('/admin/login', ['email' => $user->email, 'password' => 'Panel-direction-fixture42!'])
+        ->assertRedirect('/admin');
+    get('/admin')->assertInertia(fn (Assert $page) => $page
+        ->where('sunrice.locale', $userLocale)->where('sunrice.direction', $userDirection));
+    post('/admin/logout')->assertRedirect('/admin/login');
+    get('/admin/login')->assertInertia(fn (Assert $page) => $page
+        ->where('sunrice.locale', $guestLocale)->where('sunrice.direction', $guestDirection));
+})->with([
+    'LTR guest and RTL preference' => ['en', 'ltr', 'ar', 'rtl'],
+    'RTL guest and LTR preference' => ['ar', 'rtl', 'en', 'ltr'],
+]);
 
 it('says a permission\'s label with its placeholders in the panel\'s language, and keeps the English label', function () {
     app()->setLocale('id');

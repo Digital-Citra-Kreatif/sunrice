@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Direction } from 'radix-ui';
 import { router, usePage } from '@inertiajs/react';
 import { toast } from 'sonner';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -22,6 +23,7 @@ function sidebarDefaultOpen(): boolean {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const page = usePage<SharedProps>();
     const { flash } = page.props;
+    const direction = Direction.useDirection();
     const paletteOpen = useCommandPaletteOpen();
 
     // Cmd/Ctrl+K opens the command palette from anywhere in the admin.
@@ -71,7 +73,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         <AppHeader />
                         <main key={page.component} className="sunrice-page-enter mx-auto flex w-full max-w-screen-2xl flex-1 flex-col p-5 md:p-8 lg:p-10">{children}</main>
                     </SidebarInset>
-                    <Toaster position="top-right" />
+                    <Toaster position={direction === 'rtl' ? 'top-left' : 'top-right'} />
                     <CommandPalette />
                     <LeaveDialog />
                 </SidebarProvider>

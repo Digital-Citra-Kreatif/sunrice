@@ -23,8 +23,8 @@ export function AppHeader() {
 
     return (
         <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-5 backdrop-blur-md md:px-8 lg:px-10">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+            <SidebarTrigger className="-ms-1" />
+            <Separator orientation="vertical" className="me-2 data-[orientation=vertical]:h-4" />
             <Breadcrumb>
                 <BreadcrumbList>
                     {crumbs.map((crumb, i) => (
@@ -41,9 +41,9 @@ export function AppHeader() {
                     ))}
                 </BreadcrumbList>
             </Breadcrumb>
-            <Button variant="outline" size="sm" className="ml-auto gap-2 text-muted-foreground" onClick={() => setCommandPaletteOpen(true)} aria-label={t('Go to a page or search')} aria-keyshortcuts="Meta+K Control+K">
+            <Button variant="outline" size="sm" className="ms-auto gap-2 text-muted-foreground" onClick={() => setCommandPaletteOpen(true)} aria-label={t('Go to a page or search')} aria-keyshortcuts="Meta+K Control+K">
                 <Search />
-                <span className="hidden sm:inline">{t('Go to…')}</span>
+                <bdi className="hidden sm:inline">{t('Go to…')}</bdi>
                 <kbd className="hidden rounded border border-border/70 bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline">{isMac ? '⌘' : 'Ctrl'} K</kbd>
             </Button>
         </header>

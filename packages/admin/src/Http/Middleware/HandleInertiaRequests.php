@@ -49,6 +49,7 @@ final class HandleInertiaRequests extends Middleware
                 'richTextLinks' => $user === null ? [] : array_values(array_map(fn ($source): array => ['key' => $source->key, 'label' => $source->label()], $this->panel->getRichTextLinkSources())),
                 // The panel's language and those to pick from (the words themselves are in the page, PanelLocale::dictionary()).
                 'locale' => app()->getLocale(),
+                'direction' => PanelLocale::direction(app()->getLocale()),
                 'locales' => PanelLocale::available(),
             ],
             'auth' => fn (): array => [

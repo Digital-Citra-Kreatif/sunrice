@@ -14,6 +14,9 @@ return [
     // sign-in page, until someone does on this browser).
     'locale' => env('SUNRICE_ADMIN_LOCALE', 'en'),
 
+    // Configured panel locale codes that read right to left.
+    'rtl_locales' => [],
+
     // The store's time zone, for names the panel makes with a date (like
     // the "AI uploads 2026-12-10 14:05" folder). Unset: the app's
     // (Sunrice Commerce sites read COMMERCE_TIMEZONE).
