@@ -22,5 +22,6 @@ test('the sidebar uses the flyout only while folded to icons on desktop', async 
     const sidebar = await readFile(new URL('../../packages/admin/resources/js/components/app/app-sidebar.tsx', import.meta.url), 'utf8');
     assert.match(sidebar, /const iconsOnly = state === 'collapsed' && !isMobile;/);
     assert.match(sidebar, /if \(iconsOnly\) \{[\s\S]*<NavFlyout/);
-    assert.match(sidebar, /side="right"/);
+    assert.match(sidebar, /const side = Direction\.useDirection\(\) === 'rtl' \? 'left' : 'right';/);
+    assert.match(sidebar, /<DropdownMenuContent side=\{side\}/);
 });

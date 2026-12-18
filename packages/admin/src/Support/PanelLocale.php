@@ -49,6 +49,14 @@ final class PanelLocale
         return is_string($default) && isset($available[$default]) ? $default : (string) array_key_first($available);
     }
 
+    /** The reading direction of a configured panel locale. */
+    public static function direction(string $locale): string
+    {
+        $rtl = config('sunrice-admin.rtl_locales');
+
+        return is_array($rtl) && in_array($locale, $rtl, true) ? 'rtl' : 'ltr';
+    }
+
     /** @phpstan-assert-if-true string $code */
     public static function valid(mixed $code): bool
     {

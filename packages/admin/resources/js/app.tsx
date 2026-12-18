@@ -2,6 +2,7 @@ import '../css/admin.css';
 import type * as React from 'react';
 import { config, createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
+import { Direction } from 'radix-ui';
 import { initializeAppearance } from '@/hooks/use-appearance';
 import { pageTitle } from '@/lib/branding';
 import { trackPanelPath } from '@/lib/admin-url';
@@ -44,7 +45,12 @@ createInertiaApp({
     },
     setup({ el, App, props }) {
         trackPanelPath((props.initialPage.props as Partial<SharedProps>).sunrice?.path);
-        createRoot(el).render(<App {...props} />);
+        const direction = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
+        createRoot(el).render(
+            <Direction.Provider dir={direction}>
+                <App {...props} />
+            </Direction.Provider>,
+        );
     },
     progress: { color: '#71717a' },
 });

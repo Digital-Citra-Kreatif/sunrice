@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
+import { Direction } from 'radix-ui';
 import { ChevronRight, LayoutGrid } from 'lucide-react';
 import {
     Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu,
@@ -21,6 +22,7 @@ export function AppSidebar() {
     const { navigation, sunrice } = usePage<SharedProps>().props;
     const path = usePage().url.split('?')[0] ?? '';
     const { isMobile, setOpenMobile, state } = useSidebar();
+    const side = Direction.useDirection() === 'rtl' ? 'right' : 'left';
     // Folded to icons (desktop): a submenu can't unfold under its icon, so it opens beside it.
     const iconsOnly = state === 'collapsed' && !isMobile;
     // Only the closest link is current: cms/collections/blog/… is Blog's, not Collections'.
@@ -66,7 +68,7 @@ export function AppSidebar() {
                         <SidebarMenuButton tooltip={entry.label} isActive={isCurrent(entry.url) && !open}>
                             <Icon />
                             <span>{entry.label}</span>
-                            <ChevronRight className="ml-auto transition-transform duration-200 ease-out group-data-[state=open]/submenu:rotate-90 motion-reduce:transition-none" />
+                            <ChevronRight className="ms-auto transition-transform duration-200 ease-out rtl:rotate-180 group-data-[state=open]/submenu:rotate-90 rtl:group-data-[state=open]/submenu:rotate-90 motion-reduce:transition-none" />
                         </SidebarMenuButton>
                     </CollapsibleTrigger>
                     <CollapsibleContent className="sunrice-collapsible">
@@ -86,7 +88,7 @@ export function AppSidebar() {
     };
 
     return (
-        <Sidebar collapsible="icon" variant="inset">
+        <Sidebar collapsible="icon" variant="inset" side={side}>
             <SidebarHeader className="pt-4 pb-5">
                 <SidebarMenu>
                     <SidebarMenuItem>
@@ -151,6 +153,8 @@ export function NavFlyout({ label, active, icon, links }: {
     icon: React.ReactNode;
     links: Array<{ key: string; label: string; url: string; current: boolean }>;
 }) {
+    const side = Direction.useDirection() === 'rtl' ? 'left' : 'right';
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -159,7 +163,7 @@ export function NavFlyout({ label, active, icon, links }: {
                     <span>{label}</span>
                 </SidebarMenuButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-48">
+            <DropdownMenuContent side={side} align="start" sideOffset={8} className="min-w-48">
                 <DropdownMenuLabel>{label}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
@@ -193,7 +197,7 @@ function NavGroup({ label, current, children }: { label: string; current: boolea
                 <SidebarGroupLabel asChild className="mb-1 text-[10px] font-semibold tracking-[0.14em] uppercase">
                     <CollapsibleTrigger className="flex w-full cursor-pointer items-center hover:text-sidebar-foreground">
                         {label}
-                        <ChevronRight aria-hidden="true" className="ml-auto size-3.5 transition-transform duration-200 ease-out group-data-[state=open]/navgroup:rotate-90 motion-reduce:transition-none" />
+                        <ChevronRight aria-hidden="true" className="ms-auto size-3.5 transition-transform duration-200 ease-out rtl:rotate-180 group-data-[state=open]/navgroup:rotate-90 rtl:group-data-[state=open]/navgroup:rotate-90 motion-reduce:transition-none" />
                     </CollapsibleTrigger>
                 </SidebarGroupLabel>
                 <CollapsibleContent className="sunrice-collapsible">

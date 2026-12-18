@@ -37,7 +37,7 @@ export function AppWordmark({ className, branding }: { className?: string; brand
     const current = useBranding();
     const { logo, name } = branding ?? current;
 
-    return logo ? <img src={logo} alt={name} className={cn('h-8 w-auto max-w-full object-contain object-left', className)} /> : null;
+    return logo ? <img src={logo} alt={name} className={cn('h-8 w-auto max-w-full object-contain object-left rtl:object-right', className)} /> : null;
 }
 
 /**
@@ -56,7 +56,7 @@ export function AppLogo({ branding, collapsed }: { branding?: BrandParts; collap
     ) : (
         <>
             {header.showMark && <BrandMark src={header.mark} lettermark={brand.lettermark} />}
-            <span className="grid min-w-0 flex-1 text-left leading-tight">
+            <span className="grid min-w-0 flex-1 text-start leading-tight">
                 <span className="truncate font-semibold tracking-tight">{brand.name}</span>
                 {brand.tagline && <span className="truncate text-[11px] text-muted-foreground">{brand.tagline}</span>}
             </span>

@@ -55,6 +55,35 @@ it('says flash messages and definitions in the panel\'s language, and uses the d
     expect(PanelLocale::default())->toBe('en')->and(PanelLocale::valid('id'))->toBeFalse();
 });
 
+it('opts panel locales into right-to-left layout for guests and signed-in users', function () {
+    config([
+        'sunrice-admin.locales' => ['en' => 'English', 'ar' => 'Arabic'],
+        'sunrice-admin.locale' => 'ar',
+    ]);
+
+    get('/admin/login')->assertOk()->assertSee('<html lang="ar" dir="ltr"', false);
+    config(['sunrice-admin.rtl_locales' => ['ar']]);
+    get('/admin/login')->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
+
+    actingAs(adminUser(Panel::ACCESS));
+    get('/admin')->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
+    put('/admin/language', ['locale' => 'en'])->assertRedirect();
+    get('/admin')->assertOk()->assertSee('<html lang="en" dir="ltr"', false);
+});
+
+it('uses the default panel direction for a locale cookie outside the configured choices', function () {
+    config([
+        'sunrice-admin.locales' => ['en' => 'English', 'ar' => 'Arabic'],
+        'sunrice-admin.locale' => 'en',
+        'sunrice-admin.rtl_locales' => ['ar', 'fr'],
+    ]);
+
+    $this->withCookie(PanelLocale::COOKIE, 'fr')->get('/admin/login')
+        ->assertOk()->assertSee('<html lang="en" dir="ltr"', false);
+    $this->withCookie(PanelLocale::COOKIE, 'ar')->get('/admin/login')
+        ->assertOk()->assertSee('<html lang="ar" dir="rtl"', false);
+});
+
 it('says a permission\'s label with its placeholders in the panel\'s language, and keeps the English label', function () {
     app()->setLocale('id');
     $permission = Permission::make('shop.orders.view', 'View :label', 'Shop', ['label' => 'Name']);

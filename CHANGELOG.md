@@ -43,6 +43,7 @@
 - A CMS page whose saved canonical points to another address is omitted as a sitemap location.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
 - Sites can opt in to native Chinese, Japanese and Korean entry and term slugs with `sunrice-cms.native_cjk_slugs`. Existing URLs stay valid.
+- Configured panel locales can opt into right-to-left navigation and shared controls in Admin and CMS Admin.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
 - The frontend guide records the default Admin corner-radius scale, which the CMS shares.
 - Laravel apps can supply a shared Admin theme stylesheet for sign-in, the Admin shell and plugin pages.
