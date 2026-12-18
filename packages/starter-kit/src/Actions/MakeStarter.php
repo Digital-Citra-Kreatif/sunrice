@@ -9,6 +9,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Cms\Structure\MediaReference;
 use Sunrice\Cms\Structure\StructureExporter;
 use Sunrice\Cms\Support\Locales;
 use Sunrice\StarterKit\Starter;
@@ -91,7 +92,7 @@ final class MakeStarter
     }
 
     /**
-     * The site with each media reference ({"media": "<path in the library>"})
+     * The site with each media storage reference
      * made the file's name in media/, the files copied there, and their details.
      *
      * @param  array<mixed>  $site
@@ -101,23 +102,37 @@ final class MakeStarter
     {
         $paths = [];
         array_walk_recursive($site, function (mixed $value, int|string $key) use (&$paths): void {
-            if ($key === 'media' && is_string($value)) {
-                $paths[$value] = true;
+            if ($key === 'media' && is_string($value) && ($media = MediaReference::parse($value)) !== null) {
+                $paths[$value] = $media['path'];
             }
         });
         $names = [];
         $details = [];
         // Not files in the trash: they're offline (and the site doesn't show them).
-        foreach (Media::query()->whereIn('path', array_keys($paths))->orderBy('id')->get() as $media) {
+        foreach (Media::query()->whereIn('path', array_values(array_unique($paths)))->orderBy('id')->get() as $media) {
+            $key = MediaReference::key($media);
+            if (! isset($paths[$key])) {
+                continue;
+            }
             $disk = Storage::disk($media->disk);
             if (! $disk->exists($media->path)) {
                 continue;
             }
+            $bytes = $disk->get($media->path);
+            if ($bytes === null) {
+                continue;
+            }
             // Its name as uploaded ("pool.jpg"), unless another file has it.
             $name = basename($media->filename) !== '' && ! in_array(basename($media->filename), $names, true) ? basename($media->filename) : basename($media->path);
+            $stem = pathinfo($name, PATHINFO_FILENAME);
+            $extension = pathinfo($name, PATHINFO_EXTENSION);
+            $extension = $extension === '' ? '' : '.'.$extension;
+            for ($suffix = 2; isset($details[$name]); $suffix++) {
+                $name = $stem.'-'.$suffix.$extension;
+            }
             $this->files->ensureDirectoryExists("{$directory}/media");
-            $this->files->put("{$directory}/media/{$name}", (string) $disk->get($media->path));
-            $names[$media->path] = $name;
+            $this->files->put("{$directory}/media/{$name}", $bytes);
+            $names[$key] = $name;
             $details[$name] = array_filter([
                 'title' => $media->title,
                 'alt' => $media->alt,
@@ -131,7 +146,7 @@ final class MakeStarter
 
     /**
      * @param  array<mixed>  $data
-     * @param  array<string, string>  $names  library path => file name in media/
+     * @param  array<string, string>  $names  storage reference => file name in media/
      * @return array<mixed>
      */
     private static function renamed(array $data, array $names): array

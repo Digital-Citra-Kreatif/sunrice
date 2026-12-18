@@ -12,6 +12,7 @@ use Sunrice\Cms\Actions\Entries\PublishEntry;
 use Sunrice\Cms\Actions\Entries\SaveDraft;
 use Sunrice\Cms\Actions\Settings\MakeSiteImages;
 use Sunrice\Cms\Actions\Terms\SaveTerm;
+use Sunrice\Cms\Fields\Reference;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\CollectionListing;
@@ -22,6 +23,7 @@ use Sunrice\Cms\Models\Term;
 use Sunrice\Cms\Models\TermTranslation;
 use Sunrice\Cms\Settings\SiteImages;
 use Sunrice\Cms\Settings\SiteSettings;
+use Sunrice\Cms\Structure\ContentReferences;
 use Sunrice\Cms\Structure\ImportReport;
 use Sunrice\Cms\Structure\StructureExporter;
 use Sunrice\Cms\Structure\StructureImporter;
@@ -35,6 +37,60 @@ function entryBySlug(string $slug): ?Entry
 {
     return EntryTranslation::query()->where('draft_slug', $slug)->first()?->entry;
 }
+
+it('uses disk and path for media references and rejects ambiguous legacy keys', function () {
+    $path = 'media/2026/12/abcdefghij-hero.jpg';
+    $first = Media::query()->create(['disk' => 'public', 'path' => $path, 'filename' => 'hero.jpg', 'mime_type' => 'image/jpeg', 'size' => 10]);
+    $second = $first->replicate()->forceFill(['disk' => 'old-assets']);
+    $second->save();
+    $references = new ContentReferences;
+
+    expect($references->reference(Reference::MEDIA, $first->id))->toBe(['media' => "media://public/{$path}"])
+        ->and($references->reference(Reference::MEDIA, $second->id))->toBe(['media' => "media://old-assets/{$path}"])
+        ->and($references->id(Reference::MEDIA, "media://public/{$path}"))->toBe($first->id)
+        ->and($references->id(Reference::MEDIA, "media://old-assets/{$path}"))->toBe($second->id)
+        ->and($references->id(Reference::MEDIA, "media://other/{$path}"))->toBeNull()
+        ->and($references->id(Reference::MEDIA, $path))->toBeNull()
+        ->and($references->id(Reference::MEDIA, 'hero.jpg'))->toBeNull();
+
+    $second->forceDelete();
+    expect((new ContentReferences)->id(Reference::MEDIA, 'hero.jpg'))->toBe($first->id);
+});
+
+it('resolves a unique legacy file name with literal underscores and non-ASCII characters', function () {
+    $file = Media::query()->create(['disk' => 'public', 'path' => 'media/1234567890-café_été.jpg', 'filename' => 'Nom original.jpg', 'mime_type' => 'image/jpeg', 'size' => 10]);
+    $other = $file->replicate()->forceFill(['path' => 'media/abcdefghij-caféXété.jpg', 'filename' => 'different.jpg']);
+    $other->save();
+
+    $references = new ContentReferences;
+    expect($references->id(Reference::MEDIA, 'media/old/zzzzzzzzzz-café_été.jpg'))->toBe($file->id)
+        ->and($references->id(Reference::MEDIA, 'Nom original.jpg'))->toBe($file->id);
+});
+
+it('requires explicit disk remapping to import moved media from a raw structure export', function () {
+    Storage::fake('public');
+    $archive = Storage::fake('archive');
+    config(['sunrice-admin.media.disk' => 'public', 'sunrice-admin.media.queue' => false]);
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('logo.png', 40, 30));
+    $bytes = Storage::disk('public')->get($media->path);
+    app(SaveSettings::class)->handle(new SiteSettings, ['logo' => $media->id]);
+    $export = app(StructureExporter::class)->export(settings: true);
+
+    $archive->put($media->path, $bytes);
+    expect($archive->get($media->path))->toBe($bytes);
+    $media->forceFill(['disk' => 'archive'])->save();
+    app(SaveSettings::class)->handle(new SiteSettings, ['logo' => null]);
+
+    // A similarly named file on the old disk must not take the reference.
+    app(UploadMedia::class)->handle(UploadedFile::fake()->image('logo.png', 60, 30));
+    app(StructureImporter::class)->import($export);
+    expect((new SiteSettings)->logo)->toBeNull();
+
+    $export['settings']['site']['logo'] = ['media' => "media://archive/{$media->path}"];
+    app(StructureImporter::class)->import($export);
+    expect((new SiteSettings)->logo)->toBe($media->id)
+        ->and($archive->get($media->path))->toBe($bytes);
+});
 
 it('stops before importing anything when the file has texts in a language the site lacks, or leaves them out when asked', function () {
     $file = ['sunrice' => 1, 'locales' => ['en', 'id'],
@@ -98,10 +154,10 @@ it('round-trips content into an empty site: entries, terms and files by name, at
     $exported = collect($file['entries'])->firstWhere('slug', 'hello')['translations']['en']['data'];
     expect($exported['agent'])->toBe(['entry' => 'agents/ayu-pratiwi'])
         ->and($exported['topics'])->toBe([['term' => 'topics/news']])
-        ->and($exported['photo'])->toBe(['media' => $photo->path])
+        ->and($exported['photo'])->toBe(['media' => "media://{$photo->disk}/{$photo->path}"])
         ->and($exported['more']['entry_id'])->toBe(['entry' => 'posts/second'])
         ->and($exported['facts'][0]['see'])->toBe([['entry' => 'posts/second']])
-        ->and($exported['seo']['image'])->toBe(['media' => $photo->path]);
+        ->and($exported['seo']['image'])->toBe(['media' => "media://{$photo->disk}/{$photo->path}"]);
     // The linking entry first, as a file may have it.
     $file['entries'] = collect($file['entries'])->sortBy(fn (array $entry) => $entry['slug'] === 'hello' ? 0 : 1)->values()->all();
 
@@ -112,6 +168,9 @@ it('round-trips content into an empty site: entries, terms and files by name, at
     TermTranslation::query()->delete();
     Media::withTrashed()->get()->each->forceDelete();
     $again = app(UploadMedia::class)->handle(UploadedFile::fake()->image('pool.jpg', 10, 10));
+    // Older files use an unqualified key, which can find a unique re-upload.
+    $file['entries'][0]['translations']['en']['data']['photo'] = ['media' => $photo->path];
+    $file['entries'][0]['translations']['en']['data']['seo']['image'] = ['media' => $photo->path];
 
     $report = app(StructureImporter::class)->import($file);
 
@@ -128,7 +187,7 @@ it('round-trips content into an empty site: entries, terms and files by name, at
         ->and($data['seo']['image'])->toBe($again->id)
         ->and($second->mainTranslation()->draft_data['facts'][0]['see'])->toBe([$hello->id])
         ->and($hello->mainTranslation()->isLive())->toBeTrue()
-        ->and(collect($report->items())->firstWhere('handle', 'posts/hello')['notes'])->toBe(['Left empty (not on this site): media '.$gone->path.'.']);
+        ->and(collect($report->items())->firstWhere('handle', 'posts/hello')['notes'])->toBe(["Left empty (not on this site): media media://{$gone->disk}/{$gone->path}."]);
 
     // Files with plain ids still import where those ids are the same records (the site they came from).
     $plain = ['sunrice' => 1, 'entries' => [['collection' => 'posts', 'slug' => 'third', 'translations' => ['en' => ['title' => 'Third', 'slug' => 'third', 'data' => ['agent' => $ayu->id], 'published' => false]]]]];
@@ -184,7 +243,7 @@ it('carries Settings → Site with --settings, the homepage and images portably,
 
     expect(app(StructureExporter::class)->export(content: true))->not->toHaveKey('settings');
     $file = json_decode(json_encode(app(StructureExporter::class)->export(content: true, settings: true), JSON_THROW_ON_ERROR), true);
-    expect($file['settings']['site'])->toMatchArray(['name' => 'Acme', 'homepage' => ['entry' => 'pages/home'], 'logo' => ['media' => $logo->path], 'icon' => ['media' => $icon->path], 'image' => null, 'twitter' => '@acme',
+    expect($file['settings']['site'])->toMatchArray(['name' => 'Acme', 'homepage' => ['entry' => 'pages/home'], 'logo' => ['media' => "media://{$logo->disk}/{$logo->path}"], 'icon' => ['media' => "media://{$icon->disk}/{$icon->path}"], 'image' => null, 'twitter' => '@acme',
         'structuredData' => true, 'publisherType' => 'Brewery', 'telephone' => '+62 21 555 0100', 'sameAs' => 'https://instagram.com/acme'])
         ->and($file['settings']['site'])->not->toHaveKey('noindex')
         // The files made from the icon and logo aren't carried: an import makes them.

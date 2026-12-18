@@ -9,6 +9,7 @@
 - Failed media replacements preserve the old file, sizes and optimization backup. A same-extension replacement keeps its URL path, and rolling back a replacement restores the previous bytes. A same-extension replacement can also repair a missing file at its original path.
 - The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
 - Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
+- Structure exports keep the disk and path of each media reference. Legacy references resolve only when there is one match, and starters give distinct copies distinct names.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.
 - Share cards use the page's title without the appended site name. Set `sunrice-cms.seo.brand_share_titles` to keep the site name on share cards.
 - The site's default share image is used when the page's mapped share image cannot be displayed.
