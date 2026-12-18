@@ -90,7 +90,9 @@ final class OptimizeImage
                 self::backUpOriginal($current, $disk, $original, $checksum);
             }
             MediaFileWrite::preserve($current, $disk, 'optimizations');
-            if (! $disk->put($current->path, $encoded) || MediaFileWrite::checksum($disk, $current->path) !== hash('sha256', $encoded)) {
+            $encodedChecksum = hash('sha256', $encoded);
+            MediaFileWrite::removeOnTrashRollback($current, $disk, $current->path, $encodedChecksum);
+            if (! $disk->put($current->path, $encoded) || MediaFileWrite::checksum($disk, $current->path) !== $encodedChecksum) {
                 throw new RuntimeException('The optimized image could not be verified.');
             }
             if (! $current->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $current->version + 1])->save()) {
@@ -130,6 +132,7 @@ final class OptimizeImage
 
             return;
         }
+        MediaFileWrite::removeOnTrashRollback($media, $disk, $path, $checksum);
         try {
             if (! $disk->put($path, $original) || MediaFileWrite::checksum($disk, $path) !== $checksum) {
                 throw new RuntimeException('The original image backup could not be verified.');

@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Media\DeleteMedia;
+use Sunrice\Admin\Actions\Media\OptimizeImage;
 use Sunrice\Admin\Actions\Media\ReplaceMedia;
+use Sunrice\Admin\Actions\Media\RestoreOriginalImage;
 use Sunrice\Admin\Actions\Media\TrashMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
@@ -214,6 +216,90 @@ it('unwinds restoring then replacing media in one caller rollback', function (st
         ->and($private->allFiles())->toEqualCanonicalizing($paths)
         ->and($public->allFiles())->toBe([]);
 })->with(['jpg', 'png']);
+
+it('unwinds image writes when a restored listener throws', function (string $action, bool $changeLive) {
+    config(['sunrice-admin.media.optimize.backup_disk' => 'public']);
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    if ($action === 'restore original') {
+        app(OptimizeImage::class)->handle($media, 700, 700, 75);
+    }
+    $backup = $backupDisk->get($backupPath);
+    $files = $media->files();
+    $expected = array_map($public->get(...), $files);
+    $trashedVersion = $media->version;
+    $media->delete();
+
+    Media::restored(function (Media $restored) use ($action, $changeLive, $public): never {
+        if ($action === 'optimize') {
+            expect(app(OptimizeImage::class)->handle($restored, 320, 320, 75)['status'])->toBe('optimized');
+        } else {
+            expect(app(RestoreOriginalImage::class)->handle($restored))->toBeTrue();
+        }
+        if ($changeLive) {
+            $public->put($restored->path, 'unrelated new live object');
+        }
+
+        throw new RuntimeException('The restored listener rejected the transaction.');
+    });
+
+    expect(fn () => $media->restore())->toThrow(RuntimeException::class, 'The restored listener rejected the transaction.')
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($media->fresh()->version)->toBe($trashedVersion)
+        ->and(array_map($private->get(...), inTrash($media)))->toBe($expected)
+        ->and($private->allFiles())->toEqualCanonicalizing(inTrash($media))
+        ->and($backupDisk->get($backupPath))->toBe($backup);
+    if ($changeLive) {
+        expect($public->get($media->path))->toBe('unrelated new live object');
+        $public->assertMissing(array_values($media->sizes));
+    } else {
+        $public->assertMissing($files);
+    }
+})->with([
+    'optimization with a new backup' => ['optimize', false],
+    'restoring an existing original backup' => ['restore original', false],
+    'an unrelated live object following optimization' => ['optimize', true],
+    'an unrelated live object following backup restore' => ['restore original', true],
+]);
+
+it('takes the restored object offline when outer rollback cannot write back to its trash key', function () {
+    Log::spy();
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$private->getDriver(), $private->getAdapter(), $private->getConfig()])->makePartial();
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))->andReturnFalse();
+    $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(
+        fn (string $path): bool => str_starts_with($path, 'sunrice-media-trash-recovery/'),
+    ), Mockery::type('resource'))->andReturnFalse();
+    Storage::set('local', $faulty);
+
+    DB::beginTransaction();
+    expect($media->restore())->toBeTrue()
+        ->and($public->get($media->path))->toBe($original);
+    DB::rollBack();
+
+    $public->assertMissing($media->files());
+    $snapshots = $private->allFiles('sunrice-media-trash/restore-transactions');
+    expect($media->fresh()->trashed())->toBeTrue()
+        ->and($snapshots)->toHaveCount(1)
+        ->and($private->get($snapshots[0]))->toBe($original);
+    Log::shouldHaveReceived('warning')->with('Sunrice kept a verified private snapshot after a failed media restore', Mockery::on(
+        fn (array $context): bool => $context['recovery_path'] === $snapshots[0],
+    ))->once();
+
+    Storage::set('local', $private);
+    $private->put($privateKey, $private->get($snapshots[0]));
+    expect($media->restore())->toBeTrue()
+        ->and($public->get($media->path))->toBe($original);
+    $private->delete($snapshots);
+    expect($private->allFiles())->toBe([]);
+});
 
 it('rolls files back when a model listener fails after the row is soft deleted or restored', function (bool $restoring) {
     $media = trashable();

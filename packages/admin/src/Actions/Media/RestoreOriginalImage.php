@@ -41,6 +41,7 @@ final class RestoreOriginalImage
             $disk = Storage::disk($media->disk);
             $checksum = hash('sha256', $original);
             MediaFileWrite::preserve($media, $disk, 'restores', allowMissing: true);
+            MediaFileWrite::removeOnTrashRollback($media, $disk, $media->path, $checksum);
             if (! $disk->put($media->path, $original) || MediaFileWrite::checksum($disk, $media->path) !== $checksum) {
                 throw new RuntimeException('The restored image could not be verified.');
             }

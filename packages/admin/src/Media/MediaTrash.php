@@ -270,16 +270,7 @@ final class MediaTrash
                 foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
                     if ($restoring && $sameFiles) {
                         $snapshot = $snapshots[$source];
-                        MediaFileWrite::cleanUp(function () use ($from, $to, $source, $target, $snapshot, $checksum): void {
-                            if (! $from->exists($source)) {
-                                self::copy($from, $from, $snapshot, $source, $checksum);
-                            }
-                            if (MediaFileWrite::checksum($from, $source) !== $checksum) {
-                                throw new MediaFilesNotMoved("The private trash key {$source} changed before recovery.");
-                            }
-                            MediaFileWrite::delete($from, $snapshot);
-                            self::removeCopy($to, $target, $checksum);
-                        }, $media, $snapshot);
+                        MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, true, true, $snapshot), $media, $snapshot);
                     } elseif (! $restoring && $sameFiles) {
                         MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, isset($created[$target]), false), $media, $target);
                     } elseif (! $restoring && $current->version < $media->version && isset($created[$target])) {
@@ -299,7 +290,7 @@ final class MediaTrash
         });
     }
 
-    /** @param array<string, string> $snapshots */
+    /** @param array<array-key, string> $snapshots */
     private function discardSnapshots(Media $media, Filesystem $disk, array $snapshots): void
     {
         foreach ($snapshots as $snapshot) {
@@ -328,10 +319,12 @@ final class MediaTrash
     {
         try {
             if (! $from->exists($source)) {
-                if (MediaFileWrite::checksum($to, $target) !== $checksum) {
-                    throw new MediaFilesNotMoved("Couldn't verify the recovery copy at {$target}.");
+                $recoveryDisk = $snapshot === null ? $to : $from;
+                $recoveryKey = $snapshot ?? $target;
+                if (MediaFileWrite::checksum($recoveryDisk, $recoveryKey) !== $checksum) {
+                    throw new MediaFilesNotMoved("Couldn't verify the recovery copy at {$recoveryKey}.");
                 }
-                self::copy($to, $from, $target, $source, $checksum);
+                self::copy($recoveryDisk, $from, $recoveryKey, $source, $checksum);
             }
             if (MediaFileWrite::checksum($from, $source) !== $checksum) {
                 throw new MediaFilesNotMoved("Couldn't verify the recovered file at {$source}.");

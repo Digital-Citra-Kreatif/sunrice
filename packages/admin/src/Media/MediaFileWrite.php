@@ -62,6 +62,25 @@ final class MediaFileWrite
             && (! $matchSizeRevision || $current->size_revision === $previous->size_revision);
     }
 
+    /**
+     * A file write triggered by a restore must not stay live if that
+     * restore rolls back. Match its exact output before removing it.
+     */
+    public static function removeOnTrashRollback(Media $media, Filesystem $disk, string $path, string $checksum): void
+    {
+        $media = clone $media;
+        $media->getConnection()->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $checksum): void {
+            if ($current !== null && $current->trashed() && $current->disk === $media->disk
+                && $current->path === $media->path && $current->version <= $media->version
+                && $disk->exists($path) && self::checksum($disk, $path) === $checksum) {
+                self::delete($disk, $path);
+                if ($disk->exists($path)) {
+                    throw new RuntimeException("Could not remove rolled-back media file {$path}.");
+                }
+            }
+        }, $path));
+    }
+
     public static function lock(Media $media): ?Media
     {
         if ($media->getConnection()->getDriverName() === 'sqlite') {

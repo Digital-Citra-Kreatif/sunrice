@@ -55,16 +55,7 @@ final class ReplaceMedia
 
             if ($path === $previous->path) {
                 MediaFileWrite::preserve($previous, $disk, 'replacements', allowMissing: true);
-                // A restore earlier in this transaction may roll back too. The
-                // restore owns its private snapshot, and this write owns only
-                // the replacement bytes it published to the live key.
-                $connection->afterRollBack(fn () => MediaFileWrite::rollBackFiles($previous, function (?Media $current) use ($previous, $disk, $path, $checksum): void {
-                    if ($current !== null && $current->trashed() && $current->disk === $previous->disk
-                        && $current->path === $path && $current->version <= $previous->version
-                        && $disk->exists($path) && MediaFileWrite::checksum($disk, $path) === $checksum) {
-                        MediaFileWrite::delete($disk, $path);
-                    }
-                }, $path));
+                MediaFileWrite::removeOnTrashRollback($previous, $disk, $path, $checksum);
 
             } else {
                 if ($disk->exists($path) || $media->newQuery()->withTrashed()->where('disk', $media->disk)->where('path', $path)->exists()) {
