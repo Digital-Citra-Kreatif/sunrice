@@ -274,12 +274,12 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                         return (
                             <div key={item.id} style={{ '--i': i } as React.CSSProperties} draggable={canMove} onDragStart={(event) => dragFiles(event, item.id)}
                                 className={cn('sunrice-row-in group relative overflow-hidden rounded-lg border bg-card transition-[transform,box-shadow,border-color] duration-200 ease-out-quart hover:-translate-y-0.5 hover:border-border hover:shadow-card', checked && 'ring-2 ring-primary')}>
-                                <button type="button" className="block w-full text-left" aria-label={t('Open :title', { title: item.title || item.filename })}
+                                <button type="button" className="block w-full text-left" data-slot="media-tile-trigger" aria-haspopup="dialog"
                                     onClick={(event) => {
                                         detailsTrigger.current = event.currentTarget;
                                         setOpenId(item.id);
                                     }}>
-                                    <div className="flex aspect-square items-center justify-center bg-muted">
+                                    <div aria-hidden className="flex aspect-square items-center justify-center bg-muted">
                                         {item.thumbnail
                                             ? <img src={item.thumbnail} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
                                             : <FileIcon mimeType={item.mimeType} className="size-10 text-muted-foreground" />}

@@ -113,6 +113,17 @@ it('offers bulk selection permissions to users who can move or trash media', fun
         ->where('can', ['upload' => false, 'update' => $ability === 'update', 'delete' => $ability === 'delete']));
 })->with(['update', 'delete']);
 
+it('includes the original filename and size even when a file has no title', function () {
+    $file = mediaFile('Untitled.png');
+    $file->forceFill(['title' => null])->save();
+    mediaUser('view');
+
+    get('/admin/media')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('media.data.0.title', null)
+        ->where('media.data.0.filename', 'Untitled.png')
+        ->where('media.data.0.size', $file->size));
+});
+
 it('uploads into a folder, edits details and replaces the file', function () {
     $folder = MediaFolder::query()->create(['name' => 'Logos']);
     mediaUser('view', 'upload');

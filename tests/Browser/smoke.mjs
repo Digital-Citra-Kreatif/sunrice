@@ -130,7 +130,7 @@ async function checkMediaSelection(page) {
         }
         await page.touchscreen.tap(edge.x, edge.y);
         if (await selection.getAttribute('aria-checked') !== 'true') throw new Error('an edge tap did not select exactly once');
-        await page.locator('button[aria-label^="Open "]').first().tap();
+        await page.locator('[data-slot="media-tile-trigger"]').first().tap();
         const details = page.locator('[data-slot="sheet-content"]');
         await details.waitFor();
         await details.getByRole('button', { name: 'Close', exact: true }).tap();
@@ -154,14 +154,23 @@ async function checkMediaSelection(page) {
 }
 
 async function checkMediaDetails(page) {
-    const tile = page.getByRole('button', { name: /^Open / }).first();
-    const details = page.locator('[data-slot="sheet-content"]');
-    for (const closeWith of [
-        () => page.keyboard.press('Escape'),
-        () => details.getByRole('button', { name: 'Close', exact: true }).click(),
+    const tile = page.locator('[data-slot="media-tile-trigger"]').first();
+    await tile.waitFor();
+    const visibleText = (await tile.locator('p:visible').allTextContents()).map((text) => text.trim());
+    const title = visibleText[0];
+    if (!title) throw new Error('the Media tile is missing its visible title');
+    const visibleLabel = visibleText.join(' ');
+    if (await tile.and(page.getByRole('button', { name: visibleLabel, exact: true })).count() !== 1) {
+        throw new Error('the Media tile\'s accessible name differs from its visible text');
+    }
+    const details = page.getByRole('dialog', { name: title, exact: true });
+    for (const [key, closeWith] of [
+        ['Enter', () => page.keyboard.press('Escape')],
+        ['Space', () => details.getByRole('button', { name: 'Close', exact: true }).click()],
     ]) {
-        await tile.press('Enter');
+        await tile.press(key);
         await details.waitFor();
+        await page.waitForFunction((element) => element.contains(document.activeElement), await details.elementHandle());
         await closeWith();
         await details.waitFor({ state: 'detached' });
         await page.waitForFunction((element) => document.activeElement === element, await tile.elementHandle());
