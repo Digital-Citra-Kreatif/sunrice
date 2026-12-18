@@ -6,14 +6,12 @@ namespace Sunrice\Admin\Actions\Media;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
-use Intervention\Image\Drivers\Gd\Driver as GdDriver;
-use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
-use Intervention\Image\ImageManager;
 use RuntimeException;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
 use Sunrice\Admin\Media\MediaFileWrite;
+use Sunrice\Admin\Media\MediaImage;
 use Throwable;
 
 /**
@@ -56,7 +54,7 @@ final class OptimizeImage
             return ['reason' => 'too large to decode safely'] + $result;
         }
 
-        $image = (new ImageManager(extension_loaded('imagick') ? new ImagickDriver : new GdDriver))->read($original);
+        $image = MediaImage::read($original);
         $resize = $image->width() > $maxWidth || $image->height() > $maxHeight;
         if ($resize) {
             $image->scaleDown($maxWidth, $maxHeight);

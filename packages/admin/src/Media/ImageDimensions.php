@@ -31,12 +31,27 @@ final class ImageDimensions
         if ($info === false) {
             return null;
         }
-        $app1 = is_array($headers) ? ($headers['APP1'] ?? null) : null;
-        if (is_string($app1) && ! str_starts_with($app1, "Exif\0\0")) {
-            $app1 = self::findExif(substr($bytes, 0, 262144));
+
+        return self::displayDimensions($info[0], $info[1], self::app1FromBytes($bytes, $headers));
+    }
+
+    public static function jpegOrientation(string $bytes): ?int
+    {
+        if (! str_starts_with($bytes, "\xff\xd8") || @getimagesizefromstring($bytes, $headers) === false) {
+            return null;
         }
 
-        return self::displayDimensions($info[0], $info[1], $app1);
+        return self::orientation(self::app1FromBytes($bytes, $headers));
+    }
+
+    private static function app1FromBytes(string $bytes, mixed $headers): mixed
+    {
+        $app1 = is_array($headers) ? ($headers['APP1'] ?? null) : null;
+        if (is_string($app1) && ! str_starts_with($app1, "Exif\0\0")) {
+            return self::findExif(substr($bytes, 0, 262144));
+        }
+
+        return $app1;
     }
 
     private static function findExif(string $jpeg): ?string
@@ -74,8 +89,13 @@ final class ImageDimensions
     /** @return array{int, int} */
     private static function displayDimensions(int $width, int $height, mixed $app1): array
     {
+        return in_array(self::orientation($app1), [5, 6, 7, 8], true) ? [$height, $width] : [$width, $height];
+    }
+
+    private static function orientation(mixed $app1): ?int
+    {
         if (! is_string($app1) || ! str_starts_with($app1, "Exif\0\0")) {
-            return [$width, $height];
+            return null;
         }
 
         // A JPEG's EXIF APP1 segment embeds a TIFF header and image directory.
@@ -84,27 +104,27 @@ final class ImageDimensions
         $order = substr($tiff, 0, 2);
         $length = strlen($tiff);
         if ($length < 8 || ($order !== 'II' && $order !== 'MM')) {
-            return [$width, $height];
+            return null;
         }
         $short = $order === 'II' ? 'v' : 'n';
         $long = $order === 'II' ? 'V' : 'N';
         $header = unpack("{$short}marker/{$long}offset", $tiff, 2);
         $offset = $header['offset'] ?? null;
         if (($header['marker'] ?? null) !== 42 || ! is_int($offset) || $offset < 8 || $offset > $length - 2) {
-            return [$width, $height];
+            return null;
         }
 
         $count = unpack("{$short}count", $tiff, $offset)['count'] ?? 0;
         if (! is_int($count) || $count > intdiv($length - $offset - 2, 12)) {
-            return [$width, $height];
+            return null;
         }
         for ($index = 0; $index < $count; $index++) {
             $entry = unpack("{$short}tag/{$short}type/{$long}count/{$short}value", $tiff, $offset + 2 + $index * 12);
             if (($entry['tag'] ?? null) === 0x0112 && ($entry['type'] ?? null) === 3 && ($entry['count'] ?? null) === 1) {
-                return in_array($entry['value'] ?? null, [5, 6, 7, 8], true) ? [$height, $width] : [$width, $height];
+                return is_int($entry['value'] ?? null) ? $entry['value'] : null;
             }
         }
 
-        return [$width, $height];
+        return null;
     }
 }

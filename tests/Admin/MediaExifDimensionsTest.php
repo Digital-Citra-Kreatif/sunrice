@@ -16,7 +16,12 @@ beforeEach(function () {
 
 function jpegWithOrientation(int $orientation, bool $littleEndian = true, bool $withXmp = false): UploadedFile
 {
-    $original = UploadedFile::fake()->image('orientation.jpg', 820, 500)->getContent();
+    $image = imagecreatetruecolor(820, 500);
+    imagefilledrectangle($image, 0, 0, 409, 499, imagecolorallocate($image, 220, 55, 20));
+    imagefilledrectangle($image, 410, 0, 819, 499, imagecolorallocate($image, 20, 55, 220));
+    ob_start();
+    imagejpeg($image);
+    $original = (string) ob_get_clean();
     $tiff = $littleEndian
         ? 'II'.pack('vVvvvvvV', 42, 8, 1, 0x0112, 3, 1, 0, $orientation).pack('V', 0)
         : 'MM'.pack('nNnnnNnnN', 42, 8, 1, 0x0112, 3, 1, $orientation, 0, 0);
@@ -51,7 +56,7 @@ it('uses the displayed dimensions after replacing and restoring an optimized JPE
     expect([$media->width, $media->height])->toBe([500, 820]);
 
     app(OptimizeImage::class)->handle($media, 250, 250, 75);
-    expect(max($media->width, $media->height))->toBe(250);
+    expect([$media->width, $media->height])->toBe([152, 250]);
     expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
         ->and([$media->width, $media->height])->toBe([500, 820])
         ->and(Storage::disk('public')->get($media->path))->toBe($rotated->getContent());
@@ -62,4 +67,30 @@ it('finds JPEG orientation when XMP is the first APP1 segment', function () {
     $media = app(UploadMedia::class)->handle($file);
 
     expect([$media->width, $media->height])->toBe([500, 820]);
+});
+
+it('creates a portrait derivative for a rotated JPEG with height-bound sizes', function () {
+    config(['sunrice-admin.media.image_sizes' => ['portrait' => [null, 410]]]);
+    $file = jpegWithOrientation(6, withXmp: true);
+    $media = app(UploadMedia::class)->handle($file);
+    $disk = Storage::disk('public');
+    $derived = getimagesizefromstring($disk->get($media->sizes['portrait']));
+
+    expect([$derived[0], $derived[1]])->toBe([250, 410])
+        ->and($media->srcset())->toContain(' 250w')
+        ->and($disk->get($media->path))->toBe($file->getContent());
+});
+
+it('mirrors the derivative pixels for JPEG orientation two', function () {
+    config(['sunrice-admin.media.image_sizes' => ['small' => [200, null]]]);
+    $file = jpegWithOrientation(2);
+    $media = app(UploadMedia::class)->handle($file);
+    $disk = Storage::disk('public');
+    $variant = imagecreatefromstring($disk->get($media->sizes['small']));
+    $left = imagecolorsforindex($variant, imagecolorat($variant, 10, 10));
+    $right = imagecolorsforindex($variant, imagecolorat($variant, 190, 10));
+
+    expect($left['blue'])->toBeGreaterThan($left['red'])
+        ->and($right['red'])->toBeGreaterThan($right['blue'])
+        ->and($disk->get($media->path))->toBe($file->getContent());
 });
