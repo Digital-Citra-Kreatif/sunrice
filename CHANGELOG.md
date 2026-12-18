@@ -22,6 +22,7 @@
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
 - Collection listings include a paginated language alternate only when the corresponding page exists in that language.
+- The frontend guide records the default Admin corner-radius scale, which the CMS shares.
 - Shared and collection-specific term pages also omit language alternates whose corresponding pagination page does not exist.
 - Restoring an optimized image verifies the restored bytes and keeps the original backup if the write or database update fails.
 - Image optimization verifies new backups and optimized bytes. A failed write or database rollback restores the previous live image.

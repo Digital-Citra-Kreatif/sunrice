@@ -176,7 +176,7 @@ The panel is calm and warm: neutral surfaces with a hint of warmth, one accent u
 | `--accent-tint` (`bg-accent-tint`) | A faint wash of the primary colour: selected rows, the current nav item. |
 | `--surface-glass` (`bg-surface-glass`) | Translucent chrome over `backdrop-blur`: the header, the sidebar, toasts. |
 | `--ring-glow` (`ring-ring-glow`) | The soft 4 px focus glow: `focus-visible:ring-4 focus-visible:ring-ring-glow`, as inputs do. |
-| `--radius` (0.625rem) | `rounded-lg`; `rounded-xl` for dialogs and toasts. |
+| `--radius` (0.5rem) | At a 16px root font size, `rounded-md` is 6px for standard controls, `rounded-lg` is 8px for cards, and `rounded-xl` is 12px for dialogs and toasts. |
 | `--shadow-card` (`shadow-card`) | A hairline and a soft spread: cards, tiles on hover, the content panel. |
 | `--shadow-pop` (`shadow-pop`) | Deeper: dialogs, menus, popovers, tooltips, toasts. |
 | `--ease-out-quart` (`ease-out-quart`) | `cubic-bezier(0.22, 1, 0.36, 1)`: nearly everything that moves (150–300 ms). |
