@@ -1,0 +1,1 @@
+import{j as e}from"./app-B_crqek8.js";import{a as o}from"./index-BlAY00eR.js";function a({message:r,className:t}){return r?e.jsx("p",{role:"alert",className:o("text-sm text-destructive",t),children:r}):null}export{a as I};
