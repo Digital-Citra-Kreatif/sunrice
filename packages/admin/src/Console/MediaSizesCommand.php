@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
 
 /**
@@ -32,9 +33,10 @@ final class MediaSizesCommand extends Command
         foreach ($query->lazyById(100) as $media) {
             if ($media->isResizable()) {
                 try {
-                    (new GenerateImageSizes($media->id))->handle();
-                    $count++;
-                } catch (MediaSourceUnavailable $e) {
+                    if ((new GenerateImageSizes($media->id))->handle()) {
+                        $count++;
+                    }
+                } catch (MediaSourceUnavailable|MediaSizeWriteFailed $e) {
                     $failed++;
                     $this->components->warn("#{$media->id} {$media->filename}: {$e->getMessage()}");
                 }

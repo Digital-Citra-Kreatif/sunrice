@@ -5,22 +5,30 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Media\Jobs;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Connection;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Sunrice\Admin\Media\ImageSizePublication;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaConfig;
+use Sunrice\Admin\Media\MediaFileWrite;
 use Sunrice\Admin\Media\MediaImage;
+use Sunrice\Admin\Media\MediaSizeWriteFailed;
 use Sunrice\Admin\Media\MediaSourceUnavailable;
 use Throwable;
+use WeakMap;
 
 /**
  * Makes an image's sizes (config `sunrice-admin.media.image_sizes`),
  * decoding the original once, as {path}-{size}.{ext} next to it, and
- * deletes sizes that are no longer configured. Storage read failures are
- * retried on the queue. A decode failure leaves the original available.
+ * deletes sizes that are no longer configured. Storage failures are
+ * retried on the queue. An encoding failure leaves the original available.
  * Media in the trash gets none: its files are off the public disk.
  *
  * @internal
@@ -32,6 +40,9 @@ final class GenerateImageSizes implements ShouldQueue
     use Queueable;
 
     public int $tries = 3;
+
+    /** @var WeakMap<Connection, array<string, ImageSizePublication>>|null */
+    private static ?WeakMap $newPaths = null;
 
     public function __construct(public readonly int $mediaId) {}
 
@@ -47,23 +58,23 @@ final class GenerateImageSizes implements ShouldQueue
         } else {
             try {
                 self::dispatchSync($media->id);
-            } catch (MediaSourceUnavailable $e) {
+            } catch (MediaSourceUnavailable|MediaSizeWriteFailed $e) {
                 // The original has already been saved by the caller.
-                Log::warning($e->getMessage(), ['media' => $media->id, 'disk' => $media->disk]);
+                Log::warning($e->getMessage(), ['media' => $media->id, 'disk' => $media->disk, 'error' => $e->getPrevious()?->getMessage()]);
             }
         }
     }
 
-    public function handle(): void
+    public function handle(): bool
     {
         $media = Media::query()->find($this->mediaId);
         if ($media === null || ! $media->isResizable()) {
-            return;
+            return false;
         }
         if ($media->width !== null && $media->height !== null && $media->width * $media->height > MediaConfig::maxPixels()) {
             Log::info('Sunrice: no sizes for a very large image', ['media' => $media->id]);
 
-            return;
+            return false;
         }
 
         try {
@@ -84,10 +95,10 @@ final class GenerateImageSizes implements ShouldQueue
         } catch (Throwable $e) {
             Log::warning('Sunrice: can\'t make image sizes', ['media' => $media->id, 'error' => $e->getMessage()]);
 
-            return;
+            return false;
         }
 
-        $sizes = [];
+        $variants = [];
         foreach (MediaConfig::imageSizes() as $name => $size) {
             try {
                 $image = clone $source;
@@ -97,25 +108,123 @@ final class GenerateImageSizes implements ShouldQueue
                     $image->scaleDown($size['width'], $size['height']);
                 }
                 $path = "{$base}-{$name}.{$extension}";
-                $disk->put($path, (string) $image->encodeByExtension($extension));
-                $sizes[$name] = $path;
+                $variants[$name] = ['path' => $path, 'bytes' => (string) $image->encodeByExtension($extension)];
             } catch (Throwable $e) {
                 Log::warning('Sunrice: can\'t make an image size', ['media' => $media->id, 'size' => $name, 'error' => $e->getMessage()]);
+
+                return false;
             }
         }
 
-        // Moved to the trash (or deleted) meanwhile: its files are off the
-        // public disk, so the sizes just made mustn't stay there either.
-        if (! Media::query()->whereKey($media->id)->exists()) {
-            $disk->delete(array_values($sizes));
+        try {
+            return $this->publish($media, $disk, hash('sha256', $original), $variants);
+        } catch (Throwable $e) {
+            throw new MediaSizeWriteFailed('The image sizes could not be saved.', previous: $e);
+        }
+    }
 
+    /** @param array<string, array{path: string, bytes: string}> $variants */
+    private function publish(Media $media, Filesystem $disk, string $sourceHash, array $variants): bool
+    {
+        return $media->getConnection()->transaction(function () use ($media, $disk, $sourceHash, $variants): bool {
+            $current = MediaFileWrite::lock($media);
+            if ($current === null || $current->trashed() || $current->version !== $media->version
+                || $current->disk !== $media->disk || $current->path !== $media->path
+                || $current->size_revision !== $media->size_revision
+                || MediaFileWrite::checksum($disk, $current->path) !== $sourceHash) {
+                return false;
+            }
+
+            $sizes = [];
+            foreach ($variants as $name => ['path' => $path, 'bytes' => $bytes]) {
+                $this->writeVariant($current, $disk, $path, $bytes);
+                $sizes[$name] = $path;
+            }
+
+            // A path may still be used by another size or by the original.
+            foreach (array_unique(array_diff($current->sizes, $sizes, [$current->path])) as $stale) {
+                if ($disk->exists($stale)) {
+                    MediaFileWrite::preserve($current, $disk, 'variants', path: $stale, matchSizeRevision: true);
+                    MediaFileWrite::delete($disk, $stale);
+                    if ($disk->exists($stale)) {
+                        throw new RuntimeException("Could not remove image size {$stale}.");
+                    }
+                }
+            }
+            if (! $current->forceFill(['sizes' => $sizes, 'size_revision' => Str::uuid()->toString()])->saveQuietly()) {
+                throw new RuntimeException('Could not save the image size metadata.');
+            }
+
+            return $sizes !== [];
+        });
+    }
+
+    private function writeVariant(Media $media, Filesystem $disk, string $path, string $bytes): void
+    {
+        $existing = $disk->exists($path);
+        $connection = $media->getConnection();
+        $key = $media->id.':'.spl_object_id($disk).':'.$path;
+        $publication = self::$newPaths[$connection][$key] ?? null;
+        if ($existing) {
+            MediaFileWrite::preserve($media, $disk, 'variants', path: $path, matchSizeRevision: true);
+        } elseif ($publication === null) {
+            $publication = $this->trackNewPath($media, $disk, $path, $key);
+        }
+
+        $writtenHash = null;
+        try {
+            $saved = $disk->put($path, $bytes);
+        } finally {
+            // A write can throw or return false after leaving bytes behind.
+            if ($publication !== null && $disk->exists($path)) {
+                $writtenHash = MediaFileWrite::checksum($disk, $path);
+                $publication->checksums[$writtenHash] = true;
+            }
+        }
+        if (! $saved || ($publication === null ? MediaFileWrite::checksum($disk, $path) : $writtenHash) !== hash('sha256', $bytes)) {
+            throw new RuntimeException("Could not verify image size {$path}.");
+        }
+    }
+
+    private function trackNewPath(Media $media, Filesystem $disk, string $path, string $key): ImageSizePublication
+    {
+        $media = clone $media;
+        $connection = $media->getConnection();
+        $publication = new ImageSizePublication;
+        self::$newPaths ??= new WeakMap;
+        $paths = self::$newPaths[$connection] ?? [];
+        $paths[$key] = $publication;
+        self::$newPaths[$connection] = $paths;
+
+        $connection->afterCommit(fn () => self::forgetPublication($connection, $key, $publication));
+        $connection->afterRollBack(function () use ($connection, $key, $media, $disk, $path, $publication): void {
+            self::forgetPublication($connection, $key, $publication);
+            MediaFileWrite::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $publication): void {
+                // A later generation in this same transaction may have written
+                // different bytes to this new key. Verify that it is still one
+                // of those owned writes and the restored row has no claim on it.
+                if ($current !== null && $current->disk === $media->disk && $current->path === $media->path
+                    && $current->version <= $media->version && ! in_array($path, $current->files(), true)
+                    && $disk->exists($path) && isset($publication->checksums[MediaFileWrite::checksum($disk, $path)])) {
+                    MediaFileWrite::delete($disk, $path);
+                }
+            }, $path);
+        });
+
+        return $publication;
+    }
+
+    private static function forgetPublication(Connection $connection, string $key, ImageSizePublication $publication): void
+    {
+        if (self::$newPaths === null || (self::$newPaths[$connection][$key] ?? null) !== $publication) {
             return;
         }
-
-        // Sizes no longer configured.
-        foreach (array_diff_key($media->sizes, $sizes) as $stale) {
-            $disk->delete($stale);
+        $paths = self::$newPaths[$connection];
+        unset($paths[$key]);
+        if ($paths === []) {
+            unset(self::$newPaths[$connection]);
+        } else {
+            self::$newPaths[$connection] = $paths;
         }
-        $media->forceFill(['sizes' => $sizes])->saveQuietly();
     }
 }
