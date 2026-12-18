@@ -84,7 +84,12 @@ it('creates native slugs through the editor and publishes encoded addresses unde
 })->with([['zh', '中文测试'], ['ja', '日本語テスト'], ['ko', '한국어-테스트']]);
 
 it('normalizes manual slugs, rejects collisions and unsafe segments, and redirects a published native rename', function () {
-    config(['sunrice-cms.native_cjk_slugs' => true, 'sunrice-cms.cache.enabled' => true]);
+    config([
+        'sunrice-cms.native_cjk_slugs' => true,
+        'sunrice-cms.cache.enabled' => true,
+        'sunrice-cms.locales' => ['en', 'id'],
+        'sunrice-cms.locale_prefixes' => ['id' => 'indonesia'],
+    ]);
     $user = adminUser(Panel::ACCESS, 'cms.entries.view', 'cms.entries.create', 'cms.entries.update', 'cms.entries.publish', 'cms.terms.create');
     actingAs($user);
     $create = '/admin/cms/collections/blog/entries';
@@ -105,6 +110,7 @@ it('normalizes manual slugs, rejects collisions and unsafe segments, and redirec
     auth()->logout();
     $old = '/blog/'.rawurlencode('がく');
     get($old)->assertOk();
+    get('/indonesia'.$old)->assertOk();
     get('/blog/'.rawurlencode($decomposed))->assertOk()->assertSee('<link rel="canonical" href="'.url($old).'">', false);
 
     actingAs($user);
@@ -113,7 +119,9 @@ it('normalizes manual slugs, rejects collisions and unsafe segments, and redirec
     auth()->logout();
     $new = '/blog/'.rawurlencode('新しい');
     get($old.'?from=old')->assertStatus(301)->assertHeader('Location', $new.'?from=old');
+    get('/indonesia'.$old.'?from=old')->assertStatus(301)->assertHeader('Location', '/indonesia'.$new.'?from=old');
     get($new)->assertOk();
+    get('/indonesia'.$new)->assertOk();
     Redirect::query()->create(['from_path' => '/旧/*', 'to_url' => '/blog/*']);
     get('/'.rawurlencode('旧').'/'.rawurlencode('新しい'))->assertStatus(301)->assertHeader('Location', $new);
     config(['sunrice-cms.native_cjk_slugs' => false]);
