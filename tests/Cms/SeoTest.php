@@ -225,7 +225,7 @@ it('splits the sitemap into an index of files past the limit', function () {
         seoPost($this->blog, "Post {$i}");
     }
     $tags = Taxonomy::query()->create(['handle' => 'tags', 'title' => 'Tags', 'route' => '/tags/{slug}']);
-    $news = app(SaveTerm::class)->handle($tags, ['title' => 'News']);
+    app(SaveTerm::class)->handle($tags, ['title' => 'News']);
 
     $index = get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
     expect($index)->toContain('<sitemapindex')->not->toContain('<url>');
@@ -244,7 +244,8 @@ it('splits the sitemap into an index of files past the limit', function () {
     foreach (range(1, 5) as $i) {
         expect($all)->toContain('<loc>'.url("/blog/post-{$i}").'</loc>');
     }
-    expect($all)->toContain('<loc>'.url('/tags/news').'</loc><lastmod>'.$news->translation()?->updated_at?->toAtomString().'</lastmod>');
+    expect($all)->toContain('<loc>'.url('/tags/news').'</loc>')
+        ->not->toContain('<loc>'.url('/tags/news').'</loc><lastmod>');
     get('/sitemap-4.xml')->assertNotFound();
     get('/sitemap-0.xml')->assertNotFound();
 
