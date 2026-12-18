@@ -10,5 +10,16 @@ final class PreservedMediaBackup
     /** @var array<string, true> */
     public array $writes = [];
 
-    public function __construct(public readonly int $version, public readonly string $checksum, public readonly bool $created = false) {}
+    public function __construct(
+        public readonly int $version,
+        public readonly string $checksum,
+        public readonly bool $created = false,
+        public readonly ?int $createdAfterVersion = null,
+    ) {}
+
+    public function belongedTo(int $version, bool $insideTransaction): bool
+    {
+        return $version <= $this->version && ($this->createdAfterVersion === null
+            || ($insideTransaction && $version > $this->createdAfterVersion));
+    }
 }

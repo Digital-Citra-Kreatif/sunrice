@@ -48,8 +48,8 @@ final class MediaFileWrite
         $connection = $media->getConnection();
         $key = self::backupKey($media, $disk, $path);
         $earlier = self::$pendingBackups[$connection][$key] ?? [];
-        $createdHere = array_any($earlier, fn (PreservedMediaBackup $write): bool => $write->created && $write->checksum === $mediaChecksum);
-        $backup = $restoreTrashedBackup && ! $createdHere ? new PreservedMediaBackup($media->version, $mediaChecksum) : null;
+        $creator = array_find($earlier, fn (PreservedMediaBackup $write): bool => $write->created && $write->checksum === $mediaChecksum);
+        $backup = $restoreTrashedBackup ? new PreservedMediaBackup($media->version, $mediaChecksum, createdAfterVersion: $creator?->version) : null;
         if ($backup !== null) {
             self::rememberBackupRecovery($connection, $key, $recoveryPath, $backup);
         }
@@ -57,16 +57,19 @@ final class MediaFileWrite
             if ($backup !== null) {
                 self::forgetBackupRecovery($connection, $key, $recoveryPath);
             }
-            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $restoreTrashedBackup, $backup, $matchSizeRevision): void {
+            $insideTransaction = $connection->transactionLevel() > 0;
+            self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $recoveryDisk, $recoveryPath, $mediaChecksum, $restoreTrashedBackup, $backup, $matchSizeRevision, $insideTransaction): void {
                 // If the caller replaced this row twice, restore the copy
                 // that belongs to the version the database rolled back to.
                 if (! $restoreTrashedBackup && self::ownsVersion($current, $media, $matchSizeRevision)) {
                     self::copy($recoveryDisk, $recoveryPath, $disk, $path, $mediaChecksum);
-                } elseif ($backup !== null && $current !== null && $current->version <= $backup->version
+                } elseif ($backup !== null && $current !== null && $backup->belongedTo($current->version, $insideTransaction)
                     && $current->disk === $media->disk && $current->path === $media->path) {
                     // This is the first-original backup, at a key separate
                     // from the live file. An earlier optimization may have
                     // temporarily advanced the active row before replacement.
+                    // Its backup belongs to a retained savepoint parent only
+                    // if the parent still has the optimization's version.
                     $actual = $disk->exists($path) ? self::checksum($disk, $path) : null;
                     if ($actual !== $mediaChecksum) {
                         if ($actual !== null && ! isset($backup->writes[$actual])) {
@@ -140,20 +143,21 @@ final class MediaFileWrite
         }
         if ($newBackup) {
             // A later replacement may preserve this newly created backup.
-            // That snapshot belongs to the transaction, not to its prior state.
+            // Its creation version distinguishes a retained savepoint
+            // parent from rollback past the optimization.
             $token = Str::uuid()->toString();
             self::rememberBackupRecovery($connection, $key, $token, new PreservedMediaBackup($media->version, $checksum, created: true));
             $connection->afterCommit(fn () => self::forgetBackupRecovery($connection, $key, $token));
             $connection->afterRollBack(fn () => self::forgetBackupRecovery($connection, $key, $token));
         }
-        $connection->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($media, $disk, $path, $checksum, $earlier): void {
+        $connection->afterRollBack(fn () => self::rollBackFiles($media, function (?Media $current) use ($connection, $media, $disk, $path, $checksum, $earlier): void {
             if ($current !== null && $current->trashed() && $current->disk === $media->disk
                 && $current->path === $media->path && $current->version <= $media->version
                 && $disk->exists($path) && self::checksum($disk, $path) === $checksum) {
                 // An earlier callback may already have put back the original,
                 // which can contain exactly the same bytes as this later write.
                 foreach ($earlier as $backup) {
-                    if (! $backup->created && $current->version <= $backup->version && $backup->checksum === $checksum) {
+                    if (! $backup->created && $backup->belongedTo($current->version, $connection->transactionLevel() > 0) && $backup->checksum === $checksum) {
                         return;
                     }
                 }

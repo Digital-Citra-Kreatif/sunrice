@@ -423,6 +423,95 @@ it('settles replacement and optimizer backup writes together when the restored l
     }
 })->with(['different backup bytes', 'same backup bytes', 'unrelated backup bytes', 'existing backup then replace', 'new backup then replace']);
 
+it('retains the parent optimization backup when an inner replacement rolls back', function (string $bytes, bool $commit) {
+    config(['sunrice-admin.media.optimize.backup_disk' => 'local']);
+    $media = trashable();
+    $public = Storage::disk('public');
+    $private = Storage::disk('local');
+    $files = $media->files();
+    $original = array_map($public->get(...), $files);
+    $optimizer = app(OptimizeImage::class);
+    [$backupDisk, $backupPath] = $optimizer->backupLocation($media);
+    $media->delete();
+    $trashFiles = inTrash($media);
+
+    DB::beginTransaction();
+    try {
+        expect($media->restore())->toBeTrue()
+            ->and($optimizer->handle($media, 800, 800, 75)['status'])->toBe('optimized')
+            ->and($backupDisk->get($backupPath))->toBe($original[0]);
+        $optimized = $public->get($media->path);
+        $replacement = $bytes === 'same'
+            ? UploadedFile::fake()->createWithContent('replacement.jpg', $original[0])
+            : UploadedFile::fake()->image('replacement.jpg', 620, 560);
+        expect(fn () => DB::transaction(function () use ($media, $replacement, $optimizer, $backupDisk, $backupPath, $bytes): void {
+            app(ReplaceMedia::class)->handle($media, $replacement);
+            expect($optimizer->handle($media, 320, 320, 75)['status'])->toBe('optimized')
+                ->and($backupDisk->get($backupPath))->toBe($replacement->getContent());
+            if ($bytes === 'unrelated') {
+                $backupDisk->put($backupPath, 'unrelated backup');
+            }
+
+            throw new RuntimeException('The nested replacement failed.');
+        }))->toThrow(RuntimeException::class, 'The nested replacement failed.');
+
+        expect($public->get($media->path))->toBe($optimized)
+            ->and($backupDisk->get($backupPath))->toBe($bytes === 'unrelated' ? 'unrelated backup' : $original[0]);
+    } finally {
+        $commit ? DB::commit() : DB::rollBack();
+    }
+
+    $media->refresh();
+    $snapshots = $private->allFiles('sunrice-media-trash/replacement-backups');
+    if ($bytes === 'unrelated') {
+        expect($backupDisk->get($backupPath))->toBe('unrelated backup')
+            ->and($snapshots)->toHaveCount(1)
+            ->and($private->get($snapshots[0]))->toBe($original[0]);
+    } else {
+        expect($snapshots)->toBe([])
+            ->and($backupDisk->get($backupPath))->toBe($commit ? $original[0] : null);
+    }
+    if ($commit) {
+        expect($media->trashed())->toBeFalse()
+            ->and($public->get($media->path))->toBe($optimized);
+        if ($bytes !== 'unrelated') {
+            expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue()
+                ->and($public->get($media->path))->toBe($original[0]);
+        }
+    } else {
+        expect($media->trashed())->toBeTrue()
+            ->and(array_map($private->get(...), $trashFiles))->toBe($original);
+        $public->assertMissing($files);
+    }
+})->with(['same', 'different', 'unrelated'])->with(['outer commit' => true, 'outer rollback' => false]);
+
+it('preserves a first backup when an active replacement alone rolls back to a savepoint', function (bool $sameBytes) {
+    config(['sunrice-admin.media.optimize.backup_disk' => 'local']);
+    $media = trashable();
+    $public = Storage::disk('public');
+    $original = $public->get($media->path);
+    $optimizer = app(OptimizeImage::class);
+    [$backupDisk, $backupPath] = $optimizer->backupLocation($media);
+    $replacement = $sameBytes
+        ? UploadedFile::fake()->createWithContent('replacement.jpg', $original)
+        : UploadedFile::fake()->image('replacement.jpg', 620, 560);
+
+    DB::transaction(function () use ($optimizer, $media, $replacement, $backupDisk, $backupPath, $original): void {
+        expect($optimizer->handle($media, 800, 800, 75)['status'])->toBe('optimized');
+        expect(fn () => DB::transaction(function () use ($media, $replacement, $backupDisk, $backupPath): void {
+            app(ReplaceMedia::class)->handle($media, $replacement);
+            expect($backupDisk->exists($backupPath))->toBeFalse();
+
+            throw new RuntimeException('The replacement failed.');
+        }))->toThrow(RuntimeException::class, 'The replacement failed.');
+        expect($backupDisk->get($backupPath))->toBe($original);
+    });
+
+    expect($backupDisk->get($backupPath))->toBe($original)
+        ->and(app(RestoreOriginalImage::class)->handle($media->refresh()))->toBeTrue()
+        ->and($public->get($media->path))->toBe($original);
+})->with(['same bytes' => true, 'different bytes' => false]);
+
 it('takes the restored object offline when outer rollback cannot write back to its trash key', function () {
     Log::spy();
     $media = trashable();
