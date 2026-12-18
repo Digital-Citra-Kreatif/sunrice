@@ -23,6 +23,7 @@
 - The CMS shows shared rich text as read-only when editing another language, including rich text nested inside shared groups.
 - Resource edit forms refuse to overwrite a record that changed after the form opened, including models without timestamps. Unsaved edits remain visible so they can be copied before reloading.
 - Menus batch parent entry translations when marking the active trail, reducing database queries on pages in deep entry hierarchies.
+- The CMS entry picker supports keyboard selection and keeps menu dialog actions clear of search results.
 - A CMS page whose saved canonical points to another address is omitted as a sitemap location.
 - A collection listing's canonical override applies to page one. Sites can set `sunrice-cms.seo.canonical_override_all_pages` to apply it throughout the listing.
 - Sites can opt in to native Chinese, Japanese and Korean entry and term slugs with `sunrice-cms.native_cjk_slugs`. Existing URLs stay valid.

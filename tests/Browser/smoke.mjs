@@ -135,6 +135,7 @@ const pages = [
     { name: 'globals', path: '/admin/cms/globals/site/values' },
     { name: 'menus-home', path: '/admin/cms/menus' },
     { name: 'menu', path: '/admin/cms/menus/main/links' },
+    { name: 'cms-entry-picker', path: '/admin/cms/menus/main/links', then: checkEntryPicker },
     { name: 'comments', path: '/admin/cms/comments' },
     { name: 'submissions-home', path: '/admin/cms/submissions' },
     { name: 'submissions', path: '/admin/cms/forms/contact/submissions' },
@@ -175,6 +176,34 @@ const guestPages = [
 ];
 
 let current = { expected: new Set() };
+
+async function checkEntryPicker(page) {
+    await page.getByRole('button', { name: 'Entry', exact: true }).first().press('Enter');
+    const dialog = page.getByRole('dialog');
+    const input = dialog.getByRole('combobox');
+    const list = dialog.getByRole('listbox');
+    await list.getByRole('option').first().waitFor();
+    const listBox = await list.boundingBox();
+    const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+    const cancelBox = await cancel.boundingBox();
+    if (listBox.y + listBox.height > cancelBox.y) throw new Error('entry results cover the dialog footer');
+
+    await input.press('Escape');
+    await list.waitFor({ state: 'hidden' });
+    if (!await dialog.isVisible()) throw new Error('Escape also closed the entry dialog');
+    await input.press('ArrowDown');
+    const first = list.getByRole('option').first();
+    await first.waitFor();
+    await input.press('ArrowDown');
+    if (await input.getAttribute('aria-activedescendant') !== await first.getAttribute('id')) {
+        throw new Error('Arrow Down did not activate the first entry');
+    }
+    await input.press('Enter');
+    if (!await dialog.getByRole('button', { name: 'Add', exact: true }).isEnabled()) {
+        throw new Error('Enter did not choose the active entry');
+    }
+    await cancel.click();
+}
 
 async function visit(page, path) {
     const response = await page.goto(base + path, { waitUntil: 'networkidle' });
