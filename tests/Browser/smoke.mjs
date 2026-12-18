@@ -83,6 +83,25 @@ async function checkMobileNavigation(page) {
     await drawer.waitFor();
 }
 
+async function checkSidebarTouchTarget(page) {
+    const trigger = page.locator('[data-sidebar="trigger"]');
+    const drawer = page.locator('[data-sidebar="sidebar"][data-mobile="true"]');
+    await trigger.waitFor();
+    const { x, y, width, height } = await trigger.boundingBox();
+    if (width !== 28 || height !== 28) throw new Error('the sidebar trigger no longer has its compact visual size');
+
+    const edge = { x: x - 7, y: y + height / 2 };
+    for (const point of [edge, { x: x + width + 7, y: edge.y }, { x: x + width / 2, y: y - 7 }, { x: x + width / 2, y: y + height + 7 }]) {
+        const hit = await trigger.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), point);
+        if (!hit) throw new Error('touch hit area does not cover the sidebar trigger edge');
+    }
+    await page.touchscreen.tap(edge.x, edge.y);
+    await drawer.waitFor();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'detached' });
+    await trigger.and(page.locator(':focus')).waitFor({ timeout: 5000 });
+}
+
 async function checkMediaSelection(page) {
     const selection = page.getByRole('checkbox', { name: /^Select / }).first();
     await selection.waitFor();
@@ -212,6 +231,7 @@ const pages = [
     { name: 'guide-page', path: '/admin/guide/website/entries' },
     { name: 'command-palette', path: '/admin', then: async (page) => { await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(450); } },
     { name: 'mobile-nav', path: '/admin', mobileOnly: true, then: checkMobileNavigation },
+    { name: 'sidebar-touch', path: '/admin', mobileOnly: true, then: checkSidebarTouchTarget },
     { name: 'not-found', path: '/admin/this-page-does-not-exist', status: 404 },
 ];
 
