@@ -221,6 +221,7 @@ const pages = [
         draft: 'Browser search regression',
     }) },
     { name: 'activity', path: '/admin/activity' },
+    { name: 'account-password-error', path: '/admin/account', then: checkAccountPasswordError },
     { name: 'ai-access', path: '/admin/ai' },
     { name: 'dialog', path: '/admin/ai', then: clickFirst('button:has-text("New token")') },
     ...['branding', 'security', 'mail', 'site', 'locales', 'code', 'comments'].map((section) => ({ name: `settings-${section}`, path: `/admin/settings/${section}` })),
@@ -327,6 +328,54 @@ async function visit(page, path) {
     await page.waitForTimeout(600); // entrance animations
 
     return response;
+}
+
+async function checkAccountPasswordError(page) {
+    const name = page.locator('#field-name');
+    const email = page.locator('#field-email');
+    const newPassword = page.locator('#field-password');
+    const currentPassword = page.locator('#field-current_password');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const savedName = await name.inputValue();
+    const savedEmail = await email.inputValue();
+    const fields = [
+        [name, [], 'field-name-error'],
+        [newPassword, ['field-password-rules'], 'field-password-error'],
+        [currentPassword, ['field-current_password-help'], 'field-current_password-error'],
+    ];
+
+    async function checkDescriptions(invalid) {
+        for (const [field, guidanceIds, errorId] of fields) {
+            await field.and(page.locator(`[aria-invalid="${invalid}"]`)).waitFor();
+            const expected = invalid ? [...guidanceIds, errorId] : guidanceIds;
+            const ids = (await field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+            if (ids.join(' ') !== expected.join(' ')) throw new Error(`unexpected descriptions for ${errorId}: ${ids.join(' ')}`);
+            for (const id of expected) {
+                const description = page.locator(`#${id}`);
+                if (await description.count() !== 1 || !(await description.innerText()).trim()) {
+                    throw new Error(`the field must reference a single, non-empty ${id}`);
+                }
+            }
+            if (!invalid && await page.locator(`#${errorId}`).count() !== 0) throw new Error(`the cleared error ${errorId} is still rendered`);
+        }
+    }
+
+    await checkDescriptions(false);
+    await name.fill('x'.repeat(256));
+    await email.fill('validation-fixture@example.com');
+    await newPassword.fill('short');
+    await save.press('Enter');
+    await checkDescriptions(true);
+
+    await name.fill(savedName);
+    await email.fill(savedEmail);
+    await newPassword.fill('');
+    await save.press('Enter');
+    await checkDescriptions(false);
+    await page.reload();
+    if (await name.inputValue() !== savedName || await email.inputValue() !== savedEmail) {
+        throw new Error('the failed save changed the account details');
+    }
 }
 
 const problems = [];

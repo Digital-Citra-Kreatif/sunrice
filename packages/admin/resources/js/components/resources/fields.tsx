@@ -44,6 +44,7 @@ interface FieldProps {
     value: FieldValue;
     onChange: (value: FieldValue) => void;
     invalid: boolean;
+    errorId?: string;
     /** The whole form's values, for inputs that show more than their own (Settings → Branding's preview). */
     data?: Record<string, FieldValue>;
 }
@@ -51,17 +52,16 @@ interface FieldProps {
 const NONE = '__none';
 
 /** The input for one form field, by its type. */
-export function FieldInput({ field, value, onChange, invalid, data }: FieldProps) {
+export function FieldInput({ field, value, onChange, invalid, data, errorId }: FieldProps) {
     const id = `field-${field.name}`;
     const disabled = field.disabled === true;
-    // Its help text under it (FieldHelp) describes it.
-    const help = field.help ? `${id}-help` : undefined;
-    const common = { id, disabled, 'aria-invalid': invalid, 'aria-describedby': help, required: field.required, placeholder: field.placeholder ?? undefined };
+    const description = [field.help && `${id}-help`, errorId].filter(Boolean).join(' ') || undefined;
+    const common = { id, disabled, 'aria-invalid': invalid, 'aria-describedby': description, required: field.required, placeholder: field.placeholder ?? undefined };
 
     switch (field.type) {
         case 'password':
             // The rules' checklist under it (form-sections) describes it.
-            return <Input {...common} type="password" autoComplete="new-password" aria-describedby={[isPasswordRules(field.passwordRules) && `${id}-rules`, help].filter(Boolean).join(' ') || undefined}
+            return <Input {...common} type="password" autoComplete="new-password" aria-describedby={[isPasswordRules(field.passwordRules) && `${id}-rules`, description].filter(Boolean).join(' ') || undefined}
                 value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
         case 'media':
             return <MediaPickerInput id={id} disabled={disabled} invalid={invalid} multiple={field.multiple === true}
