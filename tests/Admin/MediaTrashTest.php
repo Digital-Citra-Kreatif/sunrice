@@ -406,3 +406,76 @@ it('keeps an earlier recovery copy when the source has different bytes at the sa
         ->and($public->get($media->path))->toBe('unrelated bytes')
         ->and($trash->get($target))->toBe($original);
 });
+
+it('takes a failed restore back offline when the private original can be verified', function (bool $reportsSuccess) {
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $public->put($media->path, $original); // A verified copy from an interrupted earlier restore.
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('delete')->once()->with($privateKey)->andReturnUsing(function (string $path) use ($trash): never {
+        $trash->delete($path);
+
+        throw new RuntimeException('The private disk disconnected after deletion.');
+    });
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))
+        ->andReturnUsing(function (string $path, $stream) use ($trash, $reportsSuccess): bool {
+            $trash->writeStream($path, $stream);
+
+            return $reportsSuccess;
+        });
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue()
+        ->and($trash->get($privateKey))->toBe($original);
+    $public->assertMissing($media->files());
+    expect($trash->allFiles('sunrice-media-trash-recovery'))->toBe([]);
+})->with(['normal write response' => true, 'false response after verified bytes reach storage' => false]);
+
+it('moves the recovery copy off the public disk if another private key can be verified', function (bool $alternateAvailable) {
+    Log::spy();
+    $media = trashable();
+    $public = Storage::disk('public');
+    $trash = Storage::disk('local');
+    $original = $public->get($media->path);
+    $media->delete();
+    $privateKey = inTrash($media)[0];
+    $faulty = Mockery::mock(FilesystemAdapter::class, [$trash->getDriver(), $trash->getAdapter(), $trash->getConfig()])->makePartial();
+    $faulty->shouldReceive('delete')->once()->with($privateKey)->andReturnUsing(function (string $path) use ($trash): never {
+        $trash->delete($path);
+
+        throw new RuntimeException('The private disk disconnected after deletion.');
+    });
+    $faulty->shouldReceive('writeStream')->once()->with($privateKey, Mockery::type('resource'))->andReturnFalse();
+    if (! $alternateAvailable) {
+        $faulty->shouldReceive('writeStream')->once()->with(Mockery::on(fn (string $path): bool => $path !== $privateKey), Mockery::type('resource'))->andReturnFalse();
+    }
+    Storage::set('local', $faulty);
+
+    expect(fn () => $media->restore())->toThrow(MediaFilesNotMoved::class)
+        ->and($media->fresh()->trashed())->toBeTrue();
+    $trash->assertMissing($privateKey);
+    if ($alternateAvailable) {
+        $recovered = $trash->allFiles('sunrice-media-trash-recovery/'.$media->id);
+        expect($recovered)->toHaveCount(1)
+            ->and($trash->get($recovered[0]))->toBe($original);
+        $public->assertMissing($media->files());
+        Log::shouldHaveReceived('warning')->with('Sunrice moved a restored media file back to a private recovery key', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $recovered[0],
+        ))->once();
+
+        Storage::set('local', $trash);
+        $trash->put($privateKey, $trash->get($recovered[0]));
+        expect($media->restore())->toBeTrue()
+            ->and($public->get($media->path))->toBe($original);
+    } else {
+        expect($public->get($media->path))->toBe($original);
+        Log::shouldHaveReceived('error')->with('Sunrice could not clean up a media file write', Mockery::on(
+            fn (array $context): bool => $context['recovery_path'] === $media->path,
+        ))->once();
+    }
+})->with(['verified alternate' => true, 'only public recovery remains' => false]);

@@ -7,6 +7,7 @@ namespace Sunrice\Admin\Media;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -68,7 +69,7 @@ final class MediaTrash
             throw $this->failed($media, $e);
         }
 
-        return $this->move($media, $trash, $destination, array_flip($paths), requiredSource: $paths[$media->path]);
+        return $this->move($media, $trash, $destination, array_flip($paths), requiredSource: $paths[$media->path], restoring: true);
     }
 
     private function mediaDisk(Media $media): Filesystem
@@ -146,7 +147,7 @@ final class MediaTrash
      *
      * @throws MediaFilesNotMoved
      */
-    private function move(Media $media, Filesystem $from, Filesystem $to, array $pairs, ?string $requiredSource = null): int
+    private function move(Media $media, Filesystem $from, Filesystem $to, array $pairs, string $requiredSource, bool $restoring = false): int
     {
         // Verify every copy before removing anything from the source disk.
         $copied = [];
@@ -177,37 +178,101 @@ final class MediaTrash
             foreach ($created as $target) {
                 MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($to, $target), $media, $target);
             }
+            if ($restoring) {
+                // A verified duplicate may have survived an interrupted restore.
+                foreach ($copied as ['target' => $target]) {
+                    if (! in_array($target, $created, true)) {
+                        MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target), $media, $target);
+                    }
+                }
+            }
             throw $this->failed($media, $e);
         }
 
         // A failed delete may already have removed the object.
+        $attempted = [];
         try {
             foreach (array_keys($copied) as $source) {
+                $attempted[$source] = true;
                 if (! $from->delete($source) || $from->exists($source)) {
                     throw new MediaFilesNotMoved("Couldn't delete {$source}.");
                 }
             }
         } catch (Throwable $e) {
             foreach ($copied as $source => ['target' => $target, 'checksum' => $checksum]) {
-                MediaFileWrite::cleanUp(function () use ($from, $to, $source, $target, $checksum, $created): void {
-                    if (! $from->exists($source)) {
-                        if (MediaFileWrite::checksum($to, $target) !== $checksum) {
-                            throw new MediaFilesNotMoved("Couldn't verify the recovery copy at {$target}.");
-                        }
-                        self::copy($to, $from, $target, $source, $checksum);
+                $removeCopy = $restoring || in_array($target, $created, true);
+                if (! isset($attempted[$source])) {
+                    // The verified source was never touched.
+                    if ($removeCopy) {
+                        MediaFileWrite::cleanUp(fn () => self::removeCopy($to, $target), $media, $target);
                     }
-                    if (MediaFileWrite::checksum($from, $source) !== $checksum) {
-                        throw new MediaFilesNotMoved("Couldn't verify the recovered file at {$source}.");
-                    }
-                    if (in_array($target, $created, true)) {
-                        MediaFileWrite::delete($to, $target);
-                    }
-                }, $media, $target);
+
+                    continue;
+                }
+                MediaFileWrite::cleanUp(fn () => $this->undoCopy($media, $from, $to, $source, $target, $checksum, $removeCopy, $restoring), $media, $target);
             }
             throw $this->failed($media, $e);
         }
 
         return count($copied);
+    }
+
+    private function undoCopy(Media $media, Filesystem $from, Filesystem $to, string $source, string $target, string $checksum, bool $removeCopy, bool $restoring): void
+    {
+        try {
+            if (! $from->exists($source)) {
+                if (MediaFileWrite::checksum($to, $target) !== $checksum) {
+                    throw new MediaFilesNotMoved("Couldn't verify the recovery copy at {$target}.");
+                }
+                self::copy($to, $from, $target, $source, $checksum);
+            }
+            if (MediaFileWrite::checksum($from, $source) !== $checksum) {
+                throw new MediaFilesNotMoved("Couldn't verify the recovered file at {$source}.");
+            }
+        } catch (Throwable $e) {
+            if (! $restoring) {
+                throw $e;
+            }
+
+            $this->recoverPrivately($media, $from, $to, $source, $target, $checksum);
+        }
+
+        if ($removeCopy) {
+            self::removeCopy($to, $target);
+        }
+    }
+
+    private static function removeCopy(Filesystem $disk, string $path): void
+    {
+        MediaFileWrite::delete($disk, $path);
+        if ($disk->exists($path)) {
+            throw new MediaFilesNotMoved("Couldn't remove the recovery copy at {$path}.");
+        }
+    }
+
+    private function recoverPrivately(Media $media, Filesystem $private, Filesystem $live, string $trashPath, string $livePath, string $checksum): void
+    {
+        try {
+            // The write may have reported failure after saving the correct bytes.
+            if (MediaFileWrite::checksum($private, $trashPath) === $checksum) {
+                return;
+            }
+        } catch (Throwable) {
+            // Try another key on the private disk.
+        }
+        $recovery = MediaConfig::trashDirectory().'-recovery/'.$media->id.'/'.Str::uuid();
+        try {
+            self::copy($live, $private, $livePath, $recovery, $checksum);
+        } catch (Throwable $e) {
+            MediaFileWrite::cleanUp(fn () => MediaFileWrite::delete($private, $recovery), $media, $recovery);
+            throw $e;
+        }
+
+        Log::warning('Sunrice moved a restored media file back to a private recovery key', [
+            'media' => $media->id,
+            'trash_path' => $trashPath,
+            'recovery_path' => $recovery,
+        ]);
     }
 
     private static function copy(Filesystem $from, Filesystem $to, string $source, string $target, string $checksum): void
