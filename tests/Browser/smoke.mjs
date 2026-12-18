@@ -150,12 +150,12 @@ const pages = [
     { name: 'media-details', path: '/admin/media', then: clickFirst('button[aria-label^="Open "]') },
     { name: 'media-picker-search-seo', path: '/admin/settings/seo', then: (page) => checkMediaPickerSearch(page, {
         trigger: page.getByRole('button', { name: /^(Choose|Change) Default share image$/ }),
-        field: page.getByRole('textbox', { name: 'X (Twitter) account' }),
+        field: page.locator('#seo-twitter'),
         draft: 'browsercheck',
     }) },
     { name: 'media-picker-search-branding', path: '/admin/settings/branding', then: (page) => checkMediaPickerSearch(page, {
-        trigger: page.getByRole('button', { name: /^(Choose|Change)$/ }).first(),
-        field: page.getByRole('textbox', { name: 'Tagline', exact: true }),
+        trigger: page.locator('#field-logo').getByRole('button', { name: /^(Choose|Change)$/ }),
+        field: page.locator('#field-tagline'),
         draft: 'Browser search regression',
     }) },
     { name: 'activity', path: '/admin/activity' },
