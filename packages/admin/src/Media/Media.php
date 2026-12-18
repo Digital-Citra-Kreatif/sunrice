@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\Storage;
  * @property array<string, string> $sizes name => path
  * @property string|null $size_revision
  * @property array<string, array{path: string, width: int, height: int, crop: bool}>|null $size_dimensions
+ * @property array<string, array{path: string, width: int, height: int, crop: bool}>|null $webp_sizes
  * @property int $version
  * @property string|null $uploaded_by
  * @property Carbon|null $created_at
@@ -79,6 +80,7 @@ class Media extends Model
         return [
             'sizes' => 'array',
             'size_dimensions' => 'array',
+            'webp_sizes' => 'array',
             'size' => 'integer',
             'width' => 'integer',
             'height' => 'integer',
@@ -301,6 +303,31 @@ class Media extends Model
         return implode(', ', $candidates);
     }
 
+    /**
+     * Optional WebP width candidates for a picture source. With no names,
+     * only proportional copies are included. Use srcset() and url() for
+     * the original-format fallback.
+     *
+     * @api
+     */
+    public function webpSrcset(string ...$sizes): string
+    {
+        if ($this->trashed() || ! $this->isResizable() || MediaConfig::webpQuality() === null) {
+            return '';
+        }
+        $url = $this->urls();
+        $candidates = [];
+        foreach ($this->webp_sizes ?? [] as $name => $variant) {
+            if ($sizes === [] ? ! $variant['crop'] : in_array($name, $sizes, true)) {
+                $width = $variant['width'];
+                $candidates[$width] ??= $url($variant['path']).' '.$width.'w';
+            }
+        }
+        ksort($candidates);
+
+        return implode(', ', $candidates);
+    }
+
     /** @return array<string, array{path: string, width: int, height: int, crop: bool}>|null */
     private function sizeMeasurements(): ?array
     {
@@ -455,6 +482,6 @@ class Media extends Model
      */
     public function files(): array
     {
-        return array_values(array_unique([$this->path, ...array_values($this->sizes)]));
+        return array_values(array_unique([$this->path, ...array_values($this->sizes), ...array_column($this->webp_sizes ?? [], 'path')]));
     }
 }

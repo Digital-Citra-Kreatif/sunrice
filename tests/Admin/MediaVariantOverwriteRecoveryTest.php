@@ -172,6 +172,7 @@ it('recovers a published variant removed and reintroduced before the caller comm
             (require $migrations.'2026_01_01_000003_create_sunrice_media_tables.php')->up();
             (require $migrations.'2026_01_01_000012_add_sunrice_media_size_revision.php')->up();
             (require $migrations.'2026_01_01_000013_record_sunrice_image_size_dimensions.php')->up();
+            (require $migrations.'2026_01_01_000014_record_sunrice_webp_sizes.php')->up();
 
             return Media::query()->create([
                 'disk' => 'public', 'path' => 'media/photo.jpg', 'filename' => 'photo.jpg',

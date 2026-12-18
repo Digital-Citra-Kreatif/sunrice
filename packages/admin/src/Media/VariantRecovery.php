@@ -26,7 +26,7 @@ final class VariantRecovery
     private static ?WeakMap $pending = null;
 
     /**
-     * @param  array<string, array{path: string, bytes: string}>  $variants
+     * @param  array<array{path: string, bytes: string}>  $variants
      * @return Intent|null
      */
     public static function prepare(Media $media, Filesystem $disk, array $variants): ?array
@@ -152,7 +152,7 @@ final class VariantRecovery
             $groups[$name]['files'] ??= [];
             foreach ($manifest['files'] as $path => $checksum) {
                 if (! is_string($path) || ! str_starts_with($path, $base) || dirname($path) !== dirname($manifest['source'])
-                    || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== $ext
+                    || ! self::matchesVariant($path, $base, $ext, $media->id)
                     || ! is_string($checksum) || preg_match('/^[a-f0-9]{64}$/D', $checksum) !== 1) {
                     throw new RuntimeException("Could not verify an unpublished image size entry at {$key}.");
                 }
@@ -179,6 +179,17 @@ final class VariantRecovery
         if ($binding !== self::binding($disk, $name)) {
             throw new RuntimeException("The storage binding changed for the image size intent at {$key}.");
         }
+    }
+
+    private static function matchesVariant(string $path, string $base, string $extension, int $id): bool
+    {
+        if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === $extension) {
+            return true;
+        }
+
+        $prefix = preg_quote($base."sunrice-webp-{$id}-{$extension}-", '~');
+
+        return preg_match('~^'.$prefix.'[a-z0-9]+(?:[-_][a-z0-9]+)*\.webp$~D', $path) === 1;
     }
 
     public static function binding(Filesystem $disk, string $name): string
@@ -245,7 +256,7 @@ final class VariantRecovery
             }
         }
 
-        return $media->newQuery()->withTrashed()->useWritePdo()->whereIn('disk', $aliases)->select(['id', 'path', 'sizes']);
+        return $media->newQuery()->withTrashed()->useWritePdo()->whereIn('disk', $aliases)->select(['id', 'path', 'sizes', 'webp_sizes']);
     }
 
     private static function directory(Media $media): string

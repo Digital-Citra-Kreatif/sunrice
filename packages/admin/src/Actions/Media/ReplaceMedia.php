@@ -94,6 +94,7 @@ final class ReplaceMedia
                 'width' => $width,
                 'height' => $height,
                 'sizes' => [],
+                'webp_sizes' => null,
                 'size_dimensions' => null,
                 'version' => $media->version + 1,
             ])->save()) {
