@@ -148,10 +148,12 @@ const pages = [
     { name: 'entry-editor-secondary', path: async (page) => `${await firstLink('/admin/cms/collections/blog/entries', /\/cms\/collections\/[\w-]+\/entries\/\d+\/edit$/)(page)}?locale=id` },
     { name: 'entry-create', path: '/admin/cms/collections/pages/entries/create' },
     { name: 'rich-text-caption-round-trip', path: '/admin/cms/collections/pages/entries/create', then: checkRichTextCaption },
+    { name: 'entry-title-error', path: '/admin/cms/collections/pages/entries/create', then: checkTitleError('title', 'Create draft') },
     { name: 'listing-page', path: '/admin/cms/collections/blog/listing/edit' },
     { name: 'terms-home', path: '/admin/cms/terms' },
     { name: 'terms-list', path: '/admin/cms/taxonomies/topics/terms' },
     { name: 'term-editor', path: firstLink('/admin/cms/taxonomies/topics/terms', /\/cms\/taxonomies\/[\w-]+\/terms\/\d+\/edit(\?|$)/) },
+    { name: 'term-title-error', path: '/admin/cms/taxonomies/topics/terms/create', then: checkTitleError('term-title', 'Create term') },
     { name: 'globals-home', path: '/admin/cms/globals' },
     { name: 'globals', path: '/admin/cms/globals/site/values' },
     { name: 'menus-home', path: '/admin/cms/menus' },
@@ -257,6 +259,25 @@ async function checkResourceSort(page) {
     await price.click();
     await sorted.and(page.locator('th[aria-sort="descending"]')).filter({ has: price }).waitFor();
     if (await sorted.count() !== 1) throw new Error('multiple columns announce the active sort');
+}
+
+function checkTitleError(id, submit) {
+    return async (page) => {
+        const input = page.locator(`#${id}`);
+        await page.getByRole('button', { name: submit, exact: true }).press('Enter');
+        await input.and(page.locator('[aria-invalid="true"]')).waitFor();
+        const errorId = await input.getAttribute('aria-describedby');
+        if (!errorId) throw new Error('the invalid title does not reference its error');
+        const error = page.locator(`#${errorId}`);
+        await error.waitFor();
+        if (await error.count() !== 1 || !(await error.innerText()).trim()) {
+            throw new Error('the title must reference one error with text');
+        }
+        await input.fill('Example title');
+        await error.waitFor({ state: 'detached' });
+        if (await input.getAttribute('aria-describedby')) throw new Error('the title still references the cleared error');
+        await input.fill('');
+    };
 }
 
 async function visit(page, path) {
