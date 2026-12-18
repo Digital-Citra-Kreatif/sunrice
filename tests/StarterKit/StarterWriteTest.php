@@ -51,7 +51,8 @@ it('fails safely on false or partial writes and can retry over the same destinat
 
     expect($files->get("{$directory}/user-notes.txt"))->toBe('existing user data')
         ->and($files->exists("{$directory}/starter.json"))->toBeFalse()
-        ->and($files->directories($this->root, []))->toBe([$directory]);
+        ->and($files->directories($this->root, []))->toBe([$directory])
+        ->and(glob("{$this->root}/.sunrice-starter-*", GLOB_ONLYDIR))->toBe([]);
 
     $starter = (new MakeStarter(app(StructureExporter::class), $files))->handle('retry', $directory, force: true);
     expect($starter->mediaFiles())->toBe(["{$directory}/media/logo.png"])
@@ -80,7 +81,67 @@ it('puts the previous directory back when publishing the staged starter fails', 
         ->toThrow(StarterWriteFailed::class, "Couldn't publish the starter");
     expect($files->get("{$directory}/user-notes.txt"))->toBe('existing user data')
         ->and($files->exists("{$directory}/starter.json"))->toBeFalse()
-        ->and($files->directories($this->root, []))->toBe([$directory]);
+        ->and($files->directories($this->root, []))->toBe([$directory])
+        ->and(glob("{$this->root}/.sunrice-starter-*", GLOB_ONLYDIR))->toBe([]);
 
     expect((new MakeStarter(app(StructureExporter::class), $files))->handle('retry', $directory, force: true)->name)->toBe('retry');
+});
+
+it('refuses a destination that is an input folder or contains one', function (bool $ancestor) {
+    $files = new Filesystem;
+    $public = "{$this->root}/public";
+    $source = "{$public}/assets";
+    $files->ensureDirectoryExists($source);
+    $files->put("{$source}/site.css", 'fixture source bytes');
+    app()->usePublicPath($public);
+
+    expect(fn () => app(MakeStarter::class)->handle('starter', $ancestor ? $public : $source, public: ['assets'], force: true))
+        ->toThrow(StarterWriteFailed::class, 'Choose an output folder that does not overlap');
+    expect($files->get("{$source}/site.css"))->toBe('fixture source bytes');
+
+    $sibling = "{$public}/assets-export";
+    $starter = app(MakeStarter::class)->handle('starter', $sibling, public: ['assets']);
+    expect($files->get("{$starter->path}/public/assets/site.css"))->toBe('fixture source bytes')
+        ->and($files->get("{$source}/site.css"))->toBe('fixture source bytes');
+})->with(['identical' => false, 'ancestor' => true]);
+
+it('refuses the app root and its parent even with force', function (bool $ancestor) {
+    $files = new Filesystem;
+    $app = "{$this->root}/app";
+    $files->ensureDirectoryExists($app);
+    $files->put("{$app}/app-source.txt", 'fixture app bytes');
+    $previous = app()->basePath();
+    app()->setBasePath($app);
+    try {
+        expect(fn () => app(MakeStarter::class)->handle('starter', $ancestor ? $this->root : $app, force: true))
+            ->toThrow(StarterWriteFailed::class, 'Choose an output folder that does not contain the app.');
+    } finally {
+        app()->setBasePath($previous);
+    }
+    expect($files->get("{$app}/app-source.txt"))->toBe('fixture app bytes');
+})->with(['app root' => false, 'app parent' => true]);
+
+it('reports the retained recovery path when the previous directory cannot move back', function () {
+    $directory = "{$this->root}/starter";
+    $files = new Filesystem;
+    $files->ensureDirectoryExists($directory);
+    $files->put("{$directory}/user-notes.txt", 'existing user data');
+    $failure = Mockery::mock(Filesystem::class)->makePartial();
+    $failure->shouldReceive('moveDirectory')->andReturnUsing(
+        fn (string $from, string $to): bool => $to !== $directory && $files->moveDirectory($from, $to),
+    );
+    $action = new MakeStarter(app(StructureExporter::class), $failure);
+
+    $message = '';
+    try {
+        $action->handle('retry', $directory, force: true);
+        $this->fail('The failed directory swap returned success.');
+    } catch (StarterWriteFailed $e) {
+        $message = $e->getMessage();
+    }
+    $paths = glob("{$this->root}/.sunrice-starter-*", GLOB_ONLYDIR);
+    expect($paths)->toHaveCount(1)
+        ->and($paths[0])->toEndWith('-previous')
+        ->and($message)->toContain($paths[0])
+        ->and($files->get("{$paths[0]}/user-notes.txt"))->toBe('existing user data');
 });

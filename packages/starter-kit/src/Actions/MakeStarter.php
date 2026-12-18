@@ -63,6 +63,7 @@ final class MakeStarter
         }
         $directory = rtrim($directory, '/');
         $existing = $this->destination($directory, $force);
+        $this->assertOutsideSources($directory, $public);
         $parent = dirname($directory);
         $this->files->ensureDirectoryExists($parent);
         $stage = $parent.'/.sunrice-starter-'.Str::uuid();
@@ -73,6 +74,7 @@ final class MakeStarter
         try {
             $this->build($stage, $name, $title, $description, $public);
             Starter::load($stage);
+            $this->assertOutsideSources($directory, $public);
             $this->publish($stage, $directory, $existing, $force);
         } finally {
             if (is_dir($stage)) {
@@ -86,15 +88,7 @@ final class MakeStarter
     /** @param list<string> $public */
     private function build(string $directory, string $name, string $title, string $description, array $public): void
     {
-        $stage = realpath($directory);
-        $sources = [...array_map(fn (string $folder): string => resource_path("views/{$folder}"), self::VIEWS), ...array_map(public_path(...), $public), lang_path()];
-        foreach ($sources as $source) {
-            $sourcePath = realpath($source);
-            if ($stage !== false && $sourcePath !== false
-                && ($stage === $sourcePath || str_starts_with($stage, $sourcePath.DIRECTORY_SEPARATOR))) {
-                throw new StarterWriteFailed("Choose an output folder outside {$source}.");
-            }
-        }
+        $this->assertOutsideSources($directory, $public);
 
         // The export keeps some maps as objects; as arrays here, to walk them (an empty one is written [], read the same on import).
         $site = json_decode(json_encode($this->exporter->export(content: true, settings: true), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
@@ -118,6 +112,37 @@ final class MakeStarter
             'locales' => Locales::all(),
         ]);
 
+    }
+
+    /** @param list<string> $public */
+    private function assertOutsideSources(string $directory, array $public): void
+    {
+        $path = realpath($directory);
+        if ($path === false) {
+            return;
+        }
+        $app = realpath(base_path());
+        if ($app !== false && self::contains($path, $app)) {
+            throw new StarterWriteFailed('Choose an output folder that does not contain the app.');
+        }
+
+        $sources = [...array_map(fn (string $folder): string => resource_path("views/{$folder}"), self::VIEWS), ...array_map(public_path(...), $public), lang_path()];
+        foreach ($sources as $source) {
+            $sourcePath = realpath($source);
+            if ($sourcePath !== false && (self::contains($sourcePath, $path) || self::contains($path, $sourcePath))) {
+                throw new StarterWriteFailed("Choose an output folder that does not overlap {$source}.");
+            }
+        }
+    }
+
+    private static function contains(string $directory, string $path): bool
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $directory = strtolower($directory);
+            $path = strtolower($path);
+        }
+
+        return $directory === $path || str_starts_with($path, rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR);
     }
 
     /** @return array{device: int, inode: int}|null */
