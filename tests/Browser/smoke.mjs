@@ -33,6 +33,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkMediaPickerSearch } from './media-picker-search.mjs';
+import { checkRichTextCaption } from './rich-text-caption.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -146,6 +147,7 @@ const pages = [
     { name: 'entry-editor', path: firstLink('/admin/cms/collections/blog/entries', /\/cms\/collections\/[\w-]+\/entries\/\d+\/edit$/) },
     { name: 'entry-editor-secondary', path: async (page) => `${await firstLink('/admin/cms/collections/blog/entries', /\/cms\/collections\/[\w-]+\/entries\/\d+\/edit$/)(page)}?locale=id` },
     { name: 'entry-create', path: '/admin/cms/collections/pages/entries/create' },
+    { name: 'rich-text-caption-round-trip', path: '/admin/cms/collections/pages/entries/create', then: checkRichTextCaption },
     { name: 'listing-page', path: '/admin/cms/collections/blog/listing/edit' },
     { name: 'terms-home', path: '/admin/cms/terms' },
     { name: 'terms-list', path: '/admin/cms/taxonomies/topics/terms' },

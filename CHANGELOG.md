@@ -12,6 +12,7 @@
 - The entry editor keeps unsaved edits after a newer draft causes a save conflict. Loading the saved draft asks before discarding those edits, and a confirmed replacement still checks for another save.
 - Restoring a CMS revision or undoing its restore refuses to overwrite shared taxonomy choices saved from another language.
 - Rich text in the CMS entry editor follows the content language’s direction, matching the built-in published page.
+- Pasted and stored image captions keep inline formatting when the rest of the rich text is edited.
 - Restoring a CMS revision or undoing its restore refuses to replace a draft that has been saved again.
 - Structure exports keep the disk and path of each media reference. Legacy references resolve only when there is one match, and starters give distinct copies distinct names.
 - Discarding draft changes keeps a translation's saved values for fields that have since been made shared, so the values return when the fields are made translatable again.

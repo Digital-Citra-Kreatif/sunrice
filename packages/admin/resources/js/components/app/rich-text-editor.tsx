@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { usePage } from '@inertiajs/react';
 import { EditorContent, Extension, getMarkRange, mergeAttributes, useEditor, useEditorState, type Editor } from '@tiptap/react';
-import { TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
@@ -56,16 +56,19 @@ function classesOf(element: HTMLElement): string {
  * uses, and their width and alignment presets and image styles as classes
  * (lib/image-presets.ts): `sunrice-img sunrice-img-w-50 sunrice-img-left rounded`.
  *
- * An image may have a caption (plain text, set in its menu), saved as a
- * figure with the presets on the <figure> and the styles on the <img>
- * (figureClasses()); without one it stays a plain <img>. It's still one
- * node, so it's selected, moved and removed as before.
+ * A caption keeps its inline marks as node content. A captioned image saves
+ * as a figure with presets on the figure and styles on the image. The editor
+ * still selects, moves and removes the image and caption together.
  */
 const LibraryImage = Image.extend({
+    atom: true,
+    content: 'inline*',
+
     parseHTML() {
         return [
             {
                 tag: 'figure',
+                contentElement: (element: HTMLElement) => element.querySelector('figcaption') ?? element.ownerDocument.createElement('figcaption'),
                 getAttrs: (element: HTMLElement) => {
                     const image = figureImage(element);
                     if (!image) return false;
@@ -82,16 +85,21 @@ const LibraryImage = Image.extend({
     },
     renderHTML({ node, HTMLAttributes }) {
         const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes);
-        const caption = captionText(node.attrs.caption);
-        if (caption === null) return ['img', attributes];
+        if (node.content.size === 0) return ['img', attributes];
         const { class: _class, ...rest } = attributes;
         const classes = figureClasses({ width: node.attrs.size, align: node.attrs.align, styles: node.attrs.styles });
 
-        return ['figure', classes.figure === null ? {} : { class: classes.figure }, ['img', classes.img === null ? rest : { ...rest, class: classes.img }], ['figcaption', caption]];
+        return ['figure', classes.figure === null ? {} : { class: classes.figure }, ['img', classes.img === null ? rest : { ...rest, class: classes.img }], ['figcaption', 0]];
     },
     addAttributes() {
         return {
             ...this.parent?.(),
+            // Changing the wrapper (img or figure) needs a node markup change in the editor.
+            hasCaption: {
+                default: false,
+                parseHTML: (element: HTMLElement) => captionText(element.querySelector('figcaption')?.textContent) !== null,
+                rendered: false,
+            },
             'data-media-id': {
                 default: null,
                 parseHTML: (element: HTMLElement) => (figureImage(element) ?? element).getAttribute('data-media-id'),
@@ -116,12 +124,6 @@ const LibraryImage = Image.extend({
                     const { styles } = parseImageClass(classesOf(element));
                     return styles.length === 0 ? null : styles;
                 },
-                renderHTML: () => ({}),
-            },
-            // The caption's text (renderHTML above writes the figure), null for none.
-            caption: {
-                default: null,
-                parseHTML: (element: HTMLElement) => (figureImage(element) ? captionText(element.querySelector('figcaption')?.textContent) : null),
                 renderHTML: () => ({}),
             },
         };
@@ -286,11 +288,28 @@ function ImageMenu({ editor, styles }: { editor: Editor; styles: ImageStyle[] })
                 align: (typeof attributes.align === 'string' ? attributes.align : null) as ImageAlignment | null,
                 alt: typeof attributes.alt === 'string' ? attributes.alt : '',
                 styles: Array.isArray(attributes.styles) ? attributes.styles.filter(isStyleClass) : [],
-                caption: typeof attributes.caption === 'string' ? attributes.caption : '',
+                caption: e.state.selection instanceof NodeSelection ? e.state.selection.node.textContent : '',
             };
         },
     });
     const set = (attributes: Record<string, string | string[] | null>) => editor.chain().updateAttributes('image', attributes).run();
+    const setCaption = (caption: string) => {
+        const { selection, schema, tr } = editor.state;
+        if (!(selection instanceof NodeSelection) || selection.node.type.name !== 'image') return;
+        const start = selection.from + 1;
+        const end = selection.to - 1;
+        const hasCaption = captionText(caption) !== null;
+        if (!hasCaption) {
+            tr.delete(start, end);
+        } else {
+            tr.replaceWith(start, end, schema.text(caption));
+        }
+        if (selection.node.attrs.hasCaption !== hasCaption) {
+            tr.setNodeMarkup(selection.from, undefined, { ...selection.node.attrs, hasCaption });
+        }
+        tr.setSelection(NodeSelection.create(tr.doc, selection.from));
+        editor.view.dispatch(tr);
+    };
     const order = styles.map((style) => style.class);
     const back = () => editor.commands.focus();
     const noAlt = image !== null && image.alt.trim() === '';
@@ -348,7 +367,7 @@ function ImageMenu({ editor, styles }: { editor: Editor; styles: ImageStyle[] })
                     {/* The caption and the alt text each have a row of their own, as wide as the menu: both are often a sentence. */}
                     <div className={MENU_FULL_ROW}>
                         <MenuInput wide label={t('Caption')} value={image.caption} placeholder={t('Add a caption')}
-                            onChange={(caption) => set({ caption: captionText(caption) === null ? null : caption })} onEnter={back} />
+                            onChange={setCaption} onEnter={back} />
                     </div>
                     <div className={MENU_FULL_ROW}>
                         <MenuInput wide label={t('Alt text')} value={image.alt} placeholder={t('Describe the image')} warning={noAlt ? t('No alt text') : null}
