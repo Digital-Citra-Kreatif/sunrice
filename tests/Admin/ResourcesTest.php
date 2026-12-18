@@ -318,6 +318,18 @@ it('keeps ordered list numbering when reopening saved catalog rich text', functi
     get("{$url}/edit")->assertInertia(fn (Assert $page) => $page->where('values.description', $saved));
 });
 
+it('keeps imported heading levels, marks and tables in saved Admin rich text', function () {
+    catalogUser('view', 'update');
+    $product = product();
+    $html = '<h1>Guide</h1><p>H<sub>2</sub>O, x<sup>2</sup>, <mark>important</mark></p><table class="compact"><thead><tr><th colspan="2" style="text-align:center">Stock</th></tr></thead><tbody><tr><td>Tea</td><td>4</td></tr></tbody></table><h5>Notes</h5>';
+    $saved = str_replace([' class="compact"', ' style="text-align:center"'], '', $html);
+    $url = "/admin/shop/catalog/{$product->id}";
+
+    put($url, ['name' => $product->name, 'description' => $html])->assertSessionHasNoErrors();
+    expect($product->refresh()->description)->toBe($saved);
+    get("{$url}/edit")->assertInertia(fn (Assert $page) => $page->where('values.description', $saved));
+});
+
 it('filters by several values of an options filter, comma-separated or as a list, and single values still work', function () {
     product(['name' => 'Draft one', 'price' => 5]);
     product(['name' => 'Live one', 'status' => 'live', 'price' => 20]);
