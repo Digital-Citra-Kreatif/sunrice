@@ -323,12 +323,16 @@ final class Sitemap
     private static function address(string $url): array
     {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $path = rtrim((string) parse_url($url, PHP_URL_PATH), '/');
+        // Compare literal Unicode with its escaped bytes without decoding separators.
+        $path = (string) preg_replace_callback('/%[0-9a-f]{2}|[^\x00-\x7f]+/i',
+            fn (array $part): string => str_starts_with($part[0], '%') ? strtoupper($part[0]) : rawurlencode($part[0]), $path);
 
         return [
             $scheme,
             strtolower((string) parse_url($url, PHP_URL_HOST)),
             (int) (parse_url($url, PHP_URL_PORT) ?? ($scheme === 'https' ? 443 : 80)),
-            rtrim((string) parse_url($url, PHP_URL_PATH), '/'),
+            $path,
             (string) parse_url($url, PHP_URL_QUERY),
         ];
     }

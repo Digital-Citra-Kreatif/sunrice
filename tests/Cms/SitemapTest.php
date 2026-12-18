@@ -14,11 +14,13 @@ use Sunrice\Cms\Actions\Terms\SaveTerm;
 use Sunrice\Cms\Actions\Terms\SaveTermContent;
 use Sunrice\Cms\Actions\Terms\TrashTerm;
 use Sunrice\Cms\CmsPlugin;
+use Sunrice\Cms\Content;
 use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Models\Term;
+use Sunrice\Cms\Models\TermTranslation;
 use Sunrice\Cms\Site\Sitemap;
 use Sunrice\Cms\Support\Seo;
 use Sunrice\Cms\Support\SiteCache;
@@ -199,6 +201,24 @@ it('uses the saved canonical when deciding which term, listing and taxonomy inde
         get($path)->assertOk()->assertSee('<link rel="canonical" href="'.$canonical.'">', false);
         $sitemap->assertDontSee('<loc>'.url($path).'</loc>', false);
     }
+});
+
+it('recognizes literal and percent-encoded canonical paths without decoding path separators', function () {
+    $encoded = '/tags/'.rawurlencode('中文').'/latin';
+    Content::taxonomyUrlUsing(fn (Taxonomy $taxonomy, ?TermTranslation $term): ?string => $term === null ? null : url($encoded.'-'.$term->slug));
+
+    foreach ([
+        'Literal' => '/tags/中文/latin-literal',
+        'Escaped' => '/tags/'.strtolower(rawurlencode('中文')).'/latin-escaped',
+        'Separator' => '/tags/'.rawurlencode('中文').'%2Flatin-separator',
+    ] as $title => $canonical) {
+        app(SaveTermContent::class)->handle(mapTerm($title), ['seo' => ['canonical' => url($canonical)]]);
+    }
+
+    get('/sitemap.xml')->assertOk()
+        ->assertSee('<loc>'.url($encoded.'-literal').'</loc>', false)
+        ->assertSee('<loc>'.url($encoded.'-escaped').'</loc>', false)
+        ->assertDontSee('<loc>'.url($encoded.'-separator').'</loc>', false);
 });
 
 it('leaves out drafts, scheduled and trashed pages, and pages standing in for a language', function () {
