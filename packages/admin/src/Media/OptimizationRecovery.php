@@ -22,6 +22,9 @@ final class OptimizationRecovery
     /** @var array<string, true> */
     private array $verifiedWrites = [];
 
+    /** @var array<string, self> */
+    private array $laterIntents = [];
+
     private function __construct(
         private readonly Filesystem $private,
         private readonly string $manifest,
@@ -101,6 +104,14 @@ final class OptimizationRecovery
         $connection = $media->getConnection();
         self::$pending ??= new WeakMap;
         $keys = self::$pending[$connection] ?? [];
+        $directory = self::directory($media).'/';
+        foreach ($keys as $manifest => $earlier) {
+            if (str_starts_with($manifest, $directory) && $earlier->version < $this->version
+                && $earlier->sourceDisk === $this->sourceDisk && $earlier->sourcePath === $this->sourcePath
+                && $earlier->sourceBinding === $this->sourceBinding) {
+                $earlier->laterIntents[$this->manifest] = $this;
+            }
+        }
         $keys[$this->manifest] = $this;
         self::$pending[$connection] = $keys;
 
@@ -179,7 +190,11 @@ final class OptimizationRecovery
         $directory = self::directory($media);
         $pending = self::$pending[$media->getConnection()] ?? [];
         $committed = [];
-        foreach ($private->files($directory) as $manifest) {
+        $manifests = $private->files($directory);
+        // Filesystem listings are lexical. A lower version must reconcile its
+        // verified successors before the retry examines a later version.
+        natsort($manifests);
+        foreach ($manifests as $manifest) {
             if (! str_ends_with($manifest, '.json') || isset($pending[$manifest]) || ! $private->exists($manifest)) {
                 continue;
             }
@@ -263,6 +278,14 @@ final class OptimizationRecovery
         $this->discard();
         foreach ($chain as $intent) {
             $intent->discard();
+        }
+        if ($callerRollback) {
+            // Replacement and restore can advance the row without creating
+            // an optimization manifest. Retire verified later intents from
+            // our own transaction even when the durable chain has a gap.
+            foreach ($this->laterIntents as $intent) {
+                $intent->discard();
+            }
         }
 
         return false;

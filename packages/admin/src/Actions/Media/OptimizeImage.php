@@ -117,6 +117,7 @@ final class OptimizeImage
                 MediaFileWrite::cleanUp(fn () => $intent->restoreOriginal($disk), $current);
                 throw $e;
             }
+            OptimizationRecovery::rememberVerifiedWrite($current, $disk, $current->path, $outputHash);
             if (! $current->forceFill(['size' => $result['after'], 'width' => $result['width'], 'height' => $result['height'], 'version' => $current->version + 1])->save()) {
                 throw new RuntimeException('The optimized image metadata could not be saved.');
             }

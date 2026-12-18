@@ -284,6 +284,29 @@ it('recovers the initial bytes after two optimizations roll back in the same cal
         ->and($private->allFiles())->toBe([]);
 });
 
+it('recovers interrupted optimization intents in numeric version order', function () {
+    $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
+    $media->forceFill(['version' => 9])->save();
+    $live = Storage::disk('public');
+    $private = Storage::disk('sunrice-test-trash');
+    $original = $live->get($media->path);
+    $first = MediaImage::read($original)->scaleDown(550, 550)->toJpeg(80)->toString();
+    $second = MediaImage::read($first)->scaleDown(300, 300)->toJpeg(80)->toString();
+    OptimizationRecovery::start($media, $original, $first);
+    $advanced = (clone $media)->forceFill(['version' => 10]);
+    OptimizationRecovery::start($advanced, $first, $second);
+    $live->put($media->path, $second);
+
+    $directory = 'sunrice-media-trash/optimization-intents/'.$media->id;
+    expect(array_values(array_filter($private->files($directory), fn (string $path): bool => str_ends_with($path, '.json'))))
+        ->toBe([$directory.'/10.json', $directory.'/9.json']);
+    expect(app(OptimizeImage::class)->handle($media, 300, 300, 80, backup: false)['status'])->toBe('optimized')
+        ->and($media->refresh()->version)->toBe(10)
+        ->and($media->width)->toBe(300)
+        ->and(getimagesizefromstring($live->get($media->path))[0])->toBe(300)
+        ->and($private->allFiles())->toBe([]);
+});
+
 it('recovers earlier bytes when a verified same-transaction write follows optimization', function (string $action) {
     $media = app(UploadMedia::class)->handle(UploadedFile::fake()->image('photo.jpg', 800, 600));
     $optimizer = app(OptimizeImage::class);
@@ -303,9 +326,12 @@ it('recovers earlier bytes when a verified same-transaction write follows optimi
             expect(app(RestoreOriginalImage::class)->handle($media))->toBeTrue();
         } else {
             app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image('replacement.jpg', 560, 420));
+            if (in_array($action, ['replace and optimize again', 'unrelated after optimizing again'], true)) {
+                expect($optimizer->handle($media, 320, 320, 75)['status'])->toBe('optimized');
+            }
         }
         expect($disk->get($media->path))->not->toBe($prior[0]);
-        if ($action === 'unrelated bytes') {
+        if (str_starts_with($action, 'unrelated')) {
             $disk->put($media->path, 'changed outside the media actions');
         }
     } finally {
@@ -314,11 +340,11 @@ it('recovers earlier bytes when a verified same-transaction write follows optimi
 
     expect($media->refresh()->getAttributes())->toBe($state)
         ->and($backupDisk->get($backupPath))->toBe($backup);
-    if ($action === 'unrelated bytes') {
+    if (str_starts_with($action, 'unrelated')) {
         expect($disk->get($media->path))->toBe('changed outside the media actions')
-            ->and($private->allFiles('sunrice-media-trash/optimization-intents'))->toHaveCount(2);
+            ->and($private->allFiles('sunrice-media-trash/optimization-intents'))->not->toBe([]);
     } else {
         expect(array_map($disk->get(...), $files))->toBe($prior)
             ->and($private->allFiles())->toBe([]);
     }
-})->with(['replace same path', 'restore first original', 'unrelated bytes']);
+})->with(['replace same path', 'restore first original', 'replace and optimize again', 'unrelated bytes', 'unrelated after optimizing again']);
