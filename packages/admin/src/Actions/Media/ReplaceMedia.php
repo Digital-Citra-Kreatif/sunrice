@@ -67,7 +67,8 @@ final class ReplaceMedia
                         // If the caller replaced this row twice, restore the copy
                         // that belongs to the version the database rolled back to.
                         $current = $previous->fresh();
-                        if ($current?->version === $previous->version && $current->path === $path) {
+                        if ($current?->version === $previous->version && $current->disk === $previous->disk
+                            && $current->path === $path && ! $current->trashed()) {
                             self::copy($recoveryDisk, $recoveryPath, $disk, $path, $previousChecksum);
                         }
                         self::delete($recoveryDisk, $recoveryPath);
@@ -78,7 +79,11 @@ final class ReplaceMedia
                 if ($disk->exists($path) || $media->newQuery()->withTrashed()->where('disk', $media->disk)->where('path', $path)->exists()) {
                     throw ValidationException::withMessages(['file' => __('The replacement path is already in use.')]);
                 }
-                $connection->afterRollBack(fn () => self::cleanUp(fn () => self::delete($disk, $path), $previous));
+                $connection->afterRollBack(fn () => self::cleanUp(function () use ($previous, $disk, $path): void {
+                    if (! $previous->newQuery()->withTrashed()->where('disk', $previous->disk)->where('path', $path)->exists()) {
+                        self::delete($disk, $path);
+                    }
+                }, $previous));
             }
 
             if ($disk->putFileAs(dirname($path), $file, basename($path)) === false || self::checksum($disk, $path) !== $checksum) {
@@ -97,31 +102,47 @@ final class ReplaceMedia
                 throw new RuntimeException('The media replacement could not be saved.');
             }
 
-            $connection->afterCommit(function () use ($media, $previous, $disk, $path): void {
-                foreach ($previous->files() as $oldPath) {
-                    if ($oldPath !== $path) {
-                        self::cleanUp(fn () => self::delete($disk, $oldPath), $previous);
-                    }
-                }
-                self::cleanUp(function () use ($previous): void {
-                    [$disk, $path] = OptimizeImage::backupLocation($previous);
-                    self::delete($disk, $path);
-                }, $previous);
-
-                // Another replacement in the same transaction owns the row now.
-                $current = $media->fresh();
-                if ($current?->version !== $media->version) {
-                    return;
-                }
-                GenerateImageSizes::for($current);
-                $this->activity->record('replaced', 'media', $current, $current->title ?? $current->filename);
-                $current->refresh();
-                MediaUpdated::dispatch($current, ['file']);
-            });
+            $connection->afterCommit(fn () => $this->completeReplacement($media, $previous, $disk));
 
         });
 
         return $media->refresh();
+    }
+
+    private function completeReplacement(Media $media, Media $previous, Filesystem $disk): void
+    {
+        $current = $media->getConnection()->transaction(function () use ($media, $previous, $disk): ?Media {
+            $current = $media->newQuery()->withTrashed()->lockForUpdate()->find($media->id);
+            $isCurrent = $current !== null && $current->disk === $media->disk
+                && $current->path === $media->path && $current->version === $media->version;
+            if (! $isCurrent && $current?->disk === $previous->disk && $current->path === $previous->path) {
+                // A newer version owns this path, including variants it may still generate.
+                return null;
+            }
+            if (($current?->disk !== $previous->disk || $current->path !== $previous->path) && $previous->newQuery()->withTrashed()
+                ->where('disk', $previous->disk)->where('path', $previous->path)->exists()) {
+                return $isCurrent && ! $current->trashed() ? $current : null;
+            }
+
+            $keep = $current?->disk === $previous->disk ? $current->files() : [];
+            foreach (array_diff($previous->files(), $keep) as $oldPath) {
+                self::cleanUp(fn () => self::delete($disk, $oldPath), $previous);
+            }
+            self::cleanUp(function () use ($previous): void {
+                [$backupDisk, $backupPath] = OptimizeImage::backupLocation($previous);
+                self::delete($backupDisk, $backupPath);
+            }, $previous);
+
+            return $isCurrent && ! $current->trashed() ? $current : null;
+        });
+        if ($current === null) {
+            return;
+        }
+
+        GenerateImageSizes::for($current);
+        $this->activity->record('replaced', 'media', $current, $current->title ?? $current->filename);
+        $current->refresh();
+        MediaUpdated::dispatch($current, ['file']);
     }
 
     private static function checksum(Filesystem $disk, string $path): string

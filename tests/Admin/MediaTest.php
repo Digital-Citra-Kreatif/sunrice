@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,51 @@ beforeEach(function () {
 function upload(UploadedFile $file, array $attributes = []): Media
 {
     return app(UploadMedia::class)->handle($file, $attributes);
+}
+
+/** Lets a later transaction finish before deferred storage callbacks run. */
+function deferMediaReplacementCallbacks(): DeferredMediaReplacementCallbacks
+{
+    $connection = DB::connection();
+    $manager = new DeferredMediaReplacementCallbacks([$connection->getName()]);
+    $manager->begin($connection->getName(), $connection->transactionLevel());
+    $connection->setTransactionManager($manager);
+
+    return $manager;
+}
+
+final class DeferredMediaReplacementCallbacks extends DatabaseTransactionsManager
+{
+    public bool $defer = true;
+
+    /** @var list<callable> */
+    private array $callbacks = [];
+
+    public function addCallback($callback)
+    {
+        return parent::addCallback(fn () => $this->runOrDefer($callback));
+    }
+
+    public function addCallbackForRollback($callback)
+    {
+        return parent::addCallbackForRollback(fn () => $this->runOrDefer($callback));
+    }
+
+    private function runOrDefer(callable $callback): void
+    {
+        if ($this->defer) {
+            $this->callbacks[] = $callback;
+        } else {
+            $callback();
+        }
+    }
+
+    public function flush(): void
+    {
+        foreach ($this->callbacks as $callback) {
+            $callback();
+        }
+    }
 }
 
 /** The validation message for an upload that is refused. */
@@ -320,6 +366,62 @@ it('undoes two replacements when their caller rolls back', function (string $las
         ->and($disk->get($attributes['path']))->toBe($original)
         ->and($disk->allFiles())->toEqualCanonicalizing($media->fresh()->files())
         ->and(Storage::disk('local')->allFiles())->toBe([]);
+})->with(['jpg', 'png']);
+
+it('keeps the newer variants and backup when an older replacement finishes cleanup later', function (string $extension) {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $previousFiles = $media->files();
+    $callbacks = deferMediaReplacementCallbacks();
+    $replace = app(ReplaceMedia::class);
+    $replace->handle($media, UploadedFile::fake()->image("first.{$extension}", 500, 400));
+
+    $callbacks->defer = false;
+    $replace->handle($media, UploadedFile::fake()->image("second.{$extension}", 800, 600));
+    app(OptimizeImage::class)->handle($media, 400, 400, 80);
+    $media->refresh();
+    $disk = Storage::disk('public');
+    [$backupDisk, $backupPath] = OptimizeImage::backupLocation($media);
+    $backup = $backupDisk->get($backupPath);
+    expect($backup)->not->toBeNull();
+    $files = array_map($disk->get(...), $media->files());
+
+    $callbacks->flush();
+
+    expect(array_map($disk->get(...), $media->files()))->toBe($files)
+        ->and($backupDisk->get($backupPath))->toBe($backup)
+        ->and($disk->allFiles())->toEqualCanonicalizing($media->files());
+    if ($extension === 'png') {
+        $disk->assertMissing($previousFiles);
+    }
+})->with(['jpg', 'png']);
+
+it('does not remove a later replacement during delayed rollback of a partial write', function (string $extension) {
+    $media = upload(UploadedFile::fake()->image('photo.jpg', 600, 400));
+    $callbacks = deferMediaReplacementCallbacks();
+    $disk = Storage::disk('public');
+    $failingDisk = Mockery::mock(FilesystemAdapter::class, [$disk->getDriver(), $disk->getAdapter(), $disk->getConfig()])->makePartial();
+    $failingDisk->shouldReceive('putFileAs')->once()->andReturnUsing(function (string $directory, UploadedFile $file, string $name) use ($disk): false {
+        $disk->put("{$directory}/{$name}", 'partial upload');
+
+        return false;
+    });
+    Storage::set('public', $failingDisk);
+
+    expect(fn () => app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image("first.{$extension}", 50, 50)))
+        ->toThrow(ValidationException::class);
+    Storage::set('public', $disk);
+    if ($extension === 'png') {
+        $disk->delete(substr($media->path, 0, -3).'png');
+    }
+    $callbacks->defer = false;
+    app(ReplaceMedia::class)->handle($media, UploadedFile::fake()->image("second.{$extension}", 70, 70));
+    $replacement = $disk->get($media->path);
+
+    $callbacks->flush();
+
+    expect($media->fresh()->version)->toBe(2)
+        ->and($disk->get($media->path))->toBe($replacement)
+        ->and($disk->allFiles())->toEqualCanonicalizing($media->files());
 })->with(['jpg', 'png']);
 
 it('trashes, and permanently deletes with its files', function () {
