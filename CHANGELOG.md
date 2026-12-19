@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify Multi-Locations registration and all four inventory tables in the Laravel integration suite.
+
 - The release workflow now tests the proposed version with plugins in a fresh Laravel app before tagging. See the [integration guide](docs/integration.md).
 
 ## 0.8.20 (2026-12-18)
