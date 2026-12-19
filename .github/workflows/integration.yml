@@ -58,3 +58,8 @@ jobs:
         env:
           VERSION: ${{ steps.candidate.outputs.version }}
         run: bash tests/Integration/run.sh "$VERSION"
+      - name: Upgrade a populated Laravel application
+        env:
+          VERSION: ${{ steps.candidate.outputs.version }}
+          SUNRICE_UPGRADE_TEST: '1'
+        run: bash tests/Integration/run.sh "$VERSION"

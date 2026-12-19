@@ -24,11 +24,37 @@ php "$fixture/configure.php" "$tmp/app" "$version" "${overrides[@]}"
 cd "$tmp/app"
 cp .env.example .env
 touch "$DB_DATABASE"
+if [[ "${SUNRICE_UPGRADE_TEST:-0}" == 1 ]]; then
+    # Boot a released stack first, with a real Composer lock and populated database.
+    cp composer.json "$tmp/candidate.json"
+    php -r '
+        $c = json_decode(file_get_contents("composer.json"), true, flags: JSON_THROW_ON_ERROR);
+        unset($c["repositories"]);
+        foreach (["admin", "cms", "starter-kit"] as $package) {
+            $c["require"]["sunrice/".$package] = "0.8.20";
+        }
+        $c["require"]["sunrice/commerce"] = "0.6.149";
+        file_put_contents("composer.json", json_encode($c, JSON_THROW_ON_ERROR));
+    '
+    composer update --no-interaction --prefer-dist --no-scripts --no-plugins --no-progress
+    php artisan key:generate
+    php artisan package:discover
+    php artisan sunrice:install --roles --no-user --no-interaction
+    php artisan migrate --force
+    php artisan sunrice:assets
+    php "$fixture/upgrade.php" seed
+    mv "$tmp/candidate.json" composer.json
+fi
 composer update --no-interaction --prefer-dist --no-scripts --no-plugins --no-progress
 composer show 'sunrice/*'
-php artisan key:generate
+if [[ "${SUNRICE_UPGRADE_TEST:-0}" != 1 ]]; then
+    php artisan key:generate
+fi
 php artisan package:discover
 php artisan sunrice:install --roles --no-user --no-interaction
 php artisan migrate --force
 php artisan sunrice:assets
 php "$fixture/check.php" "$root"
+if [[ "${SUNRICE_UPGRADE_TEST:-0}" == 1 ]]; then
+    php "$fixture/upgrade.php" verify
+fi
