@@ -45,10 +45,10 @@ try {
             check(in_array($plugin, $plugins, true), "Missing plugin $plugin");
         }
     }
-    foreach (['account', 'cms', 'commerce', 'commerce-biteship', 'content-restriction', 'starter-kit', 'ai-assistant', 'visual-editor'] as $id) {
+    foreach (['account', 'cms', 'commerce', 'commerce-biteship', 'locations', 'content-restriction', 'starter-kit', 'ai-assistant', 'visual-editor'] as $id) {
         check($panel->hasPlugin($id), "Missing plugin $id");
     }
-    foreach (['sunrice_entries', 'content_restrictions', 'account_profiles', 'commerce_products'] as $table) {
+    foreach (['sunrice_entries', 'content_restrictions', 'account_profiles', 'commerce_products', 'commerce_locations', 'commerce_location_stock', 'commerce_location_movements', 'commerce_location_transfers'] as $table) {
         check(Schema::hasTable($table), "Missing table $table");
     }
     check(DB::table('roles')->exists() && DB::table('permissions')->exists(), 'Roles and permissions were not installed');

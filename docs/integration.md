@@ -17,7 +17,8 @@ No Node build runs.
 Composer copies the three packages in the framework checkout at the requested
 version. Their real dependency constraints, including `self.version`, still
 apply. [The plugin list](../tests/Integration/plugins.json) uses published
-Account, Commerce, Biteship, Midtrans, Xendit and Content Restriction versions.
+Account, Commerce, Biteship, Midtrans, Multi-Locations, Xendit and Content Restriction versions.
+The check requires the locations plugin and its location, stock, movement and transfer tables.
 AI Assistant and Visual Editor track `dev-main` until they have stable tags.
 The job logs the versions resolved for each run.
 
@@ -34,18 +35,11 @@ external service behavior.
 
 Pass each local plugin checkout and its proposed version. The script takes
 the tracked files from the HEAD commit of each plugin, including its shipped
-assets. Commit changes locally before testing. For example, before publishing
-the two Commerce 0.6 plugins together, run
+assets. Commit changes locally before testing. For example, to test a Multi-Locations candidate before publishing it, run
 
 ```bash
-bash tests/Integration/run.sh 0.8.20 \
-  ../sunrice-commerce-multi-locations=0.2.0 \
-  ../sunrice-commerce-rental=0.2.0
+bash tests/Integration/run.sh 0.8.20 ../sunrice-commerce-multi-locations=0.2.1
 ```
-
-Multi-Locations 0.2 must be available on Packagist before releasing Rental
-0.2 on its own. Add their constraints to the plugin list once both versions
-are published. The older releases require Commerce 0.4.
 
 ## Release workflows
 

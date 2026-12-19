@@ -4,6 +4,7 @@
     "sunrice/commerce": "^0.6.149",
     "sunrice/commerce-biteship": "^0.4.2",
     "sunrice/commerce-midtrans": "^0.3.2",
+    "sunrice/commerce-multi-locations": "^0.2.0",
     "sunrice/commerce-xendit": "^0.2.2",
     "sunrice/content-restriction": "^0.3",
     "sunrice/visual-editor": "dev-main"
