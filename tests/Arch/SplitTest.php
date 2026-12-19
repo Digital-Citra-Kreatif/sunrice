@@ -102,3 +102,28 @@ it('publishes the npm SDK at the version of each release tag', function () {
         ->and($sdk['scripts']['prepublishOnly'] ?? null)->toBe('npm run build')
         ->and(file_exists("{$root}/packages/admin-sdk/README.md"))->toBeTrue();
 });
+
+it('only tags the commit that passed the Laravel integration job', function () {
+    $root = dirname(__DIR__, 2).'/.github/workflows';
+    $release = file_get_contents("$root/release.yml");
+    $integration = file_get_contents("$root/integration.yml");
+
+    expect($release)->toContain('uses: ./.github/workflows/integration.yml')
+        ->toContain("tag:\n    needs: integration")
+        ->toContain('COMMIT: ${{ needs.integration.outputs.tested }}')
+        ->not->toContain('COMMIT: ${{ inputs.commit }}')
+        ->and($integration)->toContain('git merge-base --is-ancestor "$sha" HEAD')
+        ->toContain('echo "sha=$(git rev-parse HEAD)"')
+        ->toContain('bash tests/Integration/run.sh "$VERSION"');
+});
+
+it('tests the plugin caller on main and returns the selected commit', function () {
+    $workflow = file_get_contents(dirname(__DIR__, 2).'/.github/workflows/plugin-integration.yml');
+
+    expect($workflow)->toContain('value: ${{ jobs.integration.outputs.commit }}')
+        ->toContain('commit: ${{ steps.candidate.outputs.sha }}')
+        ->toContain('git merge-base --is-ancestor "$sha" origin/main')
+        ->toContain('git checkout --detach "$sha"')
+        ->toContain('bash framework/tests/Integration/run.sh "$framework" "plugin=$VERSION"')
+        ->not->toContain('contents: write');
+});

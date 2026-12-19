@@ -25,7 +25,16 @@ concurrency:
   group: release
 
 jobs:
+  integration:
+    uses: ./.github/workflows/integration.yml
+    permissions:
+      contents: read
+    with:
+      version: ${{ inputs.version }}
+      commit: ${{ inputs.commit }}
+
   tag:
+    needs: integration
     name: tag v${{ inputs.version }}
     runs-on: ubuntu-latest
     permissions:
@@ -43,14 +52,14 @@ jobs:
         id: tag
         env:
           VERSION: ${{ inputs.version }}
-          COMMIT: ${{ inputs.commit }}
+          COMMIT: ${{ needs.integration.outputs.tested }}
         run: |
           set -euo pipefail
           if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::\"${VERSION}\" isn't a version like 0.3.1 (without the v)."; exit 1
           fi
           tag="v${VERSION}"
-          if ! commit="$(git rev-parse --verify --quiet "${COMMIT:-origin/main}^{commit}")"; then
+          if ! commit="$(git rev-parse --verify --quiet "${COMMIT:?Missing tested commit}^{commit}")"; then
             echo "::error::There's no commit ${COMMIT} here."; exit 1
           fi
           if ! git merge-base --is-ancestor "${commit}" origin/main; then
