@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The release workflow now tests the proposed version with plugins in a fresh Laravel app before tagging. See the [integration guide](docs/integration.md).
+
 ## 0.8.20 (2026-12-18)
 
 - With a plugin that supplies `ContentAudience`, editors can select who sees a section of rich text or add a paywall divider for the rest of the article.

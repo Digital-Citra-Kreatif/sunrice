@@ -35,6 +35,8 @@ Sign in at `/admin`. Run the scheduler and a queue worker on the server: see [In
 
 ## Developing this repository
 
+See the [integration guide](docs/integration.md) to test a framework or plugin release in a clean Laravel app.
+
 ```bash
 composer install
 npm ci && npm run build      # the SDK and the admin bundles (packages/*/dist)
