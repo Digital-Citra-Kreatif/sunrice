@@ -27,8 +27,8 @@ publishes assets, boots the panel, checks guest redirects from /admin and
 /account, and requests both sign-in pages. It checks
 plugin registration, gateway providers, representative database tables and
 the published Admin manifest files, CMS stylesheet, entry script and its
-direct chunk imports against the framework source. This is a fresh install
-check. Keep running package tests for upgrades, checkout, permissions and
+direct chunk imports against the framework source. The framework workflow also runs an upgrade
+check with the same assertions. Keep running package tests for upgrades, checkout, permissions and
 external service behavior.
 
 ## Testing plugin candidates
@@ -53,3 +53,13 @@ with `version` and an optional `commit`. It checks that the commit is on the
 plugin's main branch and runs the candidate against framework main. The caller's
 tag job must depend on this check and use its `commit` output. Use the release
 workflow to publish. Manually pushing a tag bypasses the pre-release checks.
+
+## Testing upgrades
+
+Run `SUNRICE_UPGRADE_TEST=1 bash tests/Integration/run.sh 0.8.20` with
+the candidate framework version. The fixture installs published 0.8.20 with
+Commerce 0.6.149 and the plugins above, creates a role and active cart, and
+deliberately leaves a stale CMS script. It updates the same application from
+its lock file to the checkout and compatible plugins, then verifies Commerce
+0.6.151 or later, both records, published assets and boot checks. Run the
+clean install separately. Update the baseline when requirements change.
