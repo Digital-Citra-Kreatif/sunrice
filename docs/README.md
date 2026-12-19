@@ -6,6 +6,7 @@ Developer documentation for `sunrice/admin` (the panel), `sunrice/cms` (the CMS,
 
 - [Installation](../packages/admin/docs/installation.md): requirements, installing, the panel provider, the scheduler, the queue worker, assets, upgrading.
 - [Upgrading](upgrading.md): how to upgrade, and the changes that need something from you.
+- [Deployment checklist](deployment.md) covers plugin selection, staging, asset checks and recovery.
 - [Architecture](architecture.md): how the panel, the CMS and other plugins fit together.
 - [Building a site](../packages/cms/docs/building-a-site.md): the task-ordered guide for AI agents (and people) building or converting a website with the panel and the CMS: the content model, settings, templates, a static site turned into Sunrice, the final checklist.
 
