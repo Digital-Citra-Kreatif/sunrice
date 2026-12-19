@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.21 (2026-12-19)
+
+- Test upgrades from a populated Laravel application alongside fresh installs. The upgrade check preserves an active cart and role and replaces a stale CMS script.
+- Add a [deployment checklist](docs/deployment.md) for plugin selection, staging and recovery.
+- Audit Composer dependencies in CI and check weekly for dependency updates.
+
 - Verify Multi-Locations registration and all four inventory tables in the Laravel integration suite.
 
 - The release workflow now tests the proposed version with plugins in a fresh Laravel app before tagging. See the [integration guide](docs/integration.md).
