@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+## 0.8.22 (2026-12-22)
+
 - Super admins can use the panel as another user with **Impersonate** on the Users screen. A notice on every page names the user and returns to your own account. See [Impersonating a user](packages/admin/docs/users.md#impersonating-a-user).
 - Other roles need the new `sunrice.users.impersonate` permission, which no built-in role has, and can only impersonate users with less access than theirs. A default role of your own defined with `sunrice.users.*` gets it when you next run `sunrice:roles`. Add `!sunrice.users.impersonate` to leave it out.
 - **Settings → Security → Allow impersonation**, on by default, turns it off for everyone and ends sessions already doing it.
 - Email, password, two-factor and AI access token changes are refused while impersonating. The activity log records who started and stopped, and who really made each change.
 - After updating, run `php artisan migrate` (or `php artisan sunrice:sync-permissions`) to add the permission, and `php artisan sunrice:assets`.
+- PHPStan 2.4.1 passes on the CMS again. Behaviour is unchanged.
 
 ## 0.8.21 (2026-12-19)
 
