@@ -10,9 +10,11 @@ use Sunrice\Admin\Ai\PanelServer;
 use Sunrice\Admin\Http\Controllers\AiFileUploadController;
 use Sunrice\Admin\Http\Controllers\Auth\LoginController;
 use Sunrice\Admin\Http\Controllers\BrandingIconController;
+use Sunrice\Admin\Http\Controllers\ImpersonationController;
 use Sunrice\Admin\Http\Controllers\MissingPageController;
 use Sunrice\Admin\Http\Middleware\Authenticate;
 use Sunrice\Admin\Http\Middleware\AuthenticateAiToken;
+use Sunrice\Admin\Http\Middleware\EnforceImpersonation;
 use Sunrice\Admin\Http\Middleware\EnsureAccountActive;
 use Sunrice\Admin\Http\Middleware\EnsureCanAccessPanel;
 use Sunrice\Admin\Http\Middleware\HandleInertiaRequests;
@@ -37,15 +39,15 @@ final class PanelRoutes
     /** @return list<string|class-string> */
     public static function middleware(Panel $panel): array
     {
-        return ['web', SetPanelLocale::class, PanelSecurityHeaders::class, HandleInertiaRequests::class, RecordRefusedPages::class, ...$panel->getMiddleware()];
+        return ['web', EnforceImpersonation::class, SetPanelLocale::class, PanelSecurityHeaders::class, HandleInertiaRequests::class, RecordRefusedPages::class, ...$panel->getMiddleware()];
     }
 
-    /** Route names reachable without Panel::ACCESS: the guest pages, logout and the lettermark icon. */
+    /** Route names reachable without Panel::ACCESS: the guest pages, logout, the way back from impersonating and the lettermark icon. */
     public const PUBLIC_ROUTES = [
         'sunrice.admin.branding.icon',
         'sunrice.admin.login', 'sunrice.admin.login.store', 'sunrice.admin.login.code', 'sunrice.admin.login.code.verify', 'sunrice.admin.login.code.resend',
         'sunrice.admin.password.request', 'sunrice.admin.password.email',
-        'sunrice.admin.password.reset', 'sunrice.admin.password.update', 'sunrice.admin.logout',
+        'sunrice.admin.password.reset', 'sunrice.admin.password.update', 'sunrice.admin.logout', 'sunrice.admin.impersonation.stop',
     ];
 
     /** @return list<class-string> */
@@ -116,6 +118,8 @@ final class PanelRoutes
 
                 // Signed in is enough to sign out (also for accounts that may not open the panel).
                 Route::post('logout', [LoginController::class, 'destroy'])->middleware(Authenticate::class)->name('logout');
+                // And to return to your own account while impersonating, whatever the other user may open.
+                Route::post('impersonation/stop', [ImpersonationController::class, 'stop'])->middleware(Authenticate::class)->name('impersonation.stop');
 
                 Route::middleware(self::authenticated())->group(function () use ($panel): void {
                     require dirname(__DIR__).'/routes/admin.php';

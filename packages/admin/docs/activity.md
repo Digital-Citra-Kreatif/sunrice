@@ -10,6 +10,8 @@
 
 For resources, values are never stored, only which fields changed, so the log holds no personal data or secrets. The page shows the names readably (`closeAfterDays` as "Close after days"). Each line keeps the user's name as it was, so it reads well after the user is deleted, and the IP address (`ip_address`, indexed for the filter, security events' too). The page's **Columns** menu hides Who, What, Details or IP address, remembered per user (`table.activity`, see [preferences](preferences.md)). There is no export of the log.
 
+Something done while [impersonating](users.md#impersonating-a-user) is recorded as the impersonated user's, with who really did it in `properties.impersonator` (`id` and `name`): the page shows "Impersonated by …" under the name, and `$activity->impersonator()` gives the name.
+
 **Source** says where a change came from: **Admin** (someone signed in), **AI agent** (with the name of its access token), **System** (the console or the queue) or **Security** ([security events](security.md)). Changes made by nobody signed in, outside the console (a visitor), aren't recorded. Within one request, several "updated" lines for the same thing become one.
 
 ## Recording your own

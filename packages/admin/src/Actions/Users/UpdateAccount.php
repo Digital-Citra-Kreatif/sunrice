@@ -15,6 +15,7 @@ use Sunrice\Admin\Auth\PasswordPolicy;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
+use Sunrice\Admin\Users\Impersonation;
 
 /**
  * The signed-in user changes their own name, email address or password
@@ -40,6 +41,11 @@ final class UpdateAccount
         $email = $user->getAttribute('email');
         $changesEmail = is_string($input['email'] ?? null) && $input['email'] !== $email;
         $changesPassword = is_string($input['password'] ?? null) && $input['password'] !== '';
+
+        // Impersonating: the name may change, how they sign in may not.
+        if ($changesEmail || $changesPassword) {
+            app(Impersonation::class)->refuseCredentialField($changesEmail ? 'email' : 'password');
+        }
 
         /** @var array{name: string, email: string, password?: string|null} $validated */
         $validated = Validator::make($input, [

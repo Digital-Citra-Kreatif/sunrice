@@ -49,6 +49,7 @@ final class GetActivity extends Tool
             'source' => $a->source,
             'via' => $a->via,
             'user' => $a->user_name,
+            'impersonated_by' => $a->impersonator(),
             'action' => $a->action,
             'type' => $a->subject_type,
             'id' => $a->subject_id,

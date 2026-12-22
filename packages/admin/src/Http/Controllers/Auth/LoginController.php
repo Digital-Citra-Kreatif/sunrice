@@ -11,11 +11,13 @@ use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Actions\Auth\AttemptLogin;
+use Sunrice\Admin\Actions\Users\EndImpersonation;
 use Sunrice\Admin\Auth\TwoFactorLogin;
 use Sunrice\Admin\Auth\WeakPasswordAtLogin;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
+use Sunrice\Admin\Users\Impersonation;
 
 /** @internal */
 final class LoginController
@@ -61,8 +63,14 @@ final class LoginController
         return redirect()->intended(route('sunrice.admin.dashboard'));
     }
 
-    public function destroy(Request $request, Panel $panel, SecurityLog $security): RedirectResponse
+    public function destroy(Request $request, Panel $panel, SecurityLog $security, Impersonation $impersonation, EndImpersonation $end): RedirectResponse
     {
+        // Logging out while impersonating signs the original user out, and leaves the other one's "remember me" alone.
+        if ($impersonation->active()) {
+            $end->handle('logged out', logOut: true);
+
+            return redirect()->route('sunrice.admin.login');
+        }
         $user = Auth::guard($panel->getGuard())->user();
         if ($user instanceof Model) {
             $security->record('logged out', $user);

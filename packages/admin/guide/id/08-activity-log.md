@@ -8,6 +8,7 @@ Setiap baris menampilkan **Kapan**, **Siapa**, **Apa** (tindakan dan itemnya), *
 
 - **Sumber** menunjukkan asal perubahan: **Admin** (seseorang di panel), **Agen AI** (dengan nama tokennya), **Sistem** (server sendiri, misalnya penerbitan terjadwal), atau **Keamanan** (proses masuk dan kejadian keamanan lain).
 - Log menyebutkan field yang berubah, tidak pernah nilai lama atau barunya, sehingga tidak menyimpan kata sandi atau data pribadi. Pengaturan adalah pengecualiannya: log menampilkan nilai lama dan baru sebuah pengaturan (*Close after days: 30 → 365*), kecuali kunci rahasia.
+- **Sebenarnya …** di bawah sebuah nama berarti orang lain sedang [memakai panel sebagai orang itu](guide:panel/users-roles#memakai-panel-sebagai-orang-lain), dan menyebutkan siapa.
 
 ## Mencari sesuatu
 
@@ -22,7 +23,7 @@ Filter tersimpan di alamat halaman, jadi Anda bisa menyimpan pencarian sebagai m
 
 ## Kejadian keamanan
 
-Baris dengan sumber **Keamanan** mencatat hal-hal penting untuk mendeteksi pembobolan: masuk dan keluar, salah kata sandi, upaya masuk yang diblokir, akun terkunci, atur ulang kata sandi, unggahan yang diblokir, ekspor, perubahan peran dan izin, verifikasi dua langkah dinyalakan atau dimatikan, token AI dibuat atau dicabut, dan halaman yang ditolak untuk seseorang.
+Baris dengan sumber **Keamanan** mencatat hal-hal penting untuk mendeteksi pembobolan: masuk dan keluar, salah kata sandi, upaya masuk yang diblokir, akun terkunci, atur ulang kata sandi, unggahan yang diblokir, ekspor, perubahan peran dan izin, verifikasi dua langkah dinyalakan atau dimatikan, token AI dibuat atau dicabut, masuk sebagai pengguna lain dimulai atau diakhiri, dan halaman yang ditolak untuk seseorang.
 
 Saring log dengan sumber **Keamanan** untuk melihatnya saja. Kejadian keamanan seorang pengguna juga tampil di halamannya di Pengguna (kartu **Keamanan**).
 

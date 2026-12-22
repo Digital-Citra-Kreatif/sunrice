@@ -235,6 +235,8 @@ final class ActivityController
             'via' => $activity->via,
             'userId' => $activity->user_id,
             'user' => $activity->user_name,
+            // Who really did it, while impersonating the user.
+            'impersonator' => $activity->impersonator(),
             'action' => $activity->action,
             'actionLabel' => Activity::verb($activity->action),
             'type' => $activity->subject_type,

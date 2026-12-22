@@ -35,6 +35,10 @@ Turned off, passwords follow the rules your developer set for the whole app (usu
 > [!TECHNICAL]
 > The length, the data leak check and forcing the setting are in `config/sunrice-admin.php`. See [Strong passwords](docs:panel/auth#strong-passwords).
 
+## Security: impersonation
+
+**Allow impersonation** is on unless you turn it off. It lets super admins, and roles with the **Impersonate users** permission, [use the panel as someone else](guide:panel/users-roles#using-the-panel-as-someone-else). Turned off, nobody can, not even super admins, and anyone doing it at that moment goes back to their own account.
+
 ## Mail
 
 **Settings → Mail** shows how the panel sends email: the mailer, the server, the *From* address and how queued mail is sent. These come from the server's configuration, so nothing here is edited in the panel, and passwords are never shown.

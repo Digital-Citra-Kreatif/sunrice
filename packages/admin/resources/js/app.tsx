@@ -6,6 +6,7 @@ import { Direction } from 'radix-ui';
 import { initializeAppearance } from '@/hooks/use-appearance';
 import { pageTitle } from '@/lib/branding';
 import { trackPanelPath } from '@/lib/admin-url';
+import { reloadOtherUsersHistory } from '@/lib/other-user-history';
 import { pluginPage, type PageComponent } from '@/lib/page-registry';
 import { flushPrefetchAfterWrites } from '@/lib/prefetch-flush';
 import type { SharedProps } from '@/types';
@@ -59,6 +60,10 @@ createInertiaApp({
         return component;
     },
     setup({ el, App, props }) {
+        // Before Inertia listens to the browser (it starts with the first render).
+        let current: unknown = props.initialPage;
+        router.on('navigate', (event) => { current = event.detail.page; });
+        reloadOtherUsersHistory(window, props.initialPage, () => current);
         trackPanelPath((props.initialPage.props as Partial<SharedProps>).sunrice?.path);
         createRoot(el).render(<App {...props} />);
     },

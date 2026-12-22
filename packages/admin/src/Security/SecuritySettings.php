@@ -34,6 +34,9 @@ final class SecuritySettings extends Settings
     /** With strong passwords: someone who signs in with a password that fails them is asked to choose another. */
     public bool $changeWeakPasswords = true;
 
+    /** People with the permission (super admins have it) may use the panel as someone else (Impersonation). Off: nobody, and sessions doing it end. */
+    public bool $impersonation = true;
+
     /** @var list<string> roles whose people get security alerts, besides super admins and config's */
     public array $alertRoles = [];
 
@@ -67,6 +70,10 @@ final class SecuritySettings extends Settings
                 Toggle::make('changeWeakPasswords')->label('Ask people with a weak password to change it when they sign in')
                     ->showWhen('strongPasswords', true)
                     ->help('After signing in, someone whose password doesn\'t meet the rules is asked to choose a stronger one before they can do anything else.'),
+            ]),
+            Section::make('Impersonation')->schema([
+                Toggle::make('impersonation')->label('Allow impersonation')
+                    ->help('Super admins, and roles with the "Impersonate users" permission, can use the panel as someone with less access, from the Users screen. Turned off, nobody can, and anyone doing it now returns to their own account.'),
             ]),
             Section::make('Security alerts')->schema([
                 CheckboxList::make('alertRoles')->label('Also send alerts to these roles')

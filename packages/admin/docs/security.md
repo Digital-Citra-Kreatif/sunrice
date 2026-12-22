@@ -24,6 +24,7 @@ They're lines in the [activity log](activity.md) with the source **Security**, a
 | `two-factor turned on`, `two-factor turned off` | [Two-factor login](auth.md#two-factor-login) was switched, in Settings → Security or from the console. |
 | `token created`, `token revoked`, `tokens revoked`, `token used from new IP` | [AI access](ai.md) tokens. |
 | `signed out everywhere`, `account locked by admin`, `account unlocked` | An administrator acted on an account (see below). |
+| `impersonation started`, `impersonation stopped` | Someone started or stopped [using the panel as another user](users.md#impersonating-a-user): the line is the original user's, about the other one. When it ended by itself, the note says why. |
 | `log pruned` | Someone deleted old activity log lines with **Prune…** on the activity log page (how many, and the days kept). |
 
 Each line keeps the IP and, in its properties, the browser's user agent.

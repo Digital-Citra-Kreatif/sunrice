@@ -36,6 +36,38 @@ app(PermissionRank::class)->isStrictlyBelow($admin, $permissions); // all theirs
 
 **New user** may leave the password empty and turn on **Email an invitation**: the new user gets an email with a link to the panel's reset page to choose their own password (until then the account has an unguessable random one); the link carries `invited=1`, so the page reads **Choose your password** and ends with "Your password is set" instead of a reset's wording. The row's **Email a password link** sends a fresh link to anyone. Both go through `Sunrice\Admin\Actions\Users\InviteUser` (`handle($user, $inviter = null)`), which uses the panel's password broker (`sunrice-admin.auth.passwords`), so the link lasts as long as its reset links (`auth.passwords.*.expire`, 60 minutes by default: raise it if invitations should last longer), and records the security event `invitation sent`.
 
+## Impersonating a user
+
+**Impersonate** (in a row's menu on the Users screen, and on the user's Security card) opens the panel as that user, to see what they see or help them. A notice at the foot of every page names them, with **Return to …** to go back to your own account.
+
+Who may:
+
+- Super admins, without any setup. Any other role needs `sunrice.users.impersonate` ("Impersonate users", under Users in the role editor), and `sunrice.users.view` to reach the screen. No default role has it, `administrator` included. A [default role](permissions.md#default-roles) of your own given `sunrice.users.*` does get it: add `!sunrice.users.impersonate` to leave it out.
+- Only someone [strictly below them](#who-may-manage-whom), so nobody gains a permission by it. Super admins may impersonate everyone.
+- Never themselves, a locked account, someone who may not open the panel, or another user while already impersonating. AI agents can't: it takes a browser session.
+
+**Settings → Security → Allow impersonation** (`SecuritySettings::$impersonation`, on by default) turns it off for everyone, super admins included. Whoever is impersonating at that moment is back in their own account on their next request.
+
+While impersonating:
+
+- The signed-in user is the impersonated one everywhere (`Auth::user()`, policies, the site too), so permissions are exactly theirs. Who is really there is kept only in the server's session.
+- How either user signs in can't be changed: email, password, Fortify's two-factor columns, AI access tokens and **Sign out everywhere** are refused, also when a page of your app saves the user model. A save that skips model events (`User::query()->update()`, `saveQuietly()`) isn't seen. Their name can be changed.
+- Every [activity](activity.md) line also keeps who really did it. Starting and stopping are [security events](security.md#security-events).
+- Every request checks it again: the setting, the original user's permission and rank, that neither account is locked or gone, and that the original user wasn't signed out everywhere and has the same password. If the original account is no longer good, the session is signed out instead of returned. The request that ends it isn't run.
+
+Starting and returning give the session a new id and empty it, so what your app keeps there (a cart, say) is lost. No `Login` event is fired and no "remember me" cookie or token changes. Logging out while impersonating signs out completely.
+
+A plugin that lets people change credentials of its own (passkeys, API keys) should refuse it too:
+
+```php
+use Sunrice\Admin\Users\Impersonation;
+
+app(Impersonation::class)->refuseCredentialChange();          // back with the reason (JSON: 403) while impersonating
+app(Impersonation::class)->refuseCredentialField('email');    // the same, as a form field's error
+app(Impersonation::class)->active();                          // someone is impersonating the signed-in user
+app(Impersonation::class)->impersonator();                    // ['id' => '1', 'name' => 'Admin'], or null
+```
+
 ## Deleting a user
 
 What a user made shouldn't point at someone who is gone. **Delete…** on the Users screen (in the row's menu, on the edit page and for the selected users) asks what happens to it:

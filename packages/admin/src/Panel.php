@@ -33,6 +33,7 @@ use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Settings\SettingsFields;
 use Sunrice\Admin\Support\Branding;
 use Sunrice\Admin\Support\Say;
+use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Admin\Users\UserContent;
 use Sunrice\Admin\Users\UserResource;
@@ -94,7 +95,7 @@ final class Panel
     private Closure|string|array|null $dashboard = null;
 
     /** @var array<string, list<string>> role name => permission names or patterns */
-    private array $defaultRoles = ['administrator' => ['*', '!sunrice.ai.run-commands', '!sunrice.ai.error-log']];
+    private array $defaultRoles = ['administrator' => ['*', '!sunrice.ai.run-commands', '!sunrice.ai.error-log', '!sunrice.users.impersonate']];
 
     /** @var list<array{owner: string|null, resolve: Closure(): iterable<Permission>}> */
     private array $permissionResolvers = [];
@@ -170,7 +171,7 @@ final class Panel
     private const SETTINGS_PAGE = 'settings-page.';
 
     /** URL segments the panel uses itself; resources can't take them. */
-    private const RESERVED_KEYS = ['login', 'logout', 'forgot-password', 'reset-password', 'assets', 'settings', 'media', 'activity', 'security', 'profile', 'ai', 'resources', 'docs', 'guide'];
+    private const RESERVED_KEYS = ['login', 'logout', 'forgot-password', 'reset-password', 'assets', 'settings', 'media', 'activity', 'security', 'profile', 'ai', 'resources', 'docs', 'guide', 'impersonation'];
 
     /** The plugin whose register() is running, if any: it owns what is declared meanwhile. */
     private ?Plugin $registering = null;
@@ -1091,6 +1092,8 @@ final class Panel
         $this->privilegedPermissions('sunrice.users.*', 'sunrice.roles.*', 'sunrice.settings.*', 'sunrice.ai.*', 'sunrice.activity.*');
         if ($this->userResource !== null) {
             $this->registerResource($this->userResource, self::CORE.'.users');
+            // Super admins only, unless a role is given it on purpose (Impersonation).
+            $this->permissions(Permission::make(Impersonation::PERMISSION, 'Impersonate users', 'Users')->short('Impersonate'));
         }
         if ($this->roleResource !== null) {
             $this->registerResource($this->roleResource, self::CORE.'.roles');
