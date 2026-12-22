@@ -239,11 +239,11 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
             </div>
 
             <Card className="gap-0 overflow-hidden py-0">
-                <Table>
-                    <TableHeader className="bg-muted/60">
-                        <TableRow className="hover:bg-transparent">
+                <Table className="sunrice-resource-table" role="table">
+                    <TableHeader className="bg-muted/60" role="rowgroup">
+                        <TableRow className="hover:bg-transparent" role="row">
                             {shownBulkActions.length > 0 && (
-                                <TableHead className="w-8">
+                                <TableHead className="w-8" role="columnheader" data-col="select">
                                     <Checkbox aria-label={t('Select all rows')} checked={allSelected}
                                         onCheckedChange={(checked) => setSelected(checked ? rows.data.map((row) => row.id) : [])} />
                                 </TableHead>
@@ -254,7 +254,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                                     : sortKey && query.sort === `-${sortKey}` ? 'descending' : undefined;
 
                                 return (
-                                    <TableHead key={column.name} aria-sort={direction}>
+                                    <TableHead key={column.name} aria-sort={direction} role="columnheader" data-col={column.sortable ? 'sort' : 'plain'}>
                                         {column.sortable ? (
                                             <button type="button" onClick={() => sortBy(column.name)}
                                                 className="-ml-2 inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-accent hover:text-accent-foreground">
@@ -267,30 +267,30 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                                     </TableHead>
                                 );
                             })}
-                            {trashed && <TableHead>{t('Deleted')}</TableHead>}
-                            {hasRowMenu && <TableHead className="w-px"><span className="sr-only">{t('Actions')}</span></TableHead>}
+                            {trashed && <TableHead role="columnheader" data-col="plain">{t('Deleted')}</TableHead>}
+                            {hasRowMenu && <TableHead className="w-px" role="columnheader" data-col="actions"><span className="sr-only">{t('Actions')}</span></TableHead>}
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody role="rowgroup">
                         {loading && Array.from({ length: Math.max(rows.data.length, 3) }, (_, i) => (
-                            <TableRow key={`skeleton-${i}`} className="sunrice-row-in hover:bg-transparent" style={{ '--i': i } as React.CSSProperties} aria-hidden="true">
-                                {shownBulkActions.length > 0 && <TableCell><Skeleton className="size-4" /></TableCell>}
-                                {columns.map((column) => <TableCell key={column.name}><Skeleton className="h-4 w-[60%] max-w-48" /></TableCell>)}
-                                {trashed && <TableCell><Skeleton className="h-4 w-20" /></TableCell>}
-                                {hasRowMenu && <TableCell />}
+                            <TableRow key={`skeleton-${i}`} className="sunrice-row-in hover:bg-transparent" style={{ '--i': i } as React.CSSProperties} aria-hidden="true" role="row">
+                                {shownBulkActions.length > 0 && <TableCell role="cell" data-col="select"><Skeleton className="size-4" /></TableCell>}
+                                {columns.map((column, index) => <TableCell role="cell" key={column.name} data-col={index === 0 ? 'title' : 'field'} data-label={index === 0 ? undefined : column.label}><Skeleton className="h-4 w-[60%] max-w-48" /></TableCell>)}
+                                {trashed && <TableCell role="cell" data-col="field" data-label={t('Deleted')}><Skeleton className="h-4 w-20" /></TableCell>}
+                                {hasRowMenu && <TableCell role="cell" data-col="actions" />}
                             </TableRow>
                         ))}
                         {!loading && rows.data.map((row, i) => (
-                            <TableRow key={row.id} className={trashed ? 'sunrice-row-in text-muted-foreground' : 'sunrice-row-in'} style={{ '--i': i } as React.CSSProperties} data-state={selected.includes(row.id) ? 'selected' : undefined}>
+                            <TableRow key={row.id} className={trashed ? 'sunrice-row-in text-muted-foreground' : 'sunrice-row-in'} style={{ '--i': i } as React.CSSProperties} data-state={selected.includes(row.id) ? 'selected' : undefined} role="row" data-selectable={shownBulkActions.length > 0 ? '' : undefined}>
                                 {shownBulkActions.length > 0 && (
-                                    <TableCell>
+                                    <TableCell role="cell" data-col="select">
                                         <Checkbox aria-label={t('Select :title', { title: row.title })} checked={selected.includes(row.id)}
                                             onCheckedChange={(checked) => setSelected((current) => checked ? [...current, row.id] : current.filter((id) => id !== row.id))} />
                                     </TableCell>
                                 )}
                                 {columns.map((column, index) => (
-                                    <TableCell key={column.name}>
-                                        <div className="max-w-80 truncate">
+                                    <TableCell role="cell" key={column.name} data-col={index === 0 ? 'title' : 'field'} data-label={index === 0 ? undefined : column.label}>
+                                        <div className="max-w-80 truncate max-lg:max-w-none max-lg:whitespace-normal max-lg:[overflow-wrap:anywhere]">
                                             {index === 0 && (row.url || row.can.update) && !trashed ? (
                                                 <Link href={row.url ?? `${base}/${row.key}/edit`} className="font-medium underline-offset-4 hover:underline">
                                                     <Cell column={column} value={row.cells[column.name] ?? null} />
@@ -300,12 +300,12 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                                     </TableCell>
                                 ))}
                                 {trashed && (
-                                    <TableCell className="whitespace-nowrap" title={row.deletedAt ? new Date(row.deletedAt).toLocaleString(panelLocale()) : undefined}>
+                                    <TableCell role="cell" className="whitespace-nowrap" data-col="field" data-label={t('Deleted')} title={row.deletedAt ? new Date(row.deletedAt).toLocaleString(panelLocale()) : undefined}>
                                         {relativeTime(row.deletedAt ?? null, now, panelLocale()) || '—'}
                                     </TableCell>
                                 )}
                                 {hasRowMenu && (
-                                    <TableCell className="w-px text-right">
+                                    <TableCell role="cell" className="w-px text-right" data-col={trashed ? 'trash-actions' : 'actions'}>
                                         {trashed ? (
                                             row.can.delete && (
                                                 <div className="flex justify-end gap-2">
@@ -344,8 +344,8 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                             </TableRow>
                         ))}
                         {!loading && rows.data.length === 0 && (
-                            <TableRow>
-                                <TableCell colSpan={columns.length + (trashed ? 3 : 2)} className="h-24 text-center text-muted-foreground">
+                            <TableRow role="row">
+                                <TableCell role="cell" data-col="empty" colSpan={columns.length + (trashed ? 3 : 2)} className="h-24 text-center text-muted-foreground">
                                     <span className="flex flex-col items-center gap-1">
                                         {query.search || Object.keys(query.filters).length ? t('Nothing matches.') : trashed ? t('The trash is empty.') : t('No :resource yet.', { resource: resource.label.toLowerCase() })}
                                         <TrashHint count={trashedCount} onShow={() => visit({ status: 'trashed' })} />
