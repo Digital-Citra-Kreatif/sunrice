@@ -69,7 +69,7 @@ final class SecurityLog
         $channel = config('sunrice-admin.security.log_channel');
         if (is_string($channel) && $channel !== '') {
             try {
-                Log::channel($channel)->warning("Sunrice security: {$action}", array_filter(['account' => $label, 'ip' => $ip, 'note' => $properties['note'] ?? null]));
+                Log::channel($channel)->warning("Sunrice security: {$action}", array_filter(['account' => $label, 'ip' => $ip, 'note' => $properties['note'] ?? null, 'impersonator' => $activity?->impersonator()]));
             } catch (Throwable) {
                 // A misconfigured channel mustn't break the login.
             }

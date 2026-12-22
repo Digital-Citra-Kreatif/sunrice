@@ -61,6 +61,8 @@ export interface SharedProps {
     /** locale: the panel's language; locales: those a user may pick (code => name). */
     sunrice: { brand: string; branding: Branding; path: string; bundles: BundleInfo[]; commandSearches?: { id: string; url: string; minLength: number }[]; richTextLinks?: { key: string; label: string }[]; locale: string; direction: 'ltr' | 'rtl'; locales: Record<string, string> };
     auth: { user: { id: string | number; name: string | null; email: string | null } | null };
+    /** Set while impersonating `auth.user`: who is really there. */
+    impersonation?: { by: string } | null;
     navigation: NavGroup[];
     /** `id` is new for each message shown, so the same text twice toasts twice. */
     flash: { id: string | null; success: string | null; error: string | null; action?: FlashAction | null };

@@ -23,6 +23,17 @@ Click a user to change their name, email, password or roles. Leave **Password** 
 
 Everyone changes their own name, email and password on **Your account** (under their name at the foot of the sidebar; see [Welcome](guide:panel/welcome#your-account)). Nobody can change their own roles or delete their own account.
 
+## Using the panel as someone else
+
+To see what a colleague sees, or to help them, choose **Impersonate** in the menu at the end of their row (or on the Security card of their page). The panel is then theirs: their menus, their permissions, nothing more. A notice at the foot of every page says whose account it is. Click **Return to …** there to go back to your own.
+
+- You see **Impersonate** if you're a super admin or your role has the **Impersonate users** permission, and only for people with less access than yours. Super admins can choose anyone but themselves.
+- What you do is recorded in the [activity log](guide:panel/activity-log) under their name, with yours next to it.
+- You can't change their email address or password, or manage their AI access tokens, while you're using their account.
+- Logging out signs you out completely; it doesn't take you back to your own account.
+
+A site manager can turn this off for everyone in [Settings](guide:panel/settings#security-impersonation).
+
 ## When an account may be in the wrong hands
 
 If a password may have leaked, a laptop was lost, or someone left on bad terms, use the menu at the end of the user's row (or the Security card):

@@ -42,6 +42,7 @@ class Activity extends Model
         'login blocked' => 'was blocked from logging in',
         'login code not sent' => 'wasn\'t sent a login code',
         'upload blocked' => 'had an upload blocked',
+        'impersonation stopped' => 'is no longer impersonated',
     ];
 
     /** The password rules a weak password failed ("weak password at sign-in"), as its note names them. */
@@ -74,13 +75,28 @@ class Activity extends Model
         return is_string($said) && $said !== $key ? $said : Say::it($action);
     }
 
+    /** Who really did it, when they were impersonating the line's user. */
+    public function impersonator(): ?string
+    {
+        $impersonator = $this->properties['impersonator'] ?? null;
+        $name = is_array($impersonator) ? ($impersonator['name'] ?? null) : null;
+
+        return is_string($name) && $name !== '' ? $name : null;
+    }
+
     /**
      * The line as a sentence: "Rina updated Kettle", "Rina logged in",
-     * "Login failed for Dewi", "Roles changed for Dewi by Rina".
+     * "Login failed for Dewi", "Roles changed for Dewi by Rina", and
+     * "Rina (impersonated by Admin) updated Kettle".
      */
     public function sentence(): string
     {
         $who = $this->user_name ?? ($this->source === 'system' ? Say::it('System') : null);
+        $impersonator = $this->impersonator();
+        if ($who !== null && $impersonator !== null) {
+            $said = __(':name (impersonated by :impersonator)', ['name' => $who, 'impersonator' => $impersonator]);
+            $who = is_string($said) ? $said : $who;
+        }
         $action = self::verb($this->action);
         if ($this->isAboutItsActor() || $this->subject_label === null) {
             $phrase = isset(self::PHRASES[$this->action]) ? Say::it(self::PHRASES[$this->action]) : $action;

@@ -63,13 +63,23 @@ final class AccountGuard
         if ($this->isLocked($user)) {
             return false;
         }
-        $signedOutAt = $this->states()['signed_out'][$this->key($user)] ?? null;
-        if ($signedOutAt === null || ! $request->hasSession()) {
+        if (! $request->hasSession()) {
             return true;
         }
         $loginAt = $request->session()->get(self::LOGIN_AT);
 
-        return is_numeric($loginAt) && (int) $loginAt >= $signedOutAt;
+        return $this->signInStands($user, is_numeric($loginAt) ? (int) $loginAt : null);
+    }
+
+    /** Whether someone who signed in as `$user` at that time (a Unix time) may still be: not locked, nor signed out everywhere since. */
+    public function signInStands(Authenticatable $user, ?int $loginAt): bool
+    {
+        if ($this->isLocked($user)) {
+            return false;
+        }
+        $signedOutAt = $this->states()['signed_out'][$this->key($user)] ?? null;
+
+        return $signedOutAt === null || ($loginAt !== null && $loginAt >= $signedOutAt);
     }
 
     /**

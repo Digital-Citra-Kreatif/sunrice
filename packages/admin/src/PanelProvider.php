@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin;
 
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Mcp\Facades\Mcp;
 use Sunrice\Admin\Ai\PanelServer;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
+use Sunrice\Admin\Users\Impersonation;
 
 /**
  * Extend this in your app to set up the panel, and register it like any
@@ -42,6 +45,12 @@ abstract class PanelProvider extends ServiceProvider
     {
         $panel = app()->make(Panel::class);
         $panel->boot();
+        // Whatever saves the user (the panel, the app's own pages, a plugin): their credentials stay as they are while impersonating.
+        $provider = config("auth.guards.{$panel->getGuard()}.provider");
+        $model = is_string($provider) ? config("auth.providers.{$provider}.model") : null;
+        if (is_string($model)) {
+            Event::listen('eloquent.updating: '.ltrim($model, '\\'), fn (Model $user): ?bool => app(Impersonation::class)->guardSave($user));
+        }
 
         if (! $this->app->routesAreCached()) {
             PanelRoutes::register($panel);

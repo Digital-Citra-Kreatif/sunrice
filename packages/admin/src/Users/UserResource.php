@@ -9,16 +9,19 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 use Spatie\Permission\Traits\HasRoles;
 use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
 use Sunrice\Admin\Actions\Users\DeleteUser;
 use Sunrice\Admin\Actions\Users\InviteUser;
+use Sunrice\Admin\Actions\Users\StartImpersonation;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Auth\LoginThrottle;
@@ -165,9 +168,11 @@ class UserResource extends Resource
                     ->query(fn (Builder $query, string $role) => $query->whereRelation('roles', 'name', $role)),
             ])
             ->actions([
+                static::impersonateAction(),
                 Action::make('sign-out')->label('Sign out everywhere')
                     ->confirm('End all of this user\'s sessions? They can log in again with their password.')
                     ->handle(function (Model $user): string {
+                        static::refuseWhileImpersonating($user);
                         $deleted = app(AccountGuard::class)->signOutEverywhere($user);
 
                         return match (true) {
@@ -190,6 +195,7 @@ class UserResource extends Resource
                 Action::make('revoke-tokens')->label('Revoke AI tokens')
                     ->confirm('Revoke all of this user\'s AI access tokens? AI agents using them stop working at once.')
                     ->handle(function (Model $user): string {
+                        static::refuseWhileImpersonating($user);
                         $count = app(RevokeAiTokens::class)->all($user);
 
                         return match ($count) {
@@ -276,6 +282,9 @@ class UserResource extends Resource
         ]));
         // The list's row actions, which check the right to update this user again.
         $actions = '/'.trim(route('sunrice.admin.users.index', [], false), '/')."/{$id}/actions";
+        if (app(Impersonation::class)->mayStart($user, $record)) {
+            $card->button('Impersonate', "{$actions}/impersonate", self::IMPERSONATE);
+        }
         $card->button('Sign out everywhere', "{$actions}/sign-out", 'End all of this user\'s sessions? They can log in again with their password.');
         $card->button('Revoke AI tokens', "{$actions}/revoke-tokens", 'Revoke all of this user\'s AI access tokens? AI agents using them stop working at once.');
         if ($user->can('sunrice.activity.view')) {
@@ -283,6 +292,35 @@ class UserResource extends Resource
         }
 
         return [$card];
+    }
+
+    /** What Impersonate asks first. */
+    private const IMPERSONATE = 'Use the panel as this user? You can do exactly what they can, until you return to your own account. The activity log keeps both names.';
+
+    /**
+     * Impersonate: the panel as this user (StartImpersonation, which checks
+     * everything itself). A person in the panel only: AI agents have no session.
+     */
+    protected static function impersonateAction(): Action
+    {
+        return Action::make('impersonate')->label('Impersonate')->ability('view')
+            ->confirm(self::IMPERSONATE)
+            ->authorize(fn (Authorizable $actor, Model $user): bool => app(Impersonation::class)->mayStart($actor, $user))
+            ->handle(function (Model $user): never {
+                app(StartImpersonation::class)->handle($user);
+
+                // The session is the other user's now: on to their dashboard as a whole new page (their language, their
+                // menus), not back to a list they may not see, nor a log line of theirs about it.
+                throw new HttpResponseException(Inertia::location(route('sunrice.admin.dashboard')));
+            });
+    }
+
+    /** Ending someone's sign-ins isn't for whoever is impersonating them. */
+    protected static function refuseWhileImpersonating(Model $user): void
+    {
+        if (app(Impersonation::class)->involves($user)) {
+            app(Impersonation::class)->refuseCredentialChange();
+        }
     }
 
     /**
@@ -435,7 +473,8 @@ class UserResource extends Resource
 
     public static function validateRecord(Model $record, array $input, string $operation): void
     {
-        if ($operation !== 'edit' || ! static::isCurrentUser($record)) {
+        $impersonated = app(Impersonation::class)->involves($record);
+        if ($operation !== 'edit' || (! $impersonated && ! static::isCurrentUser($record))) {
             return;
         }
         $email = $record->getAttribute('email');
@@ -443,6 +482,9 @@ class UserResource extends Resource
         $changesPassword = is_string($input['password'] ?? null) && $input['password'] !== '';
         if (! $changesEmail && ! $changesPassword) {
             return;
+        }
+        if ($impersonated) {
+            app(Impersonation::class)->refuseCredentialField($changesEmail ? 'email' : 'password');
         }
         Validator::make($input, [
             'current_password' => ['required', 'string', 'current_password:'.app(Panel::class)->getGuard()],

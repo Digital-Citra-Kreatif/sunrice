@@ -29,6 +29,8 @@ interface Row {
     via: string | null;
     userId: string | null;
     user: string | null;
+    /** Who really did it, while impersonating the user. */
+    impersonator: string | null;
     action: string;
     /** The action as the sentence's verb, in the panel's language. */
     actionLabel: string;
@@ -196,6 +198,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                                     {row.userId ? (
                                         <button type="button" className="text-left hover:underline" onClick={() => visit({ user: [row.userId as string] })}>{row.user}</button>
                                     ) : <span>{row.user ?? (row.source === 'system' ? t('System') : t('Someone not signed in'))}</span>}
+                                    {row.impersonator !== null && <div className="text-xs text-muted-foreground">{t('Impersonated by :name', { name: row.impersonator })}</div>}
                                     <div className="mt-0.5 flex flex-wrap gap-1">
                                         {showsSourceBadge(row) && <Badge variant={row.source === 'security' ? 'warning' : 'secondary'}>{sourceLabel(row.source)}{row.via ? ` · ${row.via}` : ''}</Badge>}
                                     </div>

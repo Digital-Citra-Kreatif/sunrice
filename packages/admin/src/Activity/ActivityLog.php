@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Events\ActivityRecorded;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Users\Impersonation;
 use Throwable;
 
 /**
@@ -25,7 +26,9 @@ use Throwable;
  * "system" (the console or the queue) or "security". Changes made by
  * nobody signed in outside the console (a visitor) aren't recorded.
  * Within one request, several "updated" lines for the same thing become
- * one. Values aren't stored, only which fields changed.
+ * one. Values aren't stored, only which fields changed. While someone
+ * impersonates a user, the line is that user's, with who really did it in
+ * its properties (`impersonator`: id and name).
  *
  * @api
  */
@@ -61,6 +64,11 @@ final class ActivityLog
             return null;
         }
         $user = $this->user();
+        // Done while impersonating: who really did it goes with the line.
+        $impersonator = app()->bound(Panel::class) ? app(Impersonation::class)->impersonator() : null;
+        if ($impersonator !== null) {
+            $properties['impersonator'] = $impersonator;
+        }
         $subjectId = $subject instanceof Model ? $subject->getKey() : $subject;
         $subjectId = is_scalar($subjectId) ? Str::limit((string) $subjectId, 64, '') : null;
 

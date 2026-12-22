@@ -14,6 +14,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Support\Branding;
 use Sunrice\Admin\Support\PanelLocale;
 use Sunrice\Admin\Support\Say;
+use Sunrice\Admin\Users\Impersonation;
 
 /**
  * Inertia for the panel's pages: its root view, its asset version and the
@@ -59,6 +60,8 @@ final class HandleInertiaRequests extends Middleware
                     'email' => data_get($user, 'email'),
                 ],
             ],
+            // Impersonating: who is really there (the notice on every page); null otherwise.
+            'impersonation' => fn (): ?array => ($impersonator = app(Impersonation::class)->impersonator()) === null ? null : ['by' => $impersonator['name']],
             'navigation' => fn (): array => $user instanceof Authorizable ? $this->panel->navigationFor($user) : [],
             'flash' => fn (): array => self::flash($request),
             ...$this->panel->getSharedData(),

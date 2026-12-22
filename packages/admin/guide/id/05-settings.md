@@ -35,6 +35,10 @@ Jika dimatikan, kata sandi mengikuti aturan yang ditetapkan developer Anda untuk
 > [!TECHNICAL]
 > Panjang minimum, pemeriksaan kebocoran data, dan penguncian pengaturan ada di `config/sunrice-admin.php`. Lihat [Strong passwords](docs:panel/auth#strong-passwords).
 
+## Keamanan: masuk sebagai pengguna lain
+
+**Izinkan masuk sebagai pengguna lain** menyala kecuali Anda mematikannya. Pengaturan ini mengizinkan super admin, dan peran dengan izin **Masuk sebagai pengguna lain**, [memakai panel sebagai orang lain](guide:panel/users-roles#memakai-panel-sebagai-orang-lain). Jika dimatikan, tidak ada yang bisa, termasuk super admin, dan siapa pun yang sedang melakukannya kembali ke akunnya sendiri.
+
 ## Email
 
 **Pengaturan → Email** menampilkan cara panel mengirim email: mailer, server, alamat pengirim (*Dari*), dan cara email antrean dikirim. Semua ini berasal dari konfigurasi server, jadi tidak ada yang diubah di panel, dan kata sandi tidak pernah ditampilkan.

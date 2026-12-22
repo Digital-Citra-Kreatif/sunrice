@@ -15,6 +15,7 @@ use Sunrice\Admin\Actions\Ai\CreateAiToken;
 use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
 use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Admin\Users\PermissionRank;
 
 /**
@@ -88,6 +89,7 @@ final class AiAccessController
     public function destroy(Request $request, int $token, RevokeAiTokens $revoke): RedirectResponse
     {
         $user = $this->user($request);
+        app(Impersonation::class)->refuseCredentialChange();
         // Only your own tokens; others' are revoked from the Users screen.
         $model = AiToken::query()->where('user_id', self::key($user))->findOrFail($token);
         $revoke->one($model, $user);

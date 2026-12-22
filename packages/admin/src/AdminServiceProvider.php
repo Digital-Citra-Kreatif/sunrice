@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin;
 
+use Illuminate\Auth\Events\CurrentDeviceLogout;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Foundation\Events\VendorTagPublished;
 use Illuminate\Foundation\Exceptions\Handler;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
@@ -52,6 +57,7 @@ use Sunrice\Admin\Events\LoginThrottled;
 use Sunrice\Admin\Events\SecurityEventRecorded;
 use Sunrice\Admin\Events\SettingsSaved;
 use Sunrice\Admin\Http\ErrorPages;
+use Sunrice\Admin\Http\Middleware\EnforceImpersonation;
 use Sunrice\Admin\Locks\KeptEdit;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityAlerts;
@@ -59,6 +65,7 @@ use Sunrice\Admin\Security\SecurityLog;
 use Sunrice\Admin\Security\SecuritySettings;
 use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\Admin\Support\PackageConfig;
+use Sunrice\Admin\Users\Impersonation;
 use Throwable;
 
 /**
@@ -107,6 +114,13 @@ final class AdminServiceProvider extends ServiceProvider
         $this->app->scoped(AccountGuard::class);
         $this->app->scoped(WeakPasswordAtLogin::class);
         $this->app->scoped(TokenScope::class);
+        $this->app->scoped(Impersonation::class);
+        // On every page of the app, not only the panel's: impersonating ends on the next request once it may not go on.
+        $this->callAfterResolving(HttpKernel::class, function (HttpKernel $kernel): void {
+            if ($kernel instanceof Kernel && array_key_exists('web', $kernel->getMiddlewareGroups())) {
+                $kernel->appendMiddlewareToGroup('web', EnforceImpersonation::class);
+            }
+        });
         $this->app->singleton(CodeBackups::class);
         // The built files' versions: stat'ed once per request, so a long-lived worker sees a new publish.
         $this->app->scoped(AssetVersions::class);
@@ -170,6 +184,20 @@ final class AdminServiceProvider extends ServiceProvider
                 $user = auth(app(Panel::class)->getGuard())->user();
                 app(SecurityLog::class)->record('two-factor turned '.($on ? 'on' : 'off'), $user instanceof Model ? $user : null, null,
                     ['note' => app()->runningInConsole() ? 'from the console' : 'in Settings → Security']);
+            }
+        });
+
+        // Logging in or out some other way (the app's own pages) ends impersonating: the next person mustn't be able to "return".
+        Event::listen([Login::class, Logout::class, CurrentDeviceLogout::class], function (Login|Logout|CurrentDeviceLogout $event): void {
+            if (! app()->bound(Panel::class) || $event->guard !== app(Panel::class)->getGuard()) {
+                return;
+            }
+            $impersonation = app(Impersonation::class);
+            $state = $impersonation->state();
+            if ($state !== null) {
+                $target = $impersonation->find($state['target']);
+                app(SecurityLog::class)->record('impersonation stopped', $target, $target === null ? "#{$state['target']}" : null, ['note' => 'logged in or out outside the panel']);
+                $impersonation->forget();
             }
         });
 

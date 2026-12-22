@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { AppSidebar } from '@/components/app/app-sidebar';
 import { AppHeader } from '@/components/app/app-header';
 import { BreadcrumbProvider } from '@/components/app/breadcrumbs';
+import { ImpersonationNotice } from '@/components/app/impersonation-notice';
 import { LeaveDialog } from '@/components/app/leave-dialog';
 import { CommandPalette, isCommandPaletteShortcut, setCommandPaletteOpen, useCommandPaletteOpen } from '@/components/app/command-palette';
 import type { SharedProps } from '@/types';
@@ -72,6 +73,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     <SidebarInset className="min-w-0 overflow-x-clip border border-border/60 shadow-[0_4px_30px_-12px_rgb(0_0_0/0.08)]">
                         <AppHeader />
                         <main key={page.component} className="sunrice-page-enter mx-auto flex w-full max-w-screen-2xl flex-1 flex-col p-5 md:p-8 lg:p-10">{children}</main>
+                        <ImpersonationNotice />
                     </SidebarInset>
                     <Toaster position={direction === 'rtl' ? 'top-left' : 'top-right'} />
                     <CommandPalette />

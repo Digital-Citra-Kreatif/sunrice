@@ -8,6 +8,7 @@ Each line shows **When**, **Who**, **What** (the action and the item), **Details
 
 - **Source** tells where a change came from: **Admin** (someone in the panel), **AI agent** (with the name of its token), **System** (the server itself, such as scheduled publishing) or **Security** (sign-ins and other security events).
 - The log names the fields that changed, never their old or new values, so it holds no passwords or personal details. Settings are the exception: it shows what a setting was and became (*Close after days: 30 → 365*), except secret keys.
+- **Impersonated by …** under a name means someone else was [using the panel as that person](guide:panel/users-roles#using-the-panel-as-someone-else), and says who.
 
 ## Finding something
 
@@ -22,7 +23,7 @@ The filters stay in the page's address, so you can bookmark a search or send it 
 
 ## Security events
 
-Lines with the source **Security** record what matters for spotting a break-in: signing in and out, wrong passwords, blocked sign-ins, locked accounts, password resets, blocked uploads, exports, changes to roles and permissions, two-factor login turned on or off, AI tokens created or revoked, and pages refused to someone.
+Lines with the source **Security** record what matters for spotting a break-in: signing in and out, wrong passwords, blocked sign-ins, locked accounts, password resets, blocked uploads, exports, changes to roles and permissions, two-factor login turned on or off, AI tokens created or revoked, impersonation started or stopped, and pages refused to someone.
 
 Filter the log by the **Security** source to see only them. A user's own security events are also on their page under Users (the **Security** card).
 

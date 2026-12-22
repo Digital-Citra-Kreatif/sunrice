@@ -23,6 +23,17 @@ Klik pengguna untuk mengubah nama, email, kata sandi, atau perannya. Biarkan **K
 
 Setiap orang mengubah nama, email, dan kata sandinya sendiri di **Akun Anda** (di bawah namanya di bagian bawah bilah samping; lihat [Selamat datang](guide:panel/welcome#akun-anda)). Tidak ada yang bisa mengubah perannya sendiri atau menghapus akunnya sendiri.
 
+## Memakai panel sebagai orang lain
+
+Untuk melihat apa yang dilihat rekan Anda, atau untuk membantunya, pilih **Masuk sebagai pengguna ini** di menu ujung barisnya (atau di kartu Keamanan di halamannya). Panel lalu menjadi miliknya: menunya, izinnya, tidak lebih. Pemberitahuan di bagian bawah setiap halaman menyebutkan akun siapa yang sedang dipakai. Klik **Kembali ke …** di sana untuk kembali ke akun Anda sendiri.
+
+- **Masuk sebagai pengguna ini** tampil jika Anda super admin atau peran Anda punya izin **Masuk sebagai pengguna lain**, dan hanya untuk orang yang aksesnya lebih rendah dari Anda. Super admin bisa memilih siapa saja kecuali dirinya sendiri.
+- Yang Anda lakukan dicatat di [log aktivitas](guide:panel/activity-log) atas namanya, dengan nama Anda di sampingnya.
+- Selama memakai akunnya, Anda tidak bisa mengubah alamat email atau kata sandinya, atau mengelola token akses AI-nya.
+- Keluar dari panel mengakhiri sesi Anda sepenuhnya; Anda tidak dibawa kembali ke akun sendiri.
+
+Pengelola situs bisa mematikannya untuk semua orang di [Pengaturan](guide:panel/settings#keamanan-masuk-sebagai-pengguna-lain).
+
 ## Jika akun mungkin jatuh ke tangan yang salah
 
 Jika kata sandi mungkin bocor, laptop hilang, atau seseorang keluar dengan tidak baik-baik, gunakan menu di ujung baris pengguna (atau kartu Keamanan):
