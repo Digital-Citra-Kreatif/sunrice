@@ -276,6 +276,8 @@ Text is escaped, and times (in rows and list items) are shown in the viewer's ow
 
 Sorting, filtering and searching only ever use what the table declares; anything else in the URL is ignored.
 
+Below 1024px wide every list switches from a table to compact stacked rows, with nothing for you to configure: the first column is the linked title with the selection checkbox and the row menu beside it, and each other visible column is a "Label  value" line using the column's `->label()`, wrapping long values. Sortable columns become small buttons above the rows, and in the trash the Restore and Permanently delete buttons sit under the row. It is the same markup restyled, so permissions, bulk actions and the Columns menu behave the same.
+
 The list's header has the panel's one pattern: **New …** as its button, and a "⋮" menu with **Export CSV** (with the export permission) and the resource's own links from `links(Authorizable $user)`: related pages and settings, `[['label' => 'Submissions', 'url' => 'cms/submissions', 'group' => 'Forms']]` (a `url` under the panel's path or a full address; `external` opens it in a new tab). The search, filters, **Trash** and **Columns** are in the table's toolbar. The CMS's forms list links to their submissions this way.
 
 ## Actions

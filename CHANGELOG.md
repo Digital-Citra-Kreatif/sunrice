@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Resource lists (Users, Roles, your own resources and any plugin's) now show each record as a compact stacked row on screens narrower than 1024px instead of a table you scroll sideways: the linked title, selection checkbox and row menu on top, then one "Label  value" line per visible column, with long values wrapping. Sortable columns stay as small buttons above the rows; select all, bulk actions, filters, pagination and the trash's Restore and Permanently delete work as before. Wider screens are unchanged. See [Lists](packages/admin/docs/resources.md#lists).
+
 ## 0.8.22 (2026-12-22)
 
 - Super admins can use the panel as another user with **Impersonate** on the Users screen. A notice on every page names the user and returns to your own account. See [Impersonating a user](packages/admin/docs/users.md#impersonating-a-user).
