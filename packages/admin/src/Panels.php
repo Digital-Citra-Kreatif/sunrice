@@ -116,10 +116,16 @@ final class Panels
         return null;
     }
 
-    /** Whether this is a named panel's request, where nobody has the default panel's permission: it's for staff at work. */
+    /** The current panel when it's a named one, else null. */
+    public static function named(): ?Panel
+    {
+        return app()->bound(self::class) && ! app(Panel::class)->isDefault() ? app(Panel::class) : null;
+    }
+
+    /** Whether this is a permission of the default panel, asked in a named one: nobody has it there. */
     public static function refuses(string $ability): bool
     {
-        return app()->bound(self::class) && ! app(Panel::class)->isDefault() && isset(self::default()->getPermissions()[$ability]);
+        return self::named() !== null && isset(self::default()->getPermissions()[$ability]);
     }
 
     /**

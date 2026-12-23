@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Events\ActivityRecorded;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Users\Impersonation;
 use Throwable;
 
@@ -216,7 +217,7 @@ final class ActivityLog
         }
         if ($this->user() !== null) {
             // Someone signed in to a named panel: with its id.
-            return ['admin', app()->bound(Panel::class) && ! app(Panel::class)->isDefault() ? app(Panel::class)->getId() : null];
+            return ['admin', Panels::named()?->getId()];
         }
 
         return app()->runningInConsole() ? ['system', null] : null;

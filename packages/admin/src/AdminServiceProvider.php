@@ -167,7 +167,7 @@ final class AdminServiceProvider extends ServiceProvider
 
         // Super admins may do everything, in the default panel.
         Gate::before(function (mixed $user): ?bool {
-            if ((app()->bound(Panel::class) && ! app(Panel::class)->isDefault()) || ! $user instanceof Model || ! in_array(HasRoles::class, class_uses_recursive($user), true)) {
+            if (Panels::named() !== null || ! $user instanceof Model || ! in_array(HasRoles::class, class_uses_recursive($user), true)) {
                 return null;
             }
 
