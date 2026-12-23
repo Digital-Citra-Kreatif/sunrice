@@ -25,6 +25,8 @@ use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Resource;
 use Sunrice\Admin\Resources\Tables\Table;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Admin\Security\SecurityLog;
+use Sunrice\Tests\Admin\Fixtures\CustomerPanelProvider;
 use Sunrice\Tests\Admin\Fixtures\NotesReadTool;
 use Sunrice\Tests\Admin\Fixtures\NotesWriteTool;
 use Sunrice\Tests\Admin\Fixtures\ShopReadTool;
@@ -299,18 +301,80 @@ final class ResourceCalledMcp extends Resource
     }
 }
 
-it('counts a token\'s calls for itself, and one panel\'s refusals not against the other', function () {
+it('counts a person\'s calls in each panel, and refusals for the address', function () {
     config(['sunrice-admin.ai.requests_per_minute' => 2, 'sunrice-admin.ai.preauth_requests_per_minute' => 3]);
     usePanelsWithAi();
     $budi = aCustomerOfTheStaff();
-    [$one, $two, $staff] = [aTokenOf('customer', $budi), aTokenOf('customer', $budi), aTokenOf('admin', $budi)];
+    [$one, $two, $rinas, $staff] = [aTokenOf('customer', $budi), aTokenOf('customer', $budi), aTokenOf('customer', aCustomer('Rina')), aTokenOf('admin', $budi)];
     $call = fn (string $uri, string $token): int => agent($uri, $token, ip: '203.0.113.5')->getStatusCode();
 
-    expect([$call('/app/mcp', $one), $call('/app/mcp', $one), $call('/app/mcp', $one)])->toBe([200, 200, 429])
-        ->and([$call('/app/mcp', $two), $call('/app/mcp', $two), $call('/app/mcp', $two)])->toBe([200, 200, 429]);
+    // One person's tokens share the limit, another person has their own.
+    expect([$call('/app/mcp', $one), $call('/app/mcp', $two), $call('/app/mcp', $one), $call('/app/mcp', $two)])->toBe([200, 200, 429, 429])
+        ->and([$call('/app/mcp', $rinas), $call('/app/mcp', $rinas), $call('/app/mcp', $rinas)])->toBe([200, 200, 429]);
     // Guessing: the address is stopped here, and still works at the staff's.
     expect(array_map(fn () => $call('/app/mcp', 'sra_'.str_repeat('b', 40)), range(1, 4)))->toBe([401, 401, 401, 429])
         ->and([$call('/mcp', $staff), $call('/mcp', $staff), $call('/mcp', $staff)])->toBe([200, 200, 429]);
+});
+
+it('counts one person apart in two named panels', function () {
+    config(['sunrice-admin.ai.requests_per_minute' => 1, 'auth.guards.partner' => ['driver' => 'session', 'provider' => 'users']]);
+    usePanelsWithAi();
+    CustomerPanelProvider::$configure = fn (Panel $panel): Panel => CustomerPanelProvider::complete($panel)->path('partners')->guard('partner')->aiAccess();
+    bootProviders(CustomerPanelProvider::as('partner'));
+    $budi = aCustomer();
+    $calls = fn (string $uri, string $panel): array => array_map(fn (): int => agent($uri, aTokenOf($panel, $budi))->getStatusCode(), [1, 2]);
+
+    expect($calls('/app/mcp', 'customer'))->toBe([200, 429])->and($calls('/partners/mcp', 'partner'))->toBe([200, 429]);
+});
+
+it('counts the staff\'s calls for each token', function () {
+    config(['sunrice-admin.ai.requests_per_minute' => 1]);
+    usePanelsWithAi();
+    $budi = aCustomerOfTheStaff();
+    [$one, $two] = [aTokenOf('admin', $budi), aTokenOf('admin', $budi)];
+
+    expect(array_map(fn (string $token): int => agent('/mcp', $token)->getStatusCode(), [$one, $two, $one, $two]))->toBe([200, 200, 429, 429]);
+});
+
+it('lets a person make ten tokens a minute', function () {
+    usePanelsWithAi();
+    $make = function (User $user, int $times): void {
+        customerSignsIn($user);
+        foreach (range(1, $times) as $i) {
+            post('/app/ai/tokens', ['name' => "Laptop {$i}"]);
+            asANewRequest();
+        }
+    };
+    $make($budi = aCustomer(), 11);
+    expect(session('errors')->first('name'))->toBe('Too many new tokens. Try again in a minute.')
+        ->and(AiToken::query()->where('user_id', $budi->id)->count())->toBe(10)
+        ->and(Activity::query()->where('action', 'token created')->count())->toBe(10);
+
+    $make($rina = aCustomer('Rina'), 1);
+    expect(AiToken::query()->where('user_id', $rina->id)->count())->toBe(1);
+});
+
+it('emails the staff about their own tokens and not about a named panel\'s, which are only in the activity log', function () {
+    usePanelsWithAi();
+    $rina = aCustomerOfTheStaff('Rina');
+    $alerts = function (string $panel, string $uri) use ($rina): array {
+        [, $plain] = Panels::run($panel, fn (): array => app(CreateAiToken::class)->handle($rina, 'Laptop'));
+        defer()->invoke();
+        agent($uri, $plain, ip: '203.0.113.5')->assertOk();
+        agent($uri, $plain, ip: '203.0.113.6')->assertOk();
+        defer()->invoke();
+
+        return Mail::queued(SecurityAlert::class)->map(fn (SecurityAlert $mail): string => $mail->headline)->all();
+    };
+
+    expect($alerts('customer', '/app/mcp'))->toBe([])
+        ->and(Activity::query()->where('via', 'customer')->orderBy('id')->pluck('action')->all())->toBe(['token created', 'token used from new IP'])
+        ->and($alerts('admin', '/mcp'))->toBe(['A new AI access token was created', 'An AI access token was used from a new address']);
+
+    // The other alerts are for a named panel too.
+    Panels::run('customer', fn () => app(SecurityLog::class)->record('upload blocked', $rina, null, ['note' => 'shell.php']));
+    defer()->invoke();
+    expect(Mail::queued(SecurityAlert::class)->last()->headline)->toBe('A dangerous upload was blocked');
 });
 
 // The page ----------------------------------------------------------------
@@ -373,13 +437,11 @@ it('keeps a new token for the page of its own panel', function () {
 
 // What the staff see ------------------------------------------------------
 
-it('tells the staff which panel a token, a change and an alert are of', function () {
+it('tells the staff which panel a token and a change are of', function () {
     usePanelsWithAi();
     $admin = aCustomerOfTheStaff('Rina');
     $budi = aCustomer();
     [$token] = Panels::run('customer', fn (): array => app(CreateAiToken::class)->handle($budi, 'Laptop'));
-    defer()->invoke();
-    Mail::assertQueued(SecurityAlert::class, fn (SecurityAlert $mail): bool => ($mail->details['Panel'] ?? null) === 'customer');
     aTokenOf('admin', $budi);
     agent('/app/mcp', aTokenOf('customer', $budi), 'tools/call', ['name' => 'notes_rename'])->assertOk();
     $line = Activity::query()->where('subject_type', 'notes')->sole();

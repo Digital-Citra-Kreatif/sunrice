@@ -266,7 +266,8 @@ This adds its MCP endpoint, `{path}/mcp` (`https://example.com/app/mcp`), and th
 - **Nothing of the staff's is there**: none of their tools, instructions, docs or uploads, and no tools for the panel's resources. The app doesn't boot with a tool the default panel also has. An agent on the server itself (`mcp:start`) works in the staff's panel only.
 - **Your tools are the guard**, as `can()` and `query()` are for a resource: find records through the signed-in person's own query, and answer the same for one that isn't theirs as for one that doesn't exist. `$this->can('sunrice.…')` is false for everyone. Mark a tool that only reads with `#[IsReadOnly]`: a read-only token gets only those.
 - **The activity log** has the token's name in `via`, and the panel in the line's properties (`Activity::panelId()`). The staff's activity page shows both. The person's page on Users says how many tokens they have in each panel, and **Revoke AI tokens**, **Sign out everywhere** and **Lock account** end them all.
-- **Limits** are for each token (`ai.requests_per_minute`). Refused calls also count for the address they come from (`ai.preauth_requests_per_minute`), for each panel.
+- **Limits** are for each person in each panel, across their tokens there (`ai.requests_per_minute`). A person can make 10 tokens a minute. Refused calls count for the address they come from (`ai.preauth_requests_per_minute`), for each panel.
+- **No emails to the staff** about a token that was created or used from a new address: both are only in the activity log. The other [security alerts](security.md#email-alerts) stay.
 
 See [Tools from plugins and apps](ai.md#tools-from-plugins-and-apps) for writing one.
 

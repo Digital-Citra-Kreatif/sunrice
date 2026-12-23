@@ -240,7 +240,7 @@ return [
         // an access token from the panel's AI access page.
         'enabled' => true,
         'path' => 'mcp',
-        // Requests per minute per token, and pre-auth requests per minute per IP.
+        // Requests per minute per token (in a named panel per person), and pre-auth requests per minute per IP.
         'requests_per_minute' => 120,
         'preauth_requests_per_minute' => 120,
         // The user an agent on the server itself acts as, over stdio

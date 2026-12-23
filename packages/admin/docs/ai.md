@@ -34,7 +34,7 @@ Exactly what its user can, and no more: every tool checks the user's permissions
 
 - Changes show in the [activity log](activity.md) under the user, with the source **AI agent** and the token's name.
 - A token works only while its owner may open the panel (`sunrice.access`) and connect agents, and isn't locked. **Sign out everywhere** and **Lock account** on Users [revoke the account's tokens](security.md#when-an-account-may-be-in-the-wrong-hands) (`tokens revoked`), so agents stop with the sessions; expired and revoked tokens stop too.
-- Each token may make `ai.requests_per_minute` (120) requests a minute; unauthenticated requests to `/mcp` are also rate-limited by IP (`ai.preauth_requests_per_minute`, 120 a minute).
+- Each token may make `ai.requests_per_minute` (120) requests a minute (in a [named panel](panel.md#ai-agents-in-a-named-panel) each person); unauthenticated requests to `/mcp` are also rate-limited by IP (`ai.preauth_requests_per_minute`, 120 a minute).
 - Security events: `token created`, `token revoked`, `tokens revoked`, and `token used from new IP` (a copied token?); the first and last also send [alerts](security.md#email-alerts).
 
 ### An agent on the server itself

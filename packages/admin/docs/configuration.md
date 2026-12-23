@@ -116,7 +116,7 @@ See [Security: captcha](security.md#captcha).
 | --- | --- | --- | --- |
 | `ai.enabled` | `true` | — | The MCP endpoint for AI agents. (`$panel->aiAccess(false)` turns off the whole feature, page included.) |
 | `ai.path` | `'mcp'` | — | Its path (`https://example.com/mcp`). |
-| `ai.requests_per_minute` | `120` | — | Requests per minute per token. |
+| `ai.requests_per_minute` | `120` | — | Requests per minute per token; in a [named panel](panel.md#ai-agents-in-a-named-panel) per person. |
 | `ai.local_user` | `null` | `SUNRICE_AI_USER` | The email of the user a local agent acts as over stdio (`php artisan mcp:start sunrice`); unset, it's refused. |
 | `ai.error_log` | `true` | `SUNRICE_AI_ERROR_LOG` | Let agents with `sunrice.ai.error-log` read recent errors (`read_error_log`). |
 | `ai.log_path` | `null` | `SUNRICE_AI_LOG_PATH` | The logs' directory; `null` for `storage/logs`. |

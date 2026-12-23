@@ -5,6 +5,8 @@
 - A [named panel](packages/admin/docs/panel.md#a-second-panel) can let its people connect AI agents. `->aiAccess()` gives it an MCP endpoint of its own (`{path}/mcp`) and the page **AI access**, with only the tools the panel lists with `tools()`. It's off until the provider asks for it. See [AI agents in a named panel](packages/admin/docs/panel.md#ai-agents-in-a-named-panel).
 - An AI access token belongs to the panel it was made in and works only at that panel's endpoint. Existing tokens are the staff's and keep working, without connecting again.
 - With a named panel beside the staff's, a user's page and `sunrice:ai-token --list` say which panel their AI access tokens are of. Revoking them all, **Sign out everywhere** and **Lock account** end those of every panel.
+- In a named panel `ai.requests_per_minute` counts a person's calls across their tokens there, and a person can make 10 tokens a minute. The staff's panel still counts each token for itself.
+- The staff get no email about a named panel's AI access tokens being created or used from a new address. Both are in the activity log.
 - New: `AiToken::$panel` and `Activity::panelId()`.
 - An app with a named panel works again with cached routes. After `php artisan route:cache`, 0.8.24 stopped every artisan command there with "no route answers POST" for the panel's `signOut`.
 - Run `php artisan migrate`: it adds the column `panel` to `sunrice_ai_tokens`, without rewriting the table. Until then the staff's panel and existing tokens work as before. An app with one panel changes in nothing else.

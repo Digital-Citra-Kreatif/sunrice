@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Actions\Ai\CreateAiToken;
@@ -27,6 +29,9 @@ use Sunrice\Admin\Users\PermissionRank;
  */
 final class AiAccessController
 {
+    /** How many tokens a person can make in a named panel, so they can't fill the table or the log. */
+    private const PER_MINUTE = 10;
+
     public function index(Request $request): Response
     {
         $user = $this->user($request);
@@ -81,11 +86,16 @@ final class AiAccessController
             'read_only' => ['boolean'],
             'expires_in_days' => ['nullable', Rule::in([30, 90, 365])],
         ]);
+        $panel = app(Panel::class);
+        // Not a route's throttle: Laravel runs those before the panel knows who is signed in.
+        if (! $panel->isDefault() && ! RateLimiter::attempt("sunrice-ai-tokens|{$panel->getId()}|".self::key($user), self::PER_MINUTE, fn (): bool => true)) {
+            throw ValidationException::withMessages(['name' => __('Too many new tokens. Try again in a minute.')]);
+        }
         // 90 days unless asked otherwise; null (sent on purpose) is never.
         $days = $request->has('expires_in_days') ? $request->integer('expires_in_days') : 90;
         [$token, $plain] = $create->handle($user, $request->string('name')->toString(), $request->boolean('read_only'), $days > 0 ? now()->addDays($days) : null);
 
-        return back()->with(self::created(app(Panel::class)), ['name' => $token->name, 'token' => $plain]);
+        return back()->with(self::created($panel), ['name' => $token->name, 'token' => $plain]);
     }
 
     public function destroy(Request $request, int $token, RevokeAiTokens $revoke): RedirectResponse
