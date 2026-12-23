@@ -202,7 +202,7 @@ function Layout({ children }: { children: ReactNode }) {
 definePlugin({ pages: { 'Customer/Layout': Layout } });
 ```
 
-The app doesn't boot with a page to replace that the panel doesn't have, or a page none of its bundles has (`->pages('Customer/')`). In the console, so also as you deploy, and with `APP_DEBUG` on, it also looks the page up in the bundle's built files, and checks that a route answers each of `accountUrls()`: a misspelled one is a message then, not a blank page or a 404 for your customers. Their closures run then too, with nobody signed in.
+The app doesn't boot with a page to replace that the panel doesn't have, or a page none of its bundles has (`->pages('Customer/')`). In the console, so also as you deploy, and with `APP_DEBUG` on, it also looks the page up in the bundle's built files (write its name whole in `definePlugin()`), and checks that a route answers each of `accountUrls()`: a misspelled one is a message then, not a blank page or a 404 for your customers. Their closures run then too, with nobody signed in.
 
 ### Resources in a named panel
 

@@ -247,12 +247,13 @@ it('doesn\'t boot with a page that isn\'t there', function (Closure $configure, 
     'a misspelled frame' => [fn (Panel $panel) => $panel->bundle(customerBundle())->layout('Customer/Layuot'), 'names the page "Customer/Layuot" in layout()'],
 ]);
 
-it('finds a page in a bundle\'s chunks, and boots before the bundle is built', function (array $files) {
+it('boots with a bundle whose files have the page or can\'t tell', function (array $files) {
     useCustomerPanel(fn (Panel $panel) => $panel->bundle(customerBundle($files))->layout('Customer/Layout'));
     customerSignsIn(aCustomer());
     get('/app')->assertOk();
 })->with([
     'a chunk' => [['admin.js' => 'import"./chunks/main.js"', 'chunks/main.js' => 'lazyPages:{"Customer/Layout":()=>1}']],
+    'names put together as it runs' => [['admin.js' => 'const p="Customer/";definePlugin({pages:{[p+"Layout"]:a}})']],
     'not built' => [[]],
 ]);
 
