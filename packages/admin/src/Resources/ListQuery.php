@@ -65,7 +65,7 @@ final class ListQuery
     public function builder(): Builder
     {
         $table = $this->resource->table();
-        $query = $this->resource->class::query();
+        $query = $this->resource->query();
         if ($this->trashed) {
             self::onlyTrashed($query);
         }
@@ -101,6 +101,7 @@ final class ListQuery
                 $filter->apply($query, $this->filters[$filter->name]);
             }
         }
+        $this->resource->narrow($query);
 
         $column = ltrim($this->sort, '-');
         $query->orderBy($query->qualifyColumn($column), str_starts_with($this->sort, '-') ? 'desc' : 'asc');
@@ -124,7 +125,7 @@ final class ListQuery
     /** How many records are in the trash (0 without one). */
     public function trashedCount(): int
     {
-        return $this->resource->softDeletes() ? self::onlyTrashed($this->resource->class::query())->count() : 0;
+        return $this->resource->softDeletes() ? self::onlyTrashed($this->resource->query())->count() : 0;
     }
 
     /**

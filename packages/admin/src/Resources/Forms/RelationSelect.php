@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use InvalidArgumentException;
+use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Support\Like;
 
 /**
@@ -24,6 +25,8 @@ use Sunrice\Admin\Support\Like;
  *
  * Only records the related query reaches (narrowed with ->query()) can be
  * found or chosen. For resource forms only (not actions' or settings').
+ * In a named panel it needs one, and a record outside it that was chosen
+ * before (by the staff) isn't shown and stays as it is.
  *
  * @api
  */
@@ -40,6 +43,9 @@ abstract class RelationSelect extends Field
 
     /** @var (Closure(Builder<Model>): mixed)|null */
     protected ?Closure $scope = null;
+
+    /** In a named panel: chosen records outside ->query() aren't shown or changed. */
+    private bool $guarded = false;
 
     /**
      * How a related record is named: a column (searched and sorted by), or
@@ -89,7 +95,44 @@ abstract class RelationSelect extends Field
             ($this->scope)($query);
         }
 
-        return $query;
+        return $this->guarded ? NamedPanelRules::narrow($query, "The ->query() of the field \"{$this->name}\"") : $query;
+    }
+
+    public function guardForNamedPanel(): ?string
+    {
+        $this->guarded = true;
+
+        return $this->scope === null ? 'needs a ->query() with the records the person may see' : parent::guardForNamedPanel();
+    }
+
+    /** Not of someone who can't see what's chosen: it stays when they choose none. */
+    public function isRequired(?Model $record): bool
+    {
+        return parent::isRequired($record) && ($record === null || $this->hidden($record) === []);
+    }
+
+    /**
+     * The keys of the related records chosen now.
+     *
+     * @return array<mixed>
+     */
+    abstract protected function chosen(Model $record): array;
+
+    /**
+     * Of those, the ones the person can't see: only in a named panel.
+     *
+     * @return list<int|string>
+     */
+    protected function hidden(Model $record): array
+    {
+        $keys = $this->guarded && $record->exists ? array_values(array_filter($this->chosen($record), fn (mixed $key): bool => is_int($key) || is_string($key))) : [];
+        if ($keys === []) {
+            return [];
+        }
+        $query = $this->relatedQuery($record);
+        $seen = $query->whereKey($keys)->pluck($query->getModel()->getQualifiedKeyName())->map(fn (mixed $key): string => is_scalar($key) ? (string) $key : '');
+
+        return array_values(array_filter($keys, fn (int|string $key): bool => ! $seen->containsStrict((string) $key)));
     }
 
     /**

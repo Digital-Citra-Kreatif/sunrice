@@ -524,6 +524,15 @@ abstract class Field implements Component
         return [];
     }
 
+    /**
+     * @internal Why it can't be in a named panel's resource, or null; from
+     * then on it keeps to what the person there may see.
+     */
+    public function guardForNamedPanel(): ?string
+    {
+        return $this->unique === null ? null : 'is ->unique(), which tells that a record the person can\'t see has the value: check it in the resource\'s validateRecord(), among those they may see';
+    }
+
     /** @return list<Field> */
     public function fields(): array
     {

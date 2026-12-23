@@ -42,7 +42,8 @@ use Sunrice\Admin\Support\Card;
  * Who may do what: the model's policy (viewAny, view, create, update,
  * delete) when it has one, otherwise the permissions the panel registers
  * for the resource ("shop.products.view", ".create", ".update", ".delete").
- * `can()` may refuse more.
+ * `can()` may refuse more. In a named panel (PanelProvider) neither counts:
+ * can() is the whole rule there, and query() says which records there are.
  *
  * @api
  */
@@ -197,6 +198,10 @@ abstract class Resource
      * ("view", "create", "update", "delete" or an action's ability): it can
      * only refuse. `$record` is null for the list, the create form and
      * whether to offer bulk actions (each selected record is checked too).
+     *
+     * In a named panel it's the only check, for "export" too, so a resource
+     * there must have one: true lets the person in, and a record they may
+     * not "view" is not found.
      */
     public static function can(Authorizable $user, string $ability, ?Model $record = null): bool
     {

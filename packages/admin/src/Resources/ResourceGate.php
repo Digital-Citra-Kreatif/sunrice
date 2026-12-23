@@ -13,17 +13,18 @@ use Illuminate\Support\Facades\Gate;
  * resource: through the model's policy when it has one, otherwise through
  * the resource's permissions ("<prefix>.view" …), then the resource's
  * can(). Export is "<prefix>.export" unless the policy has export().
+ * Without a prefix, in a named panel, only through its can().
  *
  * @internal
  */
 final class ResourceGate
 {
     /** @param class-string<\Sunrice\Admin\Resources\Resource> $resource */
-    public function __construct(private string $resource, private string $permissionPrefix) {}
+    public function __construct(private string $resource, private ?string $permissionPrefix) {}
 
     public function allows(Authorizable $user, string $ability, ?Model $record = null): bool
     {
-        return $this->baseAllows($user, $ability, $record) && $this->resource::can($user, $ability, $record);
+        return ($this->permissionPrefix === null || $this->baseAllows($user, $ability, $record)) && $this->resource::can($user, $ability, $record);
     }
 
     private function baseAllows(Authorizable $user, string $ability, ?Model $record): bool

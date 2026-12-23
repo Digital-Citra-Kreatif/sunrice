@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -18,8 +19,10 @@ use Sunrice\Admin\Actions\Activity\PruneActivity;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Preferences\Preferences;
 use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Resources\RegisteredResource;
 use Sunrice\Admin\Support\FilterValues;
 use Sunrice\Admin\Support\Like;
 use Sunrice\Admin\Support\Say;
@@ -240,7 +243,7 @@ final class ActivityController
             'action' => $activity->action,
             'actionLabel' => Activity::verb($activity->action),
             'type' => $activity->subject_type,
-            'typeLabel' => $this->typeLabel($activity->subject_type),
+            'typeLabel' => $this->resourceOf($activity) === null ? Say::it(Str::ucfirst($activity->subject_type)) : $this->typeLabel($activity->subject_type),
             'subjectId' => $activity->subject_id,
             'subject' => $activity->subject_label,
             // About their own account ("Rina logged in"): the subject isn't named again.
@@ -262,7 +265,7 @@ final class ActivityController
     private function fieldLabels(Activity $activity): array
     {
         $settings = $activity->subject_type === 'settings' && $activity->subject_id !== null ? ($this->panel->getSettings()[$activity->subject_id] ?? null) : null;
-        $resource = $this->panel->getResources()[$activity->subject_type] ?? null;
+        $resource = $this->resourceOf($activity);
         $class = $settings !== null ? $settings->class : $resource?->class;
         if ($class === null) {
             return [];
@@ -290,6 +293,16 @@ final class ActivityController
         return Say::it($resource !== null ? $resource->class::singularLabel() : Str::ucfirst($type));
     }
 
+    /** The staff's resource the line is about: not one that only has the same key as another panel's (`via`), for another model. */
+    private function resourceOf(Activity $activity): ?RegisteredResource
+    {
+        $resource = $this->panel->getResources()[$activity->subject_type] ?? null;
+        $theirs = $activity->source !== 'admin' || $activity->via === null ? null
+            : (Arr::first(Panels::all(), fn (Panel $panel): bool => $panel->getId() === $activity->via)?->getResources()[$activity->subject_type] ?? null);
+
+        return $theirs === null || $theirs->class::model() === $resource?->class::model() ? $resource : null;
+    }
+
     private function subjectUrl(Activity $activity): ?string
     {
         $id = $activity->subject_id;
@@ -299,7 +312,9 @@ final class ActivityController
         // By id: the edit page sends it on to the record's own address.
         $resources = $this->panel->getResources();
         if (isset($resources[$activity->subject_type])) {
-            return route($resources[$activity->subject_type]->routeName('edit'), $id, false);
+            $resource = $this->resourceOf($activity);
+
+            return $resource === null ? null : route($resource->routeName('edit'), $id, false);
         }
         // Security events are about accounts: the user's page.
         if ($activity->subject_type === 'account' && isset($resources['users'])) {

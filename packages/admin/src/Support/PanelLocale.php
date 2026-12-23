@@ -69,7 +69,20 @@ final class PanelLocale
     {
         $id = $user->getAuthIdentifier();
 
-        return self::SESSION.'.'.(is_scalar($id) ? (string) $id : '');
+        return self::ofPanel(self::SESSION).'.'.(is_scalar($id) ? (string) $id : '');
+    }
+
+    /** The cookie with this browser's pick: COOKIE, and one of its own for a named panel. */
+    public static function cookie(): string
+    {
+        return self::ofPanel(self::COOKIE);
+    }
+
+    private static function ofPanel(string $name): string
+    {
+        $panel = Panels::named();
+
+        return $panel === null ? $name : "{$name}_{$panel->getId()}";
     }
 
     /** The language for this request. */
@@ -92,7 +105,7 @@ final class PanelLocale
                 return $picked;
             }
         }
-        $cookie = $request->cookie(self::COOKIE);
+        $cookie = $request->cookie(self::cookie());
 
         return self::valid($cookie) ? $cookie : self::default();
     }

@@ -49,18 +49,30 @@ final class BelongsToSelect extends RelationSelect
 
     public function formValue(?Model $record): mixed
     {
-        return $record === null ? $this->default : $record->getAttribute($this->relation($record)->getForeignKeyName());
+        if ($record === null) {
+            return $this->default;
+        }
+
+        return $this->hidden($record) !== [] ? null : $record->getAttribute($this->relation($record)->getForeignKeyName());
+    }
+
+    protected function chosen(Model $record): array
+    {
+        return [$record->getAttribute($this->relation($record)->getForeignKeyName())];
     }
 
     public function fill(Model $record, mixed $value): void
     {
+        if (($value === '' || $value === null) && $this->hidden($record) !== []) {
+            return; // The form showed none.
+        }
         $record->setAttribute($this->relation($record)->getForeignKeyName(), $value === '' ? null : $value);
         $record->unsetRelation($this->name);
     }
 
     protected function selected(Model $record): array
     {
-        $related = $record->getAttribute($this->relation($record)->getForeignKeyName()) === null ? null : $record->getRelationValue($this->name);
+        $related = $record->getAttribute($this->relation($record)->getForeignKeyName()) === null || $this->hidden($record) !== [] ? null : $record->getRelationValue($this->name);
 
         return $related instanceof Model ? [$this->option($related)] : [];
     }

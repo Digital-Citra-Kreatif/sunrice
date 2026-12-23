@@ -132,16 +132,60 @@ final class CustomerPanelProvider extends PanelProvider
 
 Without one of them the app doesn't boot (`PanelMisconfigured`).
 
-It starts empty: a dashboard, a 404 page, and the signed-in user's own language and table preferences. Add to it with `dashboard()`, `widgets()`, `navigation()`, `routes()`, `share()`, `bundle()`, `commandSearch()` and plugins that use only those. Everything of the staff's stays out, and the app doesn't boot with it there: permissions and roles, users, settings, media, AI access, docs and guides, edit locks, and resources for now.
+It starts empty: a dashboard, a 404 page, and the signed-in user's own language and table preferences. Add to it with `resources()` ([below](#resources-in-a-named-panel)), `dashboard()`, `widgets()`, `navigation()`, `routes()`, `share()`, `bundle()`, `commandSearch()` and plugins that use only those. Everything of the staff's stays out, and the app doesn't boot with it there: permissions and roles, users, settings, media, AI access, docs and guides, and edit locks.
 
 - **Rights.** Nobody has the default panel's permissions in a named panel, whatever their roles, and super admins have no bypass there: `$user->can('shop.orders.view')` is false. Policies and gates of your own work as everywhere. Guard each page with what it shows: query the signed-in user's own records.
 - **Sign-ins are separate.** Signing in to one panel never opens another, also for someone who is both staff and customer. Logging out of the staff's panel ends the whole session, so both.
 - **Which panel is `app(Panel::class)`?** On a named panel's pages, that one. Everywhere else, also in queued jobs, commands and the site's own pages, the default one.
+- **Preferences** (columns, page size, language) are kept for each panel, also for the same person and the same key.
 - **The activity log** has what people change there, with the panel's id in `via`.
 
 Not there yet: **Your account** and **Log out** in the sidebar don't lead to the app's own pages in a named panel, and its name and icon are still Settings → Branding's. Give people a link to sign out with `navigation()` or a page of your own.
 
 After removing a named panel, run `php artisan route:clear` or `route:cache`. Its addresses left in an old route cache answer 404.
+
+### Resources in a named panel
+
+A [resource](resources.md) there has no permissions and no policy: its own `can()` and `query()` are the whole rule, and it needs both.
+
+```php
+final class SiteResource extends Resource
+{
+    protected static string $model = Site::class;
+
+    // Which records there are for the person signed in: the list, its search, filters and counts, the export and every address.
+    public static function query(): Builder
+    {
+        return parent::query()->where('user_id', auth()->id());
+    }
+
+    // What they may do: view, create, update, delete, export, or an action's ability. Only true allows it.
+    public static function can(Authorizable $user, string $ability, ?Model $record = null): bool
+    {
+        return in_array($ability, ['view', 'create', 'update'], true);
+    }
+
+    public static function newRecord(): Model
+    {
+        return new Site(['user_id' => auth()->id()]);
+    }
+
+    // form() and table() as in any resource
+}
+```
+
+A record outside `query()`, or one `can()` refuses to "view", answers like one that doesn't exist: 404. What they may see but not do is 403. Say which records there are in `query()`, not only in `can()`: totals are counted from it, so a record that only `can()` hides is left out of the rows but not out of "1 of 2".
+
+The app doesn't boot with a resource there that:
+
+- has no `can()` or `query()` of its own, or is in the default panel too. Write one for each panel; they may have the same key and model;
+- has a `MediaPicker`, or a `RichText` without `->images(false)`: the media library is the staff's;
+- has a relation field without `->query()`. Give it the records the person may choose; one outside them that the staff chose isn't shown, and stays when the person saves;
+- has a field with `->unique()`, which would tell that someone else has the value. Check it in `validateRecord()`, among the person's own records.
+
+To check them, `form()` and `table()` are also made once when the app boots, with nobody signed in: put what depends on the person in closures.
+
+The rest of what you write is yours to narrow: a filter's or a `Select`'s own options, the columns, actions, cards and links, and fields you wrote yourself. In a query put `orWhere()` inside a group, `->where(fn (Builder $query) => $query->where(...)->orWhere(...))`; one beside the person's own condition would undo it, so the page answers with an error instead. `whereRaw('a or b')` isn't noticed: give it its own brackets.
 
 ## Writing a plugin
 

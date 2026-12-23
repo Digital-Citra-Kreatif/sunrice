@@ -10,6 +10,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Mcp\Facades\Mcp;
 use Sunrice\Admin\Ai\PanelServer;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
+use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Users\Impersonation;
 
 /**
@@ -103,5 +104,11 @@ abstract class PanelProvider extends ServiceProvider
                 $this->app->booted(fn () => PanelRoutes::assertOwnNames($panel));
             }
         });
+        // Once the default panel has its resources too, and there are routes for a form or a table to link to.
+        $this->app->booted(fn () => Panels::run($this->id, function () use ($panel): void {
+            foreach ($panel->getResources() as $resource) {
+                NamedPanelRules::check($resource->class);
+            }
+        }));
     }
 }

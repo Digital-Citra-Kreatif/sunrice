@@ -7,12 +7,10 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Activity\Activity;
@@ -24,7 +22,6 @@ use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Mail\SecurityAlert;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
-use Sunrice\Admin\PanelProvider;
 use Sunrice\Admin\Panels;
 use Sunrice\Admin\Permissions\Permission;
 use Sunrice\Admin\Preferences\Preferences;
@@ -35,7 +32,6 @@ use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Admin\Users\UserResource;
 use Sunrice\Tests\Admin\Fixtures\CustomerPanelProvider;
 use Sunrice\Tests\Admin\Fixtures\Note;
-use Sunrice\Tests\Admin\Fixtures\NoteResource;
 use Sunrice\Tests\Admin\Fixtures\ShopReadTool;
 use Sunrice\Tests\Admin\Fixtures\ShopSettings;
 use Sunrice\Tests\Admin\Fixtures\TestPanelProvider;
@@ -55,6 +51,8 @@ use function Pest\Laravel\withHeaders;
  * sign-ins (customerSignsIn()), and each request finds out who it is again.
  */
 
+require_once __DIR__.'/namedPanelHelpers.php';
+
 /** Refuses every request, before the app looks for its route. */
 final class ClosedForEveryone
 {
@@ -62,68 +60,6 @@ final class ClosedForEveryone
     {
         abort(403);
     }
-}
-
-/** The staff's panel and the customers', as an app has them: every provider registered, then every one booted. */
-function useCustomerPanel(?Closure $configure = null, string $id = 'customer', bool $first = false, ?Closure $staff = null): void
-{
-    config(['auth.guards.customer' => ['driver' => 'session', 'provider' => 'users']]);
-    TestPanelProvider::$configure = $staff;
-    CustomerPanelProvider::$configure = $configure === null ? null : fn (Panel $panel): Panel => $configure(CustomerPanelProvider::complete($panel)) ?? $panel;
-    bootProviders(...($first ? [CustomerPanelProvider::as($id), new TestPanelProvider(app())] : [new TestPanelProvider(app()), CustomerPanelProvider::as($id)]));
-    // The app's own pages.
-    Route::middleware('web')->group(function (): void {
-        Route::get('sign-in', fn (): string => 'sign in here');
-        Route::get('signs-in/{user}', function (string $user) {
-            Auth::guard('customer')->loginUsingId($user);
-
-            return redirect()->intended('/home');
-        });
-    });
-}
-
-function bootProviders(PanelProvider ...$providers): void
-{
-    array_map(fn ($provider) => $provider->register(), $providers);
-    array_map(fn ($provider) => $provider->boot(), $providers);
-    app('router')->getRoutes()->refreshNameLookups();
-}
-
-function aCustomer(string $name = 'Budi', bool $verified = true): User
-{
-    $user = User::query()->create(['name' => $name, 'email' => strtolower($name).'@example.com', 'password' => 'Secret-passw0rd!']);
-    $user->forceFill(['email_verified_at' => $verified ? now() : null])->save();
-
-    return $user;
-}
-
-/** Signs in on the app's own page; what comes after is another request. */
-function customerSignsIn(User $user): TestResponse
-{
-    $response = get("/signs-in/{$user->id}");
-    asANewRequest();
-
-    return $response;
-}
-
-function asANewRequest(): void
-{
-    Auth::forgetGuards();
-    Auth::setDefaultDriver('web');
-    Cookie::flushQueuedCookies();
-    app()->forgetScopedInstances();
-}
-
-/** Something done to an account by someone else, whose session isn't this one. */
-function fromAnotherBrowser(Closure $do): void
-{
-    $session = session()->all();
-    session()->flush();
-    asANewRequest();
-    Panels::run('admin', $do);
-    session()->flush();
-    session()->put($session);
-    asANewRequest();
 }
 
 /** @return list<RoutingRoute> */
@@ -480,7 +416,7 @@ it('speaks the customer\'s language, not that of the staff member in the same br
     $rina = adminUser(Panel::ACCESS);
     $budi = aCustomer();
     app(Preferences::class)->set($rina, PanelLocale::PREFERENCE, 'en');
-    app(Preferences::class)->set($budi, PanelLocale::PREFERENCE, 'id');
+    Panels::run('customer', fn () => app(Preferences::class)->set($budi, PanelLocale::PREFERENCE, 'id'));
     Auth::guard('web')->login($rina);
     asANewRequest();
     customerSignsIn($budi);
@@ -584,7 +520,6 @@ it('doesn\'t boot with anything of the staff\'s in it, from the app or a plugin'
 })->with([
     ['permissions()', fn (Panel $p) => $p->permissions(Permission::make('sites.view', 'View sites', 'Sites'))],
     ['permissions()', fn (Panel $p) => $p->permissionsUsing(fn (): array => [])],
-    ['resources()', fn (Panel $p) => $p->resources(NoteResource::class)],
     ['permissions(), settings()', fn (Panel $p) => $p->settings(ShopSettings::class)],
     ['userResource()', fn (Panel $p) => $p->userResource(UserResource::class)],
     ['roleResource()', fn (Panel $p) => $p->roleResource(RoleResource::class)],

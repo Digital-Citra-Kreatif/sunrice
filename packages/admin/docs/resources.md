@@ -97,6 +97,8 @@ public static function query(): Builder
 }
 ```
 
+In a [named panel](panel.md#resources-in-a-named-panel) neither the policy nor permissions count: `can()` and `query()` are the whole rule.
+
 ## Forms
 
 The resource editor checks that its saved values are still current before writing. A stale form keeps the unsaved values visible so the editor can copy them before reloading. This works with Eloquent models without timestamps and uses the model's own database connection.

@@ -96,8 +96,8 @@ final class PanelRoutes
 
     /**
      * A named panel's routes: its dashboard, the signed-in user's own
-     * preferences and what the app adds, as "sunrice.{id}.*". Nothing of
-     * the default panel's.
+     * preferences, its resources and what the app adds, as "sunrice.{id}.*".
+     * Nothing of the default panel's.
      */
     public static function registerNamed(Panel $panel): void
     {
@@ -109,6 +109,9 @@ final class PanelRoutes
         ], function () use ($panel): void {
             Route::get('/', $panel->getDashboard())->name('dashboard');
             require dirname(__DIR__).'/routes/preferences.php';
+            foreach ($panel->getResources() as $resource) {
+                self::resource($resource);
+            }
             self::added($panel);
         });
     }
