@@ -38,6 +38,9 @@ final class EnsureAccountActive
         Auth::guard($this->panel->getGuard())->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        if (! $this->panel->isDefault()) {
+            return Authenticate::signIn($this->panel, $request);
+        }
 
         return redirect()->route('sunrice.admin.login')->with('error', $locked
             ? __('This account is locked. Ask an administrator to unlock it.')

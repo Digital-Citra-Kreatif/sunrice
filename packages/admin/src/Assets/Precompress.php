@@ -6,6 +6,7 @@ namespace Sunrice\Admin\Assets;
 
 use Illuminate\Foundation\Events\VendorTagPublished;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 
 /**
  * Writes a gzip (`.gz`) copy next to each published script and stylesheet,
@@ -71,7 +72,7 @@ final class Precompress
     {
         $directories = [public_path(AdminAssets::BUILD_DIRECTORY)];
         if (app()->bound(Panel::class)) {
-            foreach (app(Panel::class)->getBundles() as $bundle) {
+            foreach (Panels::bundles() as $bundle) {
                 if ($bundle->publishedPath() !== null) {
                     $directories[] = $bundle->publishedPath();
                 }

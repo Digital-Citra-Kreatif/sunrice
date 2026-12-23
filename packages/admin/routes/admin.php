@@ -9,13 +9,10 @@ use Sunrice\Admin\Http\Controllers\ActivityController;
 use Sunrice\Admin\Http\Controllers\BrandingPreviewController;
 use Sunrice\Admin\Http\Controllers\EditLocksController;
 use Sunrice\Admin\Http\Controllers\HelpController;
-use Sunrice\Admin\Http\Controllers\LanguageController;
-use Sunrice\Admin\Http\Controllers\PreferencesController;
 use Sunrice\Admin\Http\Controllers\RichTextLinkController;
 use Sunrice\Admin\Http\Controllers\SettingsController;
 use Sunrice\Admin\Http\Controllers\StrongerPasswordController;
 use Sunrice\Admin\Panel;
-use Sunrice\Admin\Preferences\Preferences;
 
 /*
  * The panel's own routes for signed-in users with Panel::ACCESS. Loaded
@@ -65,11 +62,7 @@ Route::put('account', [AccountController::class, 'update'])->middleware('throttl
 Route::get('stronger-password', [StrongerPasswordController::class, 'edit'])->name('password.stronger');
 Route::put('stronger-password', [StrongerPasswordController::class, 'update'])->middleware('throttle:10,1')->name('password.stronger.update');
 
-// The signed-in user's own preferences (useTablePreferences); nobody else's.
-// The panel's language for the signed-in user (PanelLocale).
-Route::put('language', [LanguageController::class, 'update'])->name('language.update');
-Route::get('preferences/{key}', [PreferencesController::class, 'show'])->name('preferences.show')->where('key', Preferences::KEY_PATTERN);
-Route::put('preferences/{key}', [PreferencesController::class, 'update'])->middleware('throttle:60,1')->name('preferences.update')->where('key', Preferences::KEY_PATTERN);
+require __DIR__.'/preferences.php';
 
 // Help: the developer docs and the user guide (Panel::docs(), Panel::guide()); each checks its permission.
 Route::get('docs/{page?}', [HelpController::class, 'docs'])->middleware('can:sunrice.docs.view')->name('docs.show')->where('page', HelpPages::PAGE_PATTERN);

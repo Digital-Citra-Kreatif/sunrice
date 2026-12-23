@@ -37,6 +37,7 @@ use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Admin\Users\UserContent;
 use Sunrice\Admin\Users\UserResource;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The admin panel: where it lives, who can sign in, and everything the
@@ -64,13 +65,22 @@ final class Panel
     /** Page folders of the panel's own React pages; plugin bundles use others. */
     private const RESERVED_PAGES = ['Auth/', 'Dashboard/', 'Users/', 'Roles/', 'Settings/', 'Media/', 'Activity/', 'Security/', 'Resources/', 'Help/', 'Account/', 'Error'];
 
-    private string $id = 'admin';
+    /** The id of the app's own panel, the staff's; every other panel is a named one (PanelProvider). */
+    public const DEFAULT = 'admin';
+
+    private string $id = self::DEFAULT;
 
     private string $path = 'admin';
 
     private string $guard = 'web';
 
     private string $brand = 'Admin';
+
+    /** @var Closure|null who may open a named panel (access()) */
+    private ?Closure $access = null;
+
+    /** @var (Closure(string): Response)|null where a named panel's guests go (signIn()) */
+    private ?Closure $signIn = null;
 
     /** @var list<string> */
     private array $middleware = [];
@@ -180,14 +190,21 @@ final class Panel
 
     private bool $booted = false;
 
-    /** @param  string  $id  for the panel itself (Panels): an app's panel is "admin" */
-    public static function make(string $id = 'admin'): self
+    /** @param  string  $id  for the panel itself: an app gives its panel's id in the provider (PanelProvider::$id) */
+    public static function make(string $id = self::DEFAULT): self
     {
         if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $id) !== 1) {
             throw new PanelMisconfigured("Panel id \"{$id}\": use lowercase letters, numbers and dashes, like \"admin\".");
         }
         $panel = new self;
         $panel->id = $id;
+        if (! $panel->isDefault()) {
+            // It starts empty, and says its own path and guard.
+            $panel->path = $panel->guard = '';
+            $panel->mediaLibrary = $panel->aiAccess = false;
+            $panel->userResource = $panel->roleResource = null;
+            $panel->defaultRoles = [];
+        }
 
         return $panel;
     }
@@ -212,6 +229,45 @@ final class Panel
     {
         $this->assertConfigurable();
         $this->guard = $guard;
+
+        return $this;
+    }
+
+    /**
+     * Who may open a named panel, asked on every request:
+     * `->access(fn (User $user): bool => $user->hasVerifiedEmail())`. It
+     * needs one. Staff permissions and the super admin's bypass don't count
+     * in a named panel, here neither. The default panel has the permission
+     * Panel::ACCESS instead.
+     *
+     * @param  Closure  $allows  gets the signed-in user; anything but true refuses
+     */
+    public function access(Closure $allows): self
+    {
+        $this->assertNamed('access()');
+        $this->access = $allows;
+
+        return $this;
+    }
+
+    /**
+     * Where a named panel sends guests, and accounts that were locked or
+     * signed out: a redirect to the app's own sign-in page. It needs one.
+     * The closure gets the address to come back to, always one of this
+     * panel's:
+     *
+     *     ->signIn(function (string $returnTo) {
+     *         session()->put('url.intended', $returnTo);   // for redirect()->intended() once signed in
+     *
+     *         return to_route('login');
+     *     })
+     *
+     * @param  Closure(string): Response  $redirect
+     */
+    public function signIn(Closure $redirect): self
+    {
+        $this->assertNamed('signIn()');
+        $this->signIn = $redirect;
 
         return $this;
     }
@@ -1036,6 +1092,34 @@ final class Panel
             throw new PanelMisconfigured('The panel has already booted.');
         }
 
+        if ($this->isDefault()) {
+            $this->addOwnScreens();
+        }
+        $ordered = $this->pluginsInDependencyOrder();
+        foreach ($ordered as $plugin) {
+            $this->registering = $plugin;
+            try {
+                $plugin->register($this);
+            } finally {
+                $this->registering = null;
+            }
+        }
+        if ($this->isDefault()) {
+            $this->addSettingsAndHelp();
+        } else {
+            $this->assertSafeBesideDefault();
+        }
+        $this->validate();
+
+        $this->booted = true;
+        foreach ($ordered as $plugin) {
+            $plugin->boot($this);
+        }
+    }
+
+    /** What the default panel has before its plugins add theirs. */
+    private function addOwnScreens(): void
+    {
         // The panel's own permissions first, before the app's and the plugins'.
         $declared = $this->permissions;
         $this->permissions = [];
@@ -1113,16 +1197,11 @@ final class Panel
             }
             $this->permissions[$name] = $permission;
         }
+    }
 
-        $ordered = $this->pluginsInDependencyOrder();
-        foreach ($ordered as $plugin) {
-            $this->registering = $plugin;
-            try {
-                $plugin->register($this);
-            } finally {
-                $this->registering = null;
-            }
-        }
+    /** The default panel's Settings and Help menus, once its plugins have added to them. */
+    private function addSettingsAndHelp(): void
+    {
         foreach (array_keys($this->settingsPages) as $key) {
             if (isset($this->settings[$key])) {
                 throw new PanelMisconfigured("The settings page \"{$key}\" has the key of the settings section {$this->settings[$key]->class}: give one of them another key.");
@@ -1156,11 +1235,42 @@ final class Panel
             NavigationItem::make('help-docs')->label('Developer docs')->url('docs')->icon('book-open')->group('Help')->sort(995)
                 ->permission('sunrice.docs.view')->visible(fn (): bool => self::hasPages($docs)),
         );
-        $this->validate();
+    }
 
-        $this->booted = true;
-        foreach ($ordered as $plugin) {
-            $plugin->boot($this);
+    /**
+     * A named panel says who opens it and where they sign in, and has
+     * nothing of the staff's: what needs a permission, a staff screen or
+     * the media library to work is for the default panel only.
+     */
+    private function assertSafeBesideDefault(): void
+    {
+        if ($this->access === null || $this->signIn === null) {
+            throw new PanelMisconfigured("The panel \"{$this->id}\" doesn't say who may open it and where they sign in: give it ->access(fn (User \$user): bool => ...) and ->signIn(fn (string \$returnTo) => redirect(...)).");
+        }
+        $staff = array_keys(array_filter([
+            'resources()' => $this->resources,
+            'permissions()' => [...$this->permissions, ...$this->permissionResolvers],
+            'defaultRole()' => $this->defaultRoles,
+            'privilegedPermissions()' => $this->privilegedPermissions,
+            'settings()' => $this->settings,
+            'settingsPage()' => $this->settingsPages,
+            'userResource()' => $this->userResource,
+            'roleResource()' => $this->roleResource,
+            'userContent()' => $this->userContent,
+            'mediaLibrary()' => $this->mediaLibrary,
+            'aiAccess()' => $this->aiAccess,
+            'tools()' => $this->tools,
+            'aiInstructions()' => $this->aiInstructions,
+            'docs()' => $this->docs,
+            'guide()' => $this->guides,
+            'lockable()' => $this->lockables,
+            'richTextLinkSource()' => $this->richTextLinkSources,
+            'contentLocales()' => $this->contentLocales,
+            'mailBrandUsing()' => $this->mailBrand,
+            'installStep()' => $this->installSteps,
+        ]));
+        if ($staff !== []) {
+            throw new PanelMisconfigured("The panel \"{$this->id}\" can't have ".implode(', ', $staff).': only the app\'s default panel can. Check its provider and its plugins.');
         }
     }
 
@@ -1169,6 +1279,24 @@ final class Panel
     public function getId(): string
     {
         return $this->id;
+    }
+
+    /** Whether it's the app's own panel, the staff's, and not a named one beside it (PanelProvider::$id). */
+    public function isDefault(): bool
+    {
+        return $this->id === self::DEFAULT;
+    }
+
+    /** @internal Whether this signed-in user may open the panel. */
+    public function allows(Authorizable $user): bool
+    {
+        return $this->isDefault() ? $user->can(self::ACCESS) : $this->access !== null && ($this->access)($user) === true;
+    }
+
+    /** @internal A named panel's answer to a guest who asked for this address (signIn()). */
+    public function signInResponse(string $returnTo): Response
+    {
+        return $this->signIn === null ? throw new PanelMisconfigured("The panel \"{$this->id}\" has no signIn().") : ($this->signIn)($returnTo);
     }
 
     public function getPath(): string
@@ -1662,6 +1790,14 @@ final class Panel
     {
         if ($this->booted) {
             throw new PanelMisconfigured('The panel has booted and can no longer be changed: configure it in your panel provider.');
+        }
+    }
+
+    private function assertNamed(string $method): void
+    {
+        $this->assertConfigurable();
+        if ($this->isDefault()) {
+            throw new PanelMisconfigured("{$method} is for a named panel: the default one has a sign-in page of its own and opens with the permission \"".self::ACCESS.'".');
         }
     }
 

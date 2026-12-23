@@ -24,16 +24,37 @@ use Sunrice\Admin\Users\Impersonation;
  *         }
  *     }
  *
- * An app has one panel.
+ * That's the app's own panel, the staff's. A panel for other people (an
+ * app's customers) is a second provider with an id: a named panel. It has
+ * its own path, guard, access rule and sign-in, starts empty, and has none
+ * of the staff's screens or permissions:
+ *
+ *     final class CustomerPanelProvider extends PanelProvider
+ *     {
+ *         protected string $id = 'customer';
+ *
+ *         public function panel(Panel $panel): Panel
+ *         {
+ *             return $panel->path('app')->guard('customer')
+ *                 ->access(fn (User $user): bool => $user->hasVerifiedEmail())
+ *                 ->signIn(fn (string $returnTo) => redirect()->route('login'));
+ *         }
+ *     }
  *
  * @api
  */
 abstract class PanelProvider extends ServiceProvider
 {
+    /** A named panel's id: its routes are "sunrice.{id}.*". The app's own panel keeps this one. */
+    protected string $id = Panel::DEFAULT;
+
     abstract public function panel(Panel $panel): Panel;
 
     public function register(): void
     {
+        if ($this->id !== Panel::DEFAULT) {
+            return; // boot() adds it beside the default panel, whichever provider is first.
+        }
         if ($this->app->bound(Panel::class)) {
             throw new PanelMisconfigured('An app has one panel, but '.static::class.' sets up a second one.');
         }
@@ -43,6 +64,11 @@ abstract class PanelProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->id !== Panel::DEFAULT) {
+            $this->bootNamed();
+
+            return;
+        }
         $panel = app()->make(Panel::class);
         $panel->boot();
         // Whatever saves the user (the panel, the app's own pages, a plugin): their credentials stay as they are while impersonating.
@@ -59,5 +85,23 @@ abstract class PanelProvider extends ServiceProvider
         if ($this->app->runningInConsole() && $panel->hasAiAccess() && config('sunrice-admin.ai.enabled', true) !== false) {
             Mcp::local('sunrice', PanelServer::class);
         }
+    }
+
+    private function bootNamed(): void
+    {
+        $panel = $this->panel(Panel::make($this->id));
+        Panels::add($panel);
+        // Locks, preferences and the activity log know a user by id alone.
+        if ($panel->getUserModel() !== Panels::default()->getUserModel()) {
+            throw new PanelMisconfigured("The guard of the panel \"{$this->id}\" has other users than the default panel's: give it one with the same user model.");
+        }
+        Panels::run($this->id, function () use ($panel): void {
+            $panel->boot();
+            if (! $this->app->routesAreCached()) {
+                PanelRoutes::registerNamed($panel);
+                // Once every provider has added its routes.
+                $this->app->booted(fn () => PanelRoutes::assertOwnNames($panel));
+            }
+        });
     }
 }

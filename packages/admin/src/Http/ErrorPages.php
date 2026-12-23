@@ -11,12 +11,13 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Sunrice\Admin\Http\Middleware\HandleInertiaRequests;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 /**
- * 403, 404, 419 and 500 under the panel's path as the panel's Error page,
+ * 403, 404, 419 and 500 under a panel's path as that panel's Error page,
  * inside its layout for someone signed in, instead of the framework's
  * plain pages. JSON requests keep their JSON answer, and a 500 with
  * APP_DEBUG keeps the framework's page with the stack trace.
@@ -44,11 +45,17 @@ final class ErrorPages
         if ($status === 500 && config('app.debug') === true) {
             return null;
         }
-        $path = trim(app(Panel::class)->getPath(), '/');
-        if (! $request->is($path) && ! $request->is($path.'/*')) {
+        $panel = Panels::at($request);
+        if ($panel === null) {
             return null;
         }
 
+        // Without a route, the current panel is the default one, whatever the address.
+        return Panels::run($panel->getId(), fn (): ?Response => self::page($status, $request));
+    }
+
+    private static function page(int $status, Request $request): ?Response
+    {
         try {
             // Without the panel's middleware (an error before it ran), share its page data here.
             $shared = Inertia::getShared('sunrice') === null ? app(HandleInertiaRequests::class)->share($request) : [];

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin;
 
 use Closure;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobAttempted;
@@ -12,7 +13,10 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
+use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
+use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Admin\Security\SecurityAlerts;
 use Sunrice\Admin\Users\Impersonation;
 use WeakMap;
 
@@ -61,6 +65,14 @@ final class Panels
         if (isset($panels->panels[$id])) {
             throw new PanelMisconfigured("Two panels have the id \"{$id}\".");
         }
+        foreach ($panels->panels as $other) {
+            if ($panel->getPath() === '' || str_starts_with("{$panel->getPath()}/", "{$other->getPath()}/") || str_starts_with("{$other->getPath()}/", "{$panel->getPath()}/")) {
+                throw new PanelMisconfigured("The panel \"{$id}\" needs a path() of its own, not \"{$other->getPath()}\", which is the panel \"{$other->getId()}\"'s, nor one inside or around it.");
+            }
+        }
+        if (in_array($panel->getGuard(), ['', $panels->default->getGuard()], true)) {
+            throw new PanelMisconfigured("The panel \"{$id}\" needs a guard() of its own: with the default panel's, signing in to one would open the other.");
+        }
         $panels->panels[$id] = $panel;
         if (! app()->bound(self::class)) {
             app()->instance(self::class, $panels);
@@ -71,6 +83,49 @@ final class Panels
     public static function get(string $id): Panel
     {
         return app(self::class)->panels[$id] ?? throw new PanelMisconfigured("There is no panel \"{$id}\".");
+    }
+
+    /** The app's own panel, the staff's, whatever the request is to. */
+    public static function default(): Panel
+    {
+        return app()->bound(self::class) ? app(self::class)->default : app(Panel::class);
+    }
+
+    /** @return list<PluginBundle> every panel's, to publish and check: a plugin on two panels gives the same one twice */
+    public static function bundles(): array
+    {
+        return array_merge(...array_map(fn (Panel $panel): array => array_values($panel->getBundles()), self::all()));
+    }
+
+    /** @return list<Panel> the default one first */
+    public static function all(): array
+    {
+        return app()->bound(self::class) ? array_values(app(self::class)->panels) : [app(Panel::class)];
+    }
+
+    /** The panel this address is under, also when no route matched it. */
+    public static function at(Request $request): ?Panel
+    {
+        foreach (self::all() as $panel) {
+            $path = trim($panel->getPath(), '/');
+            if ($request->is($path, $path.'/*')) {
+                return $panel;
+            }
+        }
+
+        return null;
+    }
+
+    /** The current panel when it's a named one, else null. */
+    public static function named(): ?Panel
+    {
+        return app()->bound(self::class) && ! app(Panel::class)->isDefault() ? app(Panel::class) : null;
+    }
+
+    /** Whether this is a permission of the default panel, asked in a named one: nobody has it there. */
+    public static function refuses(string $ability): bool
+    {
+        return self::named() !== null && isset(self::default()->getPermissions()[$ability]);
     }
 
     /**
@@ -85,7 +140,11 @@ final class Panels
     {
         $panels = app(self::class);
         $before = app(Panel::class);
-        $panels->use(self::get($id));
+        $panel = self::get($id);
+        if ($panel === $before) {
+            return $callback();
+        }
+        $panels->use($panel);
         try {
             return $callback();
         } finally {
@@ -111,8 +170,16 @@ final class Panels
             }
         });
 
-        // It's about the default panel's users, also on another panel's pages.
-        app()->when(Impersonation::class)->needs(Panel::class)->give(fn (): Panel => $this->default);
+        // The app signs people in to a named panel itself; "Sign out everywhere" ends the sign-ins before it (AccountGuard).
+        Event::listen(Login::class, function (Login $event): void {
+            $guards = array_map(fn (Panel $panel): string => $panel->getGuard(), $this->panels);
+            if ($event->guard !== $this->default->getGuard() && in_array($event->guard, $guards, true) && request()->hasSession()) {
+                request()->session()->put(AccountGuard::LOGINS_AT.'.'.$event->guard, now()->getTimestamp());
+            }
+        });
+
+        // They're about the default panel's users and mails, also on another panel's pages.
+        app()->when([Impersonation::class, SecurityAlerts::class])->needs(Panel::class)->give(fn (): Panel => $this->default);
     }
 
     private function of(Route $route): Panel
@@ -121,7 +188,8 @@ final class Panels
 
         return match (true) {
             $id === null => $this->default,
-            is_string($id) => self::get($id),
+            // Left in the route cache after its provider was taken out.
+            is_string($id) => $this->panels[$id] ?? abort(404),
             default => throw new PanelMisconfigured('A route belongs to one panel.'),
         };
     }

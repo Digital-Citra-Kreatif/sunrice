@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Events\ActivityRecorded;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Users\Impersonation;
 use Throwable;
 
@@ -24,7 +25,8 @@ use Throwable;
  * Each line keeps who did it (the signed-in user's name as it was) and
  * where it came from: "admin", "ai" (an AI agent, with its token's name),
  * "system" (the console or the queue) or "security". Changes made by
- * nobody signed in outside the console (a visitor) aren't recorded.
+ * nobody signed in outside the console (a visitor) aren't recorded. Made
+ * in a named panel, they're "admin" with the panel's id in `via`.
  * Within one request, several "updated" lines for the same thing become
  * one. Values aren't stored, only which fields changed. While someone
  * impersonates a user, the line is that user's, with who really did it in
@@ -64,8 +66,8 @@ final class ActivityLog
             return null;
         }
         $user = $this->user();
-        // Done while impersonating: who really did it goes with the line.
-        $impersonator = app()->bound(Panel::class) ? app(Impersonation::class)->impersonator() : null;
+        // Done while impersonating: who really did it goes with the line. A named panel's user is signed in themselves.
+        $impersonator = app()->bound(Panel::class) && Panels::named() === null ? app(Impersonation::class)->impersonator() : null;
         if ($impersonator !== null) {
             $properties['impersonator'] = $impersonator;
         }
@@ -214,7 +216,8 @@ final class ActivityLog
             return $this->source;
         }
         if ($this->user() !== null) {
-            return ['admin', null];
+            // Someone signed in to a named panel: with its id.
+            return ['admin', Panels::named()?->getId()];
         }
 
         return app()->runningInConsole() ? ['system', null] : null;

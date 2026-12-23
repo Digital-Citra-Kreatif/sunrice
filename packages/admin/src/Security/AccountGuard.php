@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
 use Sunrice\Admin\Auth\LoginThrottle;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -40,6 +41,9 @@ final class AccountGuard
 {
     /** Session key: when this session signed in (a Unix time). */
     public const LOGIN_AT = 'sunrice.login_at';
+
+    /** Session key: the same for the guard of each named panel, by its name (Panels notes it): two people's sign-ins may share a session. */
+    public const LOGINS_AT = 'sunrice.logins_at';
 
     /** Cache key: the locked accounts and when each was signed out everywhere, read on every panel page. */
     private const CACHE = 'sunrice-admin:account-security';
@@ -97,7 +101,7 @@ final class AccountGuard
         if (! $request->hasSession()) {
             return true;
         }
-        $loginAt = $request->session()->get(self::LOGIN_AT);
+        $loginAt = $request->session()->get(self::loginAtKey(app(Panel::class)));
 
         return $this->signInStands($user, is_numeric($loginAt) ? (int) $loginAt : null);
     }
@@ -185,11 +189,14 @@ final class AccountGuard
      */
     public function signOutEverywhere(Model $user, bool $record = true): ?int
     {
-        $current = $this->isCurrentUser($user) ? request()->session() : null;
+        // The panels this session is signed in to as this user.
+        $current = array_filter(app()->bound(Panel::class) ? Panels::all() : [], fn (Panel $panel): bool => $this->isCurrentUser($user, $panel));
         $now = now();
         AccountSecurity::query()->updateOrCreate(['user_id' => $this->key($user)], ['signed_out_at' => $now]);
         $this->changed();
-        $current?->put(self::LOGIN_AT, $now->getTimestamp());
+        foreach ($current as $panel) {
+            request()->session()->put(self::loginAtKey($panel), $now->getTimestamp());
+        }
 
         $deleted = null;
         if (config('session.driver') === 'database') {
@@ -198,7 +205,7 @@ final class AccountGuard
                 $table = config('session.table', 'sessions');
                 $deleted = DB::connection(is_string($connection) ? $connection : null)->table(is_string($table) ? $table : 'sessions')
                     ->where('user_id', $user->getKey())
-                    ->when($current !== null, fn (Builder $query) => $query->where('id', '!=', $current?->getId()))
+                    ->when($current !== [], fn (Builder $query) => $query->where('id', '!=', request()->session()->getId()))
                     ->delete();
             } catch (Throwable $e) {
                 Log::warning('Sunrice: could not delete sessions: '.$e->getMessage());
@@ -252,9 +259,14 @@ final class AccountGuard
         $this->security->record('account unlocked', $user);
     }
 
-    private function isCurrentUser(Model $user): bool
+    private static function loginAtKey(Panel $panel): string
     {
-        $current = auth(app(Panel::class)->getGuard())->user();
+        return $panel->isDefault() ? self::LOGIN_AT : self::LOGINS_AT.'.'.$panel->getGuard();
+    }
+
+    private function isCurrentUser(Model $user, Panel $panel): bool
+    {
+        $current = auth($panel->getGuard())->user();
 
         return $current !== null && request()->hasSession() && $this->key($current) === $this->key($user);
     }

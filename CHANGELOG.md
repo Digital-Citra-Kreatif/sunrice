@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Groundwork for more than one panel in an app. An app still has one panel, and nothing about it changes: its routes, permissions, navigation, page data and commands are the same, and there is nothing to do after updating. New: `Panel::getId()`, which is `admin`.
+- An app can have more than one panel. Beside its own, the staff's, a second panel provider with an `$id` sets up a **named panel** for other people, such as customers: with its own path, guard, access rule (`Panel::access()`) and sign-in (`Panel::signIn()`), and none of the staff's screens, permissions or super admin rights. It starts with an empty dashboard and what you add with `routes()`, `navigation()`, `widgets()`, `share()` and `bundle()`; resources can't be in one yet, and **Your account**, **Log out**, the name and the icon in its sidebar aren't its own yet. See [A second panel](packages/admin/docs/panel.md#a-second-panel).
+- What people change in a named panel is in the activity log with the panel's id in `via`.
+- An app with one panel doesn't change: its routes, permissions, navigation, page data and commands are the same, and there is nothing to do after updating. If your own panel provider has a property called `$id`, rename it.
+- New: `Panel::getId()` (`admin` for the app's own panel) and `Panel::isDefault()`.
 - `AccountGuard::notLocked($query)` narrows a query on users to the accounts that aren't locked, checked in the database when the query runs. See [Security](packages/admin/docs/security.md).
 
 ## 0.8.23 (2026-12-22)
