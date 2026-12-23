@@ -173,23 +173,27 @@ it('runs a worker\'s job on the default panel, right after another panel\'s requ
 
 it('puts the panel back after a request made inside another one, a job or run()', function () {
     useTwoPanels();
+    Route::group([Panels::ROUTE => 'customer'], fn () => Route::get('app/inner', function (): void {
+        requestInside('/admin/see');
+        SeenPanels::see('request in run()');
+    }));
     Route::group([Panels::ROUTE => 'customer'], fn () => Route::get('app/outer', function (): void {
         requestInside('/admin/see');
-        SeenPanels::see('request');
+        SeenPanels::see('after a page');
         dispatch(static function (): void {
             requestInside('/app/see');
             SeenPanels::see('job');
         });
         Panels::run('admin', function (): void {
-            requestInside('/app/see');
+            requestInside('/app/inner');
             SeenPanels::see('run');
         });
         SeenPanels::see('request at the end');
     }));
 
     get('/app/outer')->assertOk();
-    expect(array_diff_key(seenPanels(), ['middleware' => 1, 'controller' => 1]))
-        ->toBe(['request' => 'customer', 'job' => 'admin', 'run' => 'admin', 'request at the end' => 'customer']);
+    expect(array_diff_key(seenPanels(), ['middleware' => 1, 'controller' => 1, 'request' => 1]))
+        ->toBe(['after a page' => 'customer', 'job' => 'admin', 'request in run()' => 'customer', 'run' => 'admin', 'request at the end' => 'customer']);
 });
 
 it('runs a callback with another panel, also when it fails', function () {

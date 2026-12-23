@@ -37,15 +37,16 @@ final class Panels
     /** @var array<string, Panel> */
     private array $panels;
 
-    /** The panel of the job or run() going on, for when a request it made inside is over. */
-    private ?Panel $held = null;
+    /** @var WeakMap<Request, Panel> each request's panel now, for when another one that ran inside it is over */
+    private WeakMap $requests;
 
-    /** @var WeakMap<Job, array{Panel, Panel|null}> what each running job took the place of */
+    /** @var WeakMap<Job, Panel> the panel each running job took the place of */
     private WeakMap $jobs;
 
     public function __construct(private readonly Panel $default)
     {
         $this->panels = [$default->getId() => $default];
+        $this->requests = new WeakMap;
         $this->jobs = new WeakMap;
     }
 
@@ -83,28 +84,30 @@ final class Panels
     public static function run(string $id, Closure $callback): mixed
     {
         $panels = app(self::class);
-        $before = $panels->hold(self::get($id));
+        $before = app(Panel::class);
+        $panels->use(self::get($id));
         try {
             return $callback();
         } finally {
-            $panels->release($before);
+            $panels->use($before);
         }
     }
 
     private function listen(): void
     {
         // Before the route's middleware and controller are made, so they get their panel in their constructors.
-        Event::listen(RouteMatched::class, fn (RouteMatched $event) => self::use($this->of($event->route)));
-        // A new request has no route yet. One coming back after another ran inside it (the CMS renders pages that way) has.
-        app()->rebinding('request', fn (mixed $app, Request $request) => self::use($this->held ?? $this->of($request->route())));
+        Event::listen(RouteMatched::class, fn (RouteMatched $event) => $this->use($this->of($event->route)));
+        // A new request, without a route yet, or one coming back after another ran inside it (the CMS renders pages that way).
+        app()->rebinding('request', fn (mixed $app, Request $request) => $this->use($this->requests[$request] ?? $this->default));
 
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
-            $this->jobs[$event->job] = $this->hold($this->default);
+            $this->jobs[$event->job] = app(Panel::class);
+            $this->use($this->default);
         });
         // The last event of every job, also of one that failed.
         Event::listen(JobAttempted::class, function (JobAttempted $event): void {
             if (isset($this->jobs[$event->job])) {
-                $this->release($this->jobs[$event->job]);
+                $this->use($this->jobs[$event->job]);
             }
         });
 
@@ -112,9 +115,9 @@ final class Panels
         app()->when(Impersonation::class)->needs(Panel::class)->give(fn (): Panel => $this->default);
     }
 
-    private function of(mixed $route): Panel
+    private function of(Route $route): Panel
     {
-        $id = $route instanceof Route ? $route->getAction(self::ROUTE) : null;
+        $id = $route->getAction(self::ROUTE);
 
         return match (true) {
             $id === null => $this->default,
@@ -123,24 +126,9 @@ final class Panels
         };
     }
 
-    /** @return array{Panel, Panel|null} what to release() */
-    private function hold(Panel $panel): array
-    {
-        $before = [app(Panel::class), $this->held];
-        self::use($this->held = $panel);
-
-        return $before;
-    }
-
-    /** @param  array{Panel, Panel|null}  $before */
-    private function release(array $before): void
-    {
-        [$panel, $this->held] = $before;
-        self::use($panel);
-    }
-
-    private static function use(Panel $panel): void
+    private function use(Panel $panel): void
     {
         app()->instance(Panel::class, $panel);
+        $this->requests[app(Request::class)] = $panel;
     }
 }
