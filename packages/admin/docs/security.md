@@ -163,8 +163,8 @@ When something may be a break-in, the panel emails super admins, users with the 
 | Someone was given privileged access / A role was given privileged access | A user got the super admin role, a privileged permission or a role that has one (read from the event's `added` list). |
 | One address keeps asking for password resets | `password reset blocked` |
 | A dangerous upload was blocked | `upload blocked` |
-| A new AI access token was created | `token created` |
-| An AI access token was used from a new address | `token used from new IP` |
+| A new AI access token was created | `token created`, not in a [named panel](panel.md#ai-agents-in-a-named-panel) |
+| An AI access token was used from a new address | `token used from new IP`, not in a named panel |
 | Two-factor login was turned off | `two-factor turned off` |
 | The activity log was pruned | `log pruned` |
 | Someone keeps opening pages they may not see | `forbidden` (15) panel pages refused (`page refused`) to one signed-in account within 10 minutes. |

@@ -14,7 +14,7 @@ use Sunrice\Admin\Support\Say;
  *
  * @property int $id
  * @property string $source admin, ai, system or security
- * @property string|null $via the AI access token's name, for "ai"
+ * @property string|null $via the AI access token's name, for "ai"; else a named panel's id, for what was done there (panelId())
  * @property string|null $user_id
  * @property string|null $user_name
  * @property string $action
@@ -54,6 +54,14 @@ class Activity extends Model
         'personal' => 'email address or name',
         'leaked' => 'data leak',
     ];
+
+    /** The id of the named panel it was done in; null for the default one, the console and the queue. */
+    public function panelId(): ?string
+    {
+        $panel = $this->source === 'ai' ? ($this->properties['panel'] ?? null) : ($this->source === 'system' ? null : $this->via);
+
+        return is_string($panel) ? $panel : null;
+    }
 
     /** Whether it is about the account of whoever did it ("Rina logged in"). */
     public function isAboutItsActor(): bool

@@ -14,10 +14,12 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityAlerts;
+use Sunrice\Admin\Support\Say;
 use Sunrice\Admin\Users\Impersonation;
 use WeakMap;
 
@@ -129,6 +131,12 @@ final class Panels
         }
 
         return redirect()->intended(route('sunrice.admin.dashboard'));
+    }
+
+    /** A named panel in plain words: "Customer panel" for "customer", also once that panel is gone. */
+    public static function called(string $id): string
+    {
+        return (string) __(':name panel', ['name' => Say::it(Str::headline($id))]);
     }
 
     /** The current panel when it's a named one, else null. */

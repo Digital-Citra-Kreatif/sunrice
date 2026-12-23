@@ -137,7 +137,7 @@ final class CustomerPanelProvider extends PanelProvider
 
 Without one of them the app doesn't boot (`PanelMisconfigured`).
 
-It starts empty: a dashboard, a 404 page, and the signed-in user's own language and table preferences. Add to it with `resources()` ([below](#resources-in-a-named-panel)), `dashboard()`, `widgets()`, `navigation()`, `routes()`, `share()`, `bundle()`, `commandSearch()` and plugins that use only those. Everything of the staff's stays out, and the app doesn't boot with it there: permissions and roles, users, settings, media, AI access, docs and guides, and edit locks.
+It starts empty: a dashboard, a 404 page, and the signed-in user's own language and table preferences. Add to it with `resources()` ([below](#resources-in-a-named-panel)), `dashboard()`, `widgets()`, `navigation()`, `routes()`, `share()`, `bundle()`, `commandSearch()` and plugins that use only those, and let AI agents in with `aiAccess()` ([below](#ai-agents-in-a-named-panel)). Everything of the staff's stays out, and the app doesn't boot with it there: permissions and roles, users, settings, media, docs and guides, and edit locks.
 
 - **Rights.** Nobody has the default panel's permissions in a named panel, whatever their roles, and super admins have no bypass there: `$user->can('shop.orders.view')` is false. Policies and gates of your own work as everywhere. Guard each page with what it shows: query the signed-in user's own records.
 - **Sign-ins are separate.** Signing in to one panel never opens another, also for someone who is both staff and customer. Logging out of the staff's panel ends the whole session, so both.
@@ -246,6 +246,30 @@ The app doesn't boot with a resource there that:
 To check them, `form()` and `table()` are also made once when the app boots, with nobody signed in: put what depends on the person in closures.
 
 The rest of what you write is yours to narrow: a filter's or a `Select`'s own options, the columns, actions, cards and links, and fields you wrote yourself. In a query put `orWhere()` inside a group, `->where(fn (Builder $query) => $query->where(...)->orWhere(...))`; one beside the person's own condition would undo it, so the page answers with an error instead. `whereRaw('a or b')` isn't noticed: give it its own brackets.
+
+### AI agents in a named panel
+
+A named panel has no AI access until its provider asks for it, and then only the tools it lists:
+
+```php
+return $panel
+    // …
+    ->aiAccess()
+    ->tools(ListSites::class, RenameSite::class)
+    ->aiInstructions('A site belongs to one person. Ask before renaming one.');
+```
+
+This adds its MCP endpoint, `{path}/mcp` (`https://example.com/app/mcp`), and the page **AI access** in its menu, where people create, see and revoke their own tokens for this panel. `sunrice-admin.ai.enabled` turns both off, with the staff's endpoint.
+
+- **A token belongs to the panel it was made in** and works only at that panel's endpoint. Everywhere else it's an unknown token, whoever's it is. `AiToken::issue()` and `CreateAiToken` make one for the current panel.
+- **Every call asks again** whether `access()` lets the person in, their account isn't locked or signed out everywhere since, and the token stands. If not, the very next call is refused. Every refusal is the same `401`, so it doesn't tell why.
+- **Nothing of the staff's is there**: none of their tools, instructions, docs or uploads, and no tools for the panel's resources. The app doesn't boot with a tool the default panel also has. An agent on the server itself (`mcp:start`) works in the staff's panel only.
+- **Your tools are the guard**, as `can()` and `query()` are for a resource: find records through the signed-in person's own query, and answer the same for one that isn't theirs as for one that doesn't exist. `$this->can('sunrice.…')` is false for everyone. Mark a tool that only reads with `#[IsReadOnly]`: a read-only token gets only those.
+- **The activity log** has the token's name in `via`, and the panel in the line's properties (`Activity::panelId()`). The staff's activity page shows both. The person's page on Users says how many tokens they have in each panel, and **Revoke AI tokens**, **Sign out everywhere** and **Lock account** end them all.
+- **Limits** are for each person in each panel, across their tokens there (`ai.requests_per_minute`). A person can make 10 tokens a minute. Refused calls count for the address they come from (`ai.preauth_requests_per_minute`), for each panel.
+- **No emails to the staff** about a token that was created or used from a new address: both are only in the activity log. The other [security alerts](security.md#email-alerts) stay.
+
+See [Tools from plugins and apps](ai.md#tools-from-plugins-and-apps) for writing one.
 
 ## Writing a plugin
 

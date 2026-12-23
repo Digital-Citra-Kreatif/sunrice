@@ -16,6 +16,7 @@ use Sunrice\Admin\Events\ActivityRecorded;
 use Sunrice\Admin\Events\SecurityEventRecorded;
 use Sunrice\Admin\Mail\SecurityAlert;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Support\AppUrl;
 use Sunrice\Admin\Users\PermissionRank;
 use Throwable;
@@ -104,6 +105,10 @@ final class SecurityAlerts
 
     private function check(SecurityEventRecorded $e): void
     {
+        // The people of a named panel make tokens as they like, for services that change address all the time: the activity log has them.
+        if (Panels::named() !== null && in_array($e->action, ['token created', 'token used from new IP'], true)) {
+            return;
+        }
         $account = $e->label ?? 'an unknown account';
         $note = is_string($e->properties['note'] ?? null) ? $e->properties['note'] : '';
         $details = array_filter(['Account' => $e->label, 'IP address' => $e->ip, 'Details' => $note]);

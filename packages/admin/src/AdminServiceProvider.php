@@ -66,6 +66,7 @@ use Sunrice\Admin\Security\SecuritySettings;
 use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\Admin\Support\PackageConfig;
 use Sunrice\Admin\Users\Impersonation;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
@@ -153,16 +154,24 @@ final class AdminServiceProvider extends ServiceProvider
 
         $this->loadMigrationsFrom(dirname(__DIR__).'/database/migrations');
 
-        // Pre-authentication IP rate limit ahead of token lookup, and per-token limit after auth.
+        // Pre-authentication IP rate limit ahead of token lookup, and per-token limit (a named panel's: per person) after auth.
         RateLimiter::for('sunrice-ai-preauth', function (Request $request): Limit {
             $perMinute = config('sunrice-admin.ai.preauth_requests_per_minute', 120);
+            $limit = Limit::perMinute(is_numeric($perMinute) ? (int) $perMinute : 120);
+            $panel = Panels::named()?->getId();
 
-            return Limit::perMinute(is_numeric($perMinute) ? (int) $perMinute : 120)->by((string) $request->ip());
+            // A named panel's agents may all come from a few addresses of an AI service: there only refused calls count, or one person's would use up another's.
+            return $panel === null ? $limit->by((string) $request->ip())
+                : $limit->by("{$panel}|{$request->ip()}")->after(fn (Response $response): bool => $response->getStatusCode() === 401);
         });
         RateLimiter::for('sunrice-ai', function (Request $request): Limit {
             $perMinute = config('sunrice-admin.ai.requests_per_minute', 120);
+            $panel = Panels::named()?->getId();
+            $person = $request->user()?->getAuthIdentifier();
 
-            return Limit::perMinute(is_numeric($perMinute) ? (int) $perMinute : 120)->by(sha1((string) $request->bearerToken()));
+            // In a named panel for the person, who may make as many tokens as they like.
+            return Limit::perMinute(is_numeric($perMinute) ? (int) $perMinute : 120)
+                ->by($panel !== null && is_scalar($person) ? "{$panel}|{$person}" : sha1((string) $request->bearerToken()));
         });
 
         // Super admins may do everything, in the default panel.

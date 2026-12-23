@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 use Sunrice\Admin\Ai\PanelServer;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
+use Sunrice\Admin\Http\Controllers\AiAccessController;
 use Sunrice\Admin\Http\Controllers\AiFileUploadController;
 use Sunrice\Admin\Http\Controllers\Auth\LoginController;
 use Sunrice\Admin\Http\Controllers\BrandingIconController;
@@ -96,11 +97,22 @@ final class PanelRoutes
 
     /**
      * A named panel's routes: its dashboard, the signed-in user's own
-     * preferences, its resources and what the app adds, as "sunrice.{id}.*".
-     * Nothing of the default panel's.
+     * preferences, its AI access when it has it, its resources and what the
+     * app adds, as "sunrice.{id}.*". Nothing of the default panel's.
      */
     public static function registerNamed(Panel $panel): void
     {
+        // Its MCP endpoint: like the default panel's, a bearer token and no session or CSRF.
+        if ($panel->hasAiAccess()) {
+            Route::group([
+                Panels::ROUTE => $panel->getId(),
+                'middleware' => EnsureRouteOfPanel::class,
+                'prefix' => $panel->getPath(),
+            ], fn () => Mcp::web('mcp', PanelServer::class)
+                ->middleware(['throttle:sunrice-ai-preauth', AuthenticateAiToken::class, 'throttle:sunrice-ai'])
+                ->name("sunrice.{$panel->getId()}.ai.mcp"));
+        }
+
         Route::group([
             Panels::ROUTE => $panel->getId(),
             'middleware' => [EnsureRouteOfPanel::class, ...self::middleware($panel), Authenticate::class, EnsureAccountActive::class, EnsureCanAccessPanel::class],
@@ -109,6 +121,11 @@ final class PanelRoutes
         ], function () use ($panel): void {
             Route::get('/', $panel->getDashboard())->name('dashboard');
             require dirname(__DIR__).'/routes/preferences.php';
+            if ($panel->hasAiAccess()) {
+                Route::get('ai', [AiAccessController::class, 'index'])->name('ai.index');
+                Route::post('ai/tokens', [AiAccessController::class, 'store'])->name('ai.tokens.store');
+                Route::delete('ai/tokens/{token}', [AiAccessController::class, 'destroy'])->name('ai.tokens.destroy')->whereNumber('token');
+            }
             foreach ($panel->getResources() as $resource) {
                 self::resource($resource);
             }
