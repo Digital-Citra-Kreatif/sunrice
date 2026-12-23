@@ -13,6 +13,7 @@ use Sunrice\Admin\Actions\Resources\SaveRecord as SaveRecordAction;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Resources\Forms\Password;
 use Sunrice\Admin\Resources\Forms\Secret;
+use Sunrice\Admin\Resources\RegisteredResource;
 
 #[Description('Create a record (no "id") or change one: "values" holds only the fields to set; the others keep their values. Validated like the screen; use get_record first for the fields. Passwords can\'t be set.')]
 final class SaveRecord extends ResourceTool
@@ -25,6 +26,12 @@ final class SaveRecord extends ResourceTool
         if ($resource instanceof Response) {
             return $resource;
         }
+
+        return $resource->attempt(fn (): Response => $this->save($request, $resource));
+    }
+
+    private function save(Request $request, RegisteredResource $resource): Response
+    {
         $user = $this->user();
         $id = $request->get('id');
         $record = $id === null ? $resource->class::newRecord() : $this->findRecord($resource, $id);

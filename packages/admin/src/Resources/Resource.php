@@ -185,6 +185,24 @@ abstract class Resource
     }
 
     /**
+     * How many times a save, delete, restore or action is tried when the
+     * database undoes it for a deadlock: once, or more for a resource whose
+     * writes lock rows (counting what's left before taking one).
+     *
+     * Each try starts from the record as it is then and writes in a
+     * transaction of its own. It runs validateRecord() again, which may only
+     * check, and the fields' and the model's hooks and the action's handler,
+     * which may only write to the model's database: leave mail, uploads, calls and
+     * jobs to `DB::afterCommit()` (or an event that is dispatched after
+     * commit), which runs once, after the try that was kept. The panel's
+     * activity lines are.
+     */
+    public static function writeAttempts(): int
+    {
+        return 1;
+    }
+
+    /**
      * Additional validation before saving `$record` (`'create'` or `'edit'`).
      *
      * @param  array<mixed>  $input

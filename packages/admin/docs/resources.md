@@ -241,6 +241,23 @@ Override `validateRecord(Model $record, array $input, string $operation): void` 
 
 **Only fields in the form are written.** Anything else a request sends (an `id`, a timestamp, an attribute that isn't on the form) is ignored, so the model doesn't need `$fillable` for the panel.
 
+## Trying again after a deadlock
+
+When two people save at the same instant and each waits for the other's locks, the database undoes one of them, whose save then fails with an error. A resource whose writes lock rows, such as one that counts what's left before taking one, can ask for more tries:
+
+```php
+public static function writeAttempts(): int
+{
+    return 3; // 1 by default
+}
+```
+
+It's for saving, deleting, restoring and actions, on the screens and through AI access. Each try is a transaction of its own and starts from the record as it is then: found or made, checked and validated again. A stale editor is refused as always.
+
+Fields' `saveUsing()`, model events and an action's handler run in every try, so with more than one they may only write to the model's database. So does `validateRecord()`, before the transaction: it may only check. Leave mail, uploads, jobs and calls to other services to `DB::afterCommit()`, or to an event that implements `ShouldDispatchAfterCommit`: those run once, for the try that was kept. So do the activity log's lines. Existing resources may do such things right away, which is why it's off unless a resource asks for it. Don't catch the database's exception in a hook: the panel wouldn't know the write was undone.
+
+There's no other try inside a transaction of your own around it, which the database undoes as a whole.
+
 ## Cards beside the form
 
 `aside(Model $record, Authorizable $user)` returns read-only cards shown beside a record's edit form (not on the create form), for whoever may update it: its status, history, related records. Nothing by default. It runs once per edit page, so load what the cards need there, without a query per item. The Users screen shows its Security card this way.

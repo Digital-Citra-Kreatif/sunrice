@@ -29,6 +29,12 @@ final class DeleteRecord extends ResourceTool
         if ($resource instanceof Response) {
             return $resource;
         }
+
+        return $resource->attempt(fn (): Response => $this->delete($request, $resource));
+    }
+
+    private function delete(Request $request, RegisteredResource $resource): Response
+    {
         $user = $this->user();
         if ($user === null || ! $resource->allows($user, 'delete')) {
             return $this->denied('delete this record');
@@ -46,12 +52,12 @@ final class DeleteRecord extends ResourceTool
         $title = $resource->class::title($record);
         try {
             // A resource may delete its own way: what isn't in the trash afterwards is put back.
-            DB::transaction(function () use ($resource, $record): void {
+            $resource->write(fn () => DB::transaction(function () use ($resource, $record): void {
                 $resource->class::deleteRecord($record);
                 if (! self::trashed($resource, $record)) {
                     throw new ActionFailed(self::NEVER_DELETE.' '.self::BY_A_PERSON);
                 }
-            });
+            }));
         } catch (ActionFailed $failed) {
             return Response::error($failed->getMessage());
         }

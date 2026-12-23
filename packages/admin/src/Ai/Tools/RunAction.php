@@ -10,6 +10,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Sunrice\Admin\Activity\ActivityLog;
+use Sunrice\Admin\Resources\RegisteredResource;
 use Sunrice\Admin\Resources\Tables\Action;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
 
@@ -40,6 +41,13 @@ final class RunAction extends ResourceTool
         if ($action === null || $action->isUrl()) {
             return Response::error("This resource has no action \"{$key}\" to run.");
         }
+
+        return $resource->attempt(fn (): Response => $this->run($resource, $action, $ids));
+    }
+
+    /** @param  array<mixed>  $ids */
+    private function run(RegisteredResource $resource, Action $action, array $ids): Response
+    {
         $records = $resource->class::query()->whereKey(array_filter($ids, fn (mixed $id) => is_int($id) || is_string($id)))->get();
         $user = $this->user();
         foreach ($records as $record) {
@@ -52,7 +60,7 @@ final class RunAction extends ResourceTool
         }
 
         try {
-            $messages = $action->isBulk ? [$action->run($records)] : $records->map(fn (Model $record) => $action->run($record))->all();
+            $messages = $resource->write(fn (): array => $action->isBulk ? [$action->run($records)] : $records->map(fn (Model $record) => $action->run($record))->all());
         } catch (ActionFailed $failed) {
             return Response::error($failed->getMessage());
         }

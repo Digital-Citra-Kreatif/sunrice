@@ -6,12 +6,16 @@ namespace Sunrice\Admin\Resources;
 
 use Closure;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Tables\Table;
+use Throwable;
 
 /**
  * A resource on a panel, with its permission prefix (none in a named
@@ -21,6 +25,11 @@ use Sunrice\Admin\Resources\Tables\Table;
  */
 final class RegisteredResource
 {
+    use DetectsConcurrencyErrors;
+
+    /** In attempt(): whether what this try wrote is in the database for good. */
+    private ?bool $written = null;
+
     private ?Form $form = null;
 
     private ?Table $table = null;
@@ -95,6 +104,75 @@ final class RegisteredResource
     public function softDeletes(): bool
     {
         return in_array(SoftDeletes::class, class_uses_recursive($this->class::model()), true);
+    }
+
+    /**
+     * Something that writes, tried again when the database undid it for a
+     * deadlock: up to Resource::writeAttempts() times. `$try` finds or makes
+     * its record itself, as the one from an undone try says it was saved,
+     * and writes in write(). Once that is committed there's no other try,
+     * whatever fails after it, nor inside someone else's transaction, which
+     * is undone as a whole.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $try
+     * @return T
+     */
+    public function attempt(Closure $try): mixed
+    {
+        $attempts = $this->blankModel()->getConnection()->transactionLevel() === 0 ? $this->class::writeAttempts() : 1;
+        if ($attempts <= 1) {
+            return $try();
+        }
+
+        return app(ActivityLog::class)->afterCommit(function () use ($try, $attempts): mixed {
+            try {
+                for ($attempt = 1; ; $attempt++) {
+                    $this->written = false;
+                    try {
+                        return $try();
+                    } catch (Throwable $e) {
+                        if ($attempt >= $attempts || ! $this->undone($e)) {
+                            throw $e;
+                        }
+                    }
+                }
+            } finally {
+                $this->written = null;
+            }
+        });
+    }
+
+    /** Whether a try left nothing behind, and may do better again. */
+    private function undone(Throwable $e): bool
+    {
+        return $this->written === false && $this->causedByConcurrencyError($e);
+    }
+
+    /**
+     * What a try writes: all of it or nothing, when there may be another
+     * try. Otherwise as it comes.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    public function write(Closure $write): mixed
+    {
+        if ($this->written === null) {
+            return $write();
+        }
+
+        return $this->blankModel()->getConnection()->transaction(function (Connection $connection) use ($write): mixed {
+            // In a transaction of its own, the first to end: its callback runs before any of $write's, which may fail.
+            $connection->transaction(fn () => $connection->afterCommit(function (): void {
+                $this->written = true;
+            }));
+
+            return $write();
+        });
     }
 
     public function form(): Form

@@ -30,7 +30,7 @@ final class SaveRecord
      */
     public function updateFromEditor(RegisteredResource $resource, Model $record, array $input, string $version, Closure $reloadAuthorized): array
     {
-        $saved = $record->getConnection()->transaction(function () use ($resource, $record, $input, $version, $reloadAuthorized): ?array {
+        $saved = $resource->write(fn (): ?array => $record->getConnection()->transaction(function () use ($resource, $record, $input, $version, $reloadAuthorized): ?array {
             // Lock just the model row, so a resource's custom query can still use joins.
             $locked = $record->newModelQuery()->whereKey($record->getKey())->lockForUpdate()
                 ->toBase()->first([$record->getQualifiedKeyName()]);
@@ -45,7 +45,7 @@ final class SaveRecord
             }
 
             return [$current, $this->handle($resource, $current, $input, 'edit')];
-        });
+        }));
         if ($saved === null) {
             throw ValidationException::withMessages([
                 EditVersion::HEADER => __('This record changed after you opened it. Copy your edits before reloading to see the saved record.'),
@@ -92,7 +92,7 @@ final class SaveRecord
         // Only declared fields are written, whatever else the request sends.
         $present = array_values(array_filter($fields, fn (Field $field) => array_key_exists($field->name, $validated) || $field instanceof Toggle));
         $before = $record->exists ? array_map(fn (Field $field) => json_encode($field->formValue($record)), $present) : [];
-        $record->getConnection()->transaction(function () use ($record, $present, $validated): void {
+        $resource->write(fn () => $record->getConnection()->transaction(function () use ($record, $present, $validated): void {
             foreach ($present as $field) {
                 if (! $field->isSavedAfterRecord()) {
                     $field->fill($record, $validated[$field->name] ?? null);
@@ -104,7 +104,7 @@ final class SaveRecord
                     $field->saveAfterRecord($record, $validated[$field->name] ?? null);
                 }
             }
-        });
+        }));
 
         // Values aren't logged, only which fields changed; a new password or
         // secret counts as a change.
