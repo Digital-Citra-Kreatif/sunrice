@@ -6,14 +6,16 @@ namespace Sunrice\Admin\Resources;
 
 use Closure;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Tables\Table;
 
 /**
- * A resource on the panel, with its permission prefix, and its form and
- * table built once per request.
+ * A resource on a panel, with its permission prefix (none in a named
+ * panel: NamedPanelRules), and its form and table built once per request.
  *
  * @internal
  */
@@ -29,7 +31,18 @@ final class RegisteredResource
      * @param  class-string<\Sunrice\Admin\Resources\Resource>  $class
      * @param  string|null  $path  its address under the panel: a plugin's under the plugin's id ("cms/forms"), the app's at its key
      */
-    public function __construct(public readonly string $class, public readonly string $permissionPrefix, private readonly ?string $path = null) {}
+    public function __construct(
+        public readonly string $class,
+        public readonly ?string $permissionPrefix,
+        private readonly ?string $path = null,
+        private readonly string $panel = Panel::DEFAULT,
+    ) {}
+
+    /** Whether it's in a named panel. */
+    private function isNamed(): bool
+    {
+        return $this->panel !== Panel::DEFAULT;
+    }
 
     /** Its address under the panel: "products", or "shop/products" for a plugin's. */
     public function path(): string
@@ -48,10 +61,10 @@ final class RegisteredResource
         return str_replace('/', '.', $this->path());
     }
 
-    /** The full name of one of its routes: "sunrice.admin.shop.products.edit". */
+    /** The full name of one of its routes: "sunrice.admin.shop.products.edit", with the id of its panel. */
     public function routeName(string $action): string
     {
-        return "sunrice.admin.{$this->routeArea()}.{$action}";
+        return "sunrice.{$this->panel}.{$this->routeArea()}.{$action}";
     }
 
     /** The attribute in its records' addresses: Resource::recordKey(), else the primary key. */
@@ -86,12 +99,39 @@ final class RegisteredResource
 
     public function form(): Form
     {
-        return $this->form ??= $this->class::form(new Form);
+        return $this->form ??= $this->isNamed() ? NamedPanelRules::form($this->class, $this->class::form(new Form)) : $this->class::form(new Form);
     }
 
     public function table(): Table
     {
-        return $this->table ??= $this->class::table(new Table);
+        return $this->table ??= $this->isNamed() ? NamedPanelRules::table($this->class, $this->class::table(new Table)) : $this->class::table(new Table);
+    }
+
+    /** @return Builder<Model> Resource::query() */
+    public function query(): Builder
+    {
+        return $this->narrow($this->class::query());
+    }
+
+    /**
+     * Its records after more was asked of them (a filter's own query).
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public function narrow(Builder $query): Builder
+    {
+        return $this->isNamed() ? NamedPanelRules::narrow($query, "The records of {$this->class}") : $query;
+    }
+
+    /**
+     * Whether a record query() gave may be shown at all. In a named panel
+     * one that may not is as if it weren't there; in the default panel
+     * each screen asks for the ability it needs.
+     */
+    public function shows(Authorizable $user, Model $record): bool
+    {
+        return ! $this->isNamed() || $this->allows($user, 'view', $record);
     }
 
     public function gate(): ResourceGate

@@ -81,6 +81,11 @@ final class RichText extends Field
         return $html === '' ? '' : RichTextLinkAttributes::secure(self::sanitizer()->sanitize($html));
     }
 
+    public function guardForNamedPanel(): ?string
+    {
+        return $this->images ? 'offers images from the media library, which is the staff\'s: give it ->images(false)' : parent::guardForNamedPanel();
+    }
+
     protected function props(): array
     {
         return [

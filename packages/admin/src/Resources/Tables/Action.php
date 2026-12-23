@@ -259,6 +259,16 @@ final class Action
         return $this;
     }
 
+    /**
+     * @internal
+     *
+     * @return list<Field>
+     */
+    public function getFields(): array
+    {
+        return $this->fields;
+    }
+
     /** @param Closure(Model, array<string, mixed>): mixed|Closure(Collection<int, Model>, array<string, mixed>): mixed $handler */
     public function handle(Closure $handler): self
     {

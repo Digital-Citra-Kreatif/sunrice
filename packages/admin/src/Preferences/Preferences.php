@@ -7,6 +7,7 @@ namespace Sunrice\Admin\Preferences;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Sunrice\Admin\Panels;
 
 /**
  * Each user's own choices in the panel, kept by key as JSON (a table's
@@ -19,7 +20,8 @@ use InvalidArgumentException;
  * The browser reads and writes them through `GET`/`PUT admin/preferences/{key}`
  * (`useTablePreferences()` in `@imajiner/admin-sdk/ui`). Keys are letters,
  * digits, dots, dashes and underscores (`KEY_PATTERN`); prefix yours with
- * your plugin's id. A value is at most `MAX_BYTES` of JSON.
+ * your plugin's id. A value is at most `MAX_BYTES` of JSON. In a named
+ * panel they're that panel's: the same key in another one is another value.
  *
  * @api
  */
@@ -30,6 +32,9 @@ final class Preferences
     public const MAX_BYTES = 8192;
 
     public const MAX_KEYS = 100;
+
+    /** As long as the column, with the panel's id. */
+    private const MAX_KEY = 100;
 
     private const TABLE = 'sunrice_user_preferences';
 
@@ -59,8 +64,13 @@ final class Preferences
         }
         $userId = self::id($user);
         $validKey = self::key($key);
+        if (strlen($validKey) > self::MAX_KEY) {
+            throw new InvalidArgumentException("The preference key \"{$key}\" is too long.");
+        }
         $exists = DB::table(self::TABLE)->where('user_id', $userId)->where('key', $validKey)->exists();
-        if (! $exists && DB::table(self::TABLE)->where('user_id', $userId)->count() >= self::MAX_KEYS) {
+        $own = self::panel();
+        $kept = DB::table(self::TABLE)->where('user_id', $userId)->where('key', $own === '' ? 'not like' : 'like', $own === '' ? '%:%' : "{$own}%");
+        if (! $exists && $kept->count() >= self::MAX_KEYS) {
             throw new InvalidArgumentException('A user can keep at most '.self::MAX_KEYS.' preferences.');
         }
         $now = now();
@@ -109,7 +119,15 @@ final class Preferences
             throw new InvalidArgumentException("\"{$key}\" isn't a preference key: letters, digits, dots, dashes and underscores.");
         }
 
-        return $key;
+        return self::panel().$key;
+    }
+
+    /** What a named panel's keys start with, as they're stored: a key itself has no colon. */
+    private static function panel(): string
+    {
+        $panel = Panels::named();
+
+        return $panel === null ? '' : $panel->getId().':';
     }
 
     private static function id(Authenticatable $user): string

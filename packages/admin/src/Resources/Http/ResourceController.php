@@ -10,6 +10,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +39,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * The screens of every resource: the list, the forms, delete, actions and
  * CSV export. Each route carries its resource's key; every request is
- * authorized against the resource (its policy or permissions).
+ * authorized against the resource (its policy or permissions; in a named
+ * panel its can() alone, and a record that one may not view is not found).
  *
  * @internal
  */
@@ -62,6 +64,9 @@ final class ResourceController
 
         $rows = [];
         foreach ($page->items() as $record) {
+            if (! $resource->shows($user, $record)) {
+                continue;
+            }
             $cells = [];
             foreach ($table->getColumns() as $column) {
                 $cells[$column->name] = $column->value($record);
@@ -161,7 +166,7 @@ final class ResourceController
         $resource = $this->resource($request);
         $this->authorizeBeforeLookup($request, $resource, 'update');
         $model = $this->findOrById($resource, $record);
-        if ($model === null) {
+        if ($model === null || ! $resource->shows($this->user(), $model)) {
             abort(404);
         }
         $this->authorize($request, $resource, 'update', $model);
@@ -256,7 +261,7 @@ final class ResourceController
         $definition = $action === 'delete' ? $this->customAction($resource, 'delete', bulk: true) : $this->findAction($resource, $action, bulk: true);
         $ability = $definition?->getAbility() ?? 'delete';
         abort_unless($resource->allows($user, $ability), 403);
-        $records = $this->query($resource, $definition?->isForTrashed() ?? false)->whereKey($ids)->get();
+        $records = $this->query($resource, $definition?->isForTrashed() ?? false)->whereKey($ids)->get()->filter(fn (Model $record): bool => $resource->shows($user, $record))->values();
         if ($definition?->isForTrashed() === true) {
             $records = $records->filter(fn (Model $record): bool => $definition->isVisibleFor($record))->values();
         }
@@ -322,7 +327,7 @@ final class ResourceController
         abort_unless($resource->softDeletes(), 404);
         abort_unless($resource->allows($user, 'delete'), 403);
         $ids = array_values(array_filter((array) $request->input('ids'), fn (mixed $id) => is_int($id) || is_string($id)));
-        $records = $this->query($resource, true)->whereKey($ids)->get()->filter(fn (Model $record): bool => self::inTrash($record))->values();
+        $records = $this->query($resource, true)->whereKey($ids)->get()->filter(fn (Model $record): bool => self::inTrash($record) && $resource->shows($user, $record))->values();
         foreach ($records as $record) {
             abort_unless($resource->allows($user, 'delete', $record), 403);
         }
@@ -349,17 +354,18 @@ final class ResourceController
         $columns = $resource->table()->getColumns();
         $query = (new ListQuery($resource, $request, allowTrashed: $resource->allows($user, 'delete')))->builder();
         // Exports can carry personal data out of the panel.
-        $user = $request->user();
         app(SecurityLog::class)->record('exported', $user instanceof Model ? $user : null, null, ['note' => $resource->class::label().' (CSV)']);
 
-        return response()->streamDownload(function () use ($columns, $query): void {
+        return response()->streamDownload(function () use ($resource, $user, $columns, $query): void {
             $out = fopen('php://output', 'w');
             if ($out === false) {
                 return;
             }
             Csv::write($out, array_map(fn (Column $column): string => $column->toArray()['label'], $columns));
             foreach ($query->lazy(500) as $record) {
-                Csv::write($out, array_map(fn (Column $column) => $column->value($record), $columns));
+                if ($resource->shows($user, $record)) {
+                    Csv::write($out, array_map(fn (Column $column) => $column->value($record), $columns));
+                }
             }
             fclose($out);
         }, $resource->key().'-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -434,8 +440,12 @@ final class ResourceController
     private function find(RegisteredResource $resource, string $id, bool $trashed = false): Model
     {
         $query = $this->query($resource, $trashed);
+        $model = $query->where($query->qualifyColumn($resource->recordKey()), $id)->firstOrFail();
+        if (! $resource->shows($this->user(), $model)) {
+            throw (new ModelNotFoundException)->setModel($model::class); // What firstOrFail() says.
+        }
 
-        return $query->where($query->qualifyColumn($resource->recordKey()), $id)->firstOrFail();
+        return $model;
     }
 
     private static function inTrash(Model $record): bool
@@ -474,7 +484,7 @@ final class ResourceController
      */
     private function query(RegisteredResource $resource, bool $trashed): Builder
     {
-        $query = $resource->class::query();
+        $query = $resource->query();
 
         return $trashed ? $query->withoutGlobalScope(SoftDeletingScope::class) : $query;
     }

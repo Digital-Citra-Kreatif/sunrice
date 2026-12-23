@@ -664,7 +664,8 @@ final class Panel
      * routes under the panel ("/admin/products") and four permissions (a
      * fifth, ".export", when its table is exportable), prefixed with the
      * registering plugin's id ("shop.products.view") or, when the app
-     * registers it, the resource's key ("products.view").
+     * registers it, the resource's key ("products.view"). A named panel's
+     * have no permissions: their can() and query() decide (Resource).
      *
      * @param  class-string<Resources\Resource>  ...$classes
      */
@@ -1248,7 +1249,6 @@ final class Panel
             throw new PanelMisconfigured("The panel \"{$this->id}\" doesn't say who may open it and where they sign in: give it ->access(fn (User \$user): bool => ...) and ->signIn(fn (string \$returnTo) => redirect(...)).");
         }
         $staff = array_keys(array_filter([
-            'resources()' => $this->resources,
             'permissions()' => [...$this->permissions, ...$this->permissionResolvers],
             'defaultRole()' => $this->defaultRoles,
             'privilegedPermissions()' => $this->privilegedPermissions,
@@ -1739,8 +1739,15 @@ final class Panel
             throw new PanelMisconfigured("Two resources have the key \"{$key}\": {$this->resources[$key]->class} and {$class}{$this->owner()}.");
         }
 
-        $resource = new RegisteredResource($class, $prefix, $path);
+        $resource = new RegisteredResource($class, $this->isDefault() ? $prefix : null, $path, $this->id);
         $this->resources[$key] = $resource;
+        $this->navigation(
+            NavigationItem::make("resources.{$key}")->label($class::navigationLabel())->url($resource->path())->icon($class::navigationIcon())
+                ->group($class::navigationGroup())->sort($class::navigationSort())->visible($resource->visibleTo()),
+        );
+        if (! $this->isDefault()) {
+            return;
+        }
 
         $label = $class::label();
         $this->permissions(
@@ -1754,10 +1761,6 @@ final class Panel
         $this->permissionResolvers[] = ['owner' => $this->registering?->id(), 'resolve' => fn (): array => $resource->table()->isExportable()
             ? [Permission::make("{$prefix}.export", 'Export :label', $label, ['label' => $label])]
             : []];
-        $this->navigation(
-            NavigationItem::make("resources.{$key}")->label($class::navigationLabel())->url($resource->path())->icon($class::navigationIcon())
-                ->group($class::navigationGroup())->sort($class::navigationSort())->visible($resource->visibleTo()),
-        );
     }
 
     private function validate(): void

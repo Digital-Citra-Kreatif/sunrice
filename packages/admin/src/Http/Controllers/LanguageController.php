@@ -25,6 +25,6 @@ final class LanguageController
         $locale = $set->handle($user, $request->input('locale'));
         $request->session()->put(PanelLocale::sessionKey($user), $locale);
 
-        return back()->withCookie(cookie()->forever(PanelLocale::COOKIE, $locale));
+        return back()->withCookie(cookie()->forever(PanelLocale::cookie(), $locale));
     }
 }

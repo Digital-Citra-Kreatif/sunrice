@@ -92,14 +92,18 @@ final class BelongsToManySelect extends RelationSelect
     {
         $ids = array_values(is_array($value) ? $value : []);
         $relation = $this->relation($record);
+        $hidden = $this->hidden($record, $relation->allRelatedIds()->all());
         if ($this->orderColumn === null) {
-            $relation->sync($ids);
+            $relation->sync([...$ids, ...$hidden]);
         } else {
             $rows = [];
             foreach ($ids as $position => $id) {
                 if (is_int($id) || is_string($id)) {
                     $rows[$id] = [$this->orderColumn => $position];
                 }
+            }
+            foreach ($hidden as $id) {
+                $rows[$id] = []; // As it was.
             }
             $relation->sync($rows);
         }
@@ -116,6 +120,9 @@ final class BelongsToManySelect extends RelationSelect
             ? $relation->orderBy($relation->getRelated()->qualifyColumn($relation->getRelated()->getKeyName()))
             : $relation->orderByPivot($this->orderColumn);
 
-        return array_values($relation->get()->map(fn (Model $related): array => $this->option($related))->all());
+        $chosen = $relation->get();
+        $hidden = $this->hidden($record, $chosen->modelKeys());
+
+        return array_values($chosen->reject(fn (Model $related): bool => in_array($related->getKey(), $hidden, true))->map(fn (Model $related): array => $this->option($related))->all());
     }
 }

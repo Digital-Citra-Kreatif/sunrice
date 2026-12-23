@@ -102,6 +102,11 @@ final class MediaPicker extends Field
         return is_array($value) ? array_values(array_map('intval', array_filter($value, 'is_numeric'))) : [];
     }
 
+    public function guardForNamedPanel(): string
+    {
+        return 'shows the media library, which is the staff\'s';
+    }
+
     protected function props(): array
     {
         return ['multiple' => $this->multiple, 'max' => $this->max, 'types' => $this->types];
