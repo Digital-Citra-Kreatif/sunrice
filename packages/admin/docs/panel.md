@@ -139,6 +139,8 @@ It starts empty: a dashboard, a 404 page, and the signed-in user's own language 
 - **Which panel is `app(Panel::class)`?** On a named panel's pages, that one. Everywhere else, also in queued jobs, commands and the site's own pages, the default one.
 - **The activity log** has what people change there, with the panel's id in `via`.
 
+Not there yet: **Your account** and **Log out** in the sidebar don't lead to the app's own pages in a named panel, and its name and icon are still Settings → Branding's. Give people a link to sign out with `navigation()` or a page of your own.
+
 After removing a named panel, run `php artisan route:clear` or `route:cache`. Its addresses left in an old route cache answer 404.
 
 ## Writing a plugin
