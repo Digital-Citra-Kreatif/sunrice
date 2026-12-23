@@ -152,7 +152,7 @@ function siteNames(string $query = ''): array
 function whatItSays(TestResponse $response, int|string $id): array
 {
     $says = [$response->getStatusCode(), $response->headers->get('Location'), session('error'), session('success'), session('errors')?->getMessages(),
-        str_replace("/{$id}", '/{id}', (string) preg_replace(['/,\s*"trace".*$/s', '/nonce="[^"]+"/'], '', (string) $response->getContent()))];
+        preg_replace(['/,\s*"trace".*$/s', '/nonce="[^"]+"/', "#sites\\\\?/\K{$id}\\b#"], ['', '', '{id}'], (string) $response->getContent())];
     asANewRequest();
 
     return $says;
