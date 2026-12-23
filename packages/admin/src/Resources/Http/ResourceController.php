@@ -153,8 +153,12 @@ final class ResourceController
         $resource = $this->resource($request);
         $this->authorize($request, $resource, 'create');
 
-        $record = $resource->class::newRecord();
-        app(SaveRecord::class)->handle($resource, $record, $request->all(), 'create');
+        $record = $resource->attempt(function () use ($resource, $request): Model {
+            $record = $resource->class::newRecord();
+            app(SaveRecord::class)->handle($resource, $record, $request->all(), 'create');
+
+            return $record;
+        });
         $this->activity->record('created', $resource->key(), $record, $resource->class::title($record));
 
         return redirect()->route($resource->routeName('edit'), $resource->recordKeyOf($record))
@@ -182,21 +186,22 @@ final class ResourceController
     {
         $resource = $this->resource($request);
         $this->authorizeBeforeLookup($request, $resource, 'update');
-        $model = $this->find($resource, $record);
-        $this->authorize($request, $resource, 'update', $model);
+        $find = function () use ($request, $resource, $record): Model {
+            $model = $this->find($resource, $record);
+            $this->authorize($request, $resource, 'update', $model);
+
+            return $model;
+        };
 
         $save = app(SaveRecord::class);
         $version = $request->headers->get(EditVersion::HEADER);
-        if ($version === null) {
-            $changed = $save->handle($resource, $model, $request->all(), 'edit');
-        } else {
-            [$model, $changed] = $save->updateFromEditor($resource, $model, $request->all(), $version, function () use ($request, $resource, $record): Model {
-                $current = $this->find($resource, $record);
-                $this->authorize($request, $resource, 'update', $current);
+        [$model, $changed] = $resource->attempt(function () use ($find, $save, $version, $resource, $request): array {
+            $model = $find();
 
-                return $current;
-            });
-        }
+            return $version === null
+                ? [$model, $save->handle($resource, $model, $request->all(), 'edit')]
+                : $save->updateFromEditor($resource, $model, $request->all(), $version, $find);
+        });
         $this->activity->updated($resource->key(), $model, $resource->class::title($model), $changed);
 
         return back()->with('success', __(':label saved.', ['label' => Say::it($resource->class::singularLabel())]));
@@ -206,11 +211,15 @@ final class ResourceController
     {
         $resource = $this->resource($request);
         $this->authorizeBeforeLookup($request, $resource, 'delete');
-        $model = $this->find($resource, $record);
-        $this->authorize($request, $resource, 'delete', $model);
 
         try {
-            $resource->class::deleteRecord($model);
+            $model = $resource->attempt(function () use ($request, $resource, $record): Model {
+                $model = $this->find($resource, $record);
+                $this->authorize($request, $resource, 'delete', $model);
+                $resource->write(fn () => $resource->class::deleteRecord($model));
+
+                return $model;
+            });
         } catch (ActionFailed $failed) {
             return back()->with('error', $failed->getMessage());
         }
@@ -226,19 +235,24 @@ final class ResourceController
         $definition = $this->findAction($resource, $action, bulk: false);
         abort_if($definition->isUrl(), 404);
         $this->authorizeBeforeLookup($request, $resource, $definition->getAbility());
-        $model = $this->find($resource, $record, $definition->isForTrashed());
-        $user = $this->authorize($request, $resource, $definition->getAbility(), $model);
-        abort_unless($definition->isVisibleFor($model) && $definition->allows($user, $model), 403);
 
-        $editPage = route($resource->routeName('edit'), $resource->recordKeyOf($model));
-        $response = $this->run(function () use ($definition, $model, $resource, $request): ?string {
-            $message = $definition->run($model, $request->all());
+        $key = $editPage = null;
+        $response = $this->run(function () use ($definition, $resource, $request, $record, &$key, &$editPage): ?string {
+            [$model, $message] = $resource->attempt(function () use ($definition, $resource, $request, $record, &$key, &$editPage): array {
+                $model = $this->find($resource, $record, $definition->isForTrashed());
+                $user = $this->authorize($request, $resource, $definition->getAbility(), $model);
+                abort_unless($definition->isVisibleFor($model) && $definition->allows($user, $model), 403);
+                $key = $model->getKey();
+                $editPage = route($resource->routeName('edit'), $resource->recordKeyOf($model));
+
+                return [$model, $resource->write(fn (): ?string => $definition->run($model, $request->all()))];
+            });
             $this->activity->record($definition->key === 'delete' ? 'deleted' : $definition->key, $resource->key(), $model, $resource->class::title($model));
 
             return $message;
         });
         // Run from the edit page of a record that is gone now (a Delete): back to the list.
-        if (url()->previous() === $editPage && ! $this->query($resource, false)->whereKey($model->getKey())->exists()) {
+        if (url()->previous() === $editPage && ! $this->query($resource, false)->whereKey($key)->exists()) {
             return redirect()->route($resource->routeName('index')); // the message is flashed already
         }
 
@@ -261,31 +275,30 @@ final class ResourceController
         $definition = $action === 'delete' ? $this->customAction($resource, 'delete', bulk: true) : $this->findAction($resource, $action, bulk: true);
         $ability = $definition?->getAbility() ?? 'delete';
         abort_unless($resource->allows($user, $ability), 403);
-        $records = $this->query($resource, $definition?->isForTrashed() ?? false)->whereKey($ids)->get()->filter(fn (Model $record): bool => $resource->shows($user, $record))->values();
-        if ($definition?->isForTrashed() === true) {
-            $records = $records->filter(fn (Model $record): bool => $definition->isVisibleFor($record))->values();
-        }
-        foreach ($records as $record) {
-            abort_unless($resource->allows($user, $ability, $record) && ($definition === null || $definition->allows($user, $record)), 403);
-        }
-        if ($records->isEmpty()) {
-            return back()->with('error', __('Nothing was changed.'));
-        }
 
-        if ($definition === null) {
-            try {
-                DB::transaction(fn () => $records->each(fn (Model $record) => $resource->class::deleteRecord($record)));
-            } catch (ActionFailed $failed) {
-                return back()->with('error', $failed->getMessage());
-            }
-            $records->each(fn (Model $record) => $this->activity->record('deleted', $resource->key(), $record, $resource->class::title($record)));
+        return $this->run(function () use ($request, $resource, $user, $ids, $definition, $ability): ?string {
+            [$records, $message] = $resource->attempt(function () use ($request, $resource, $user, $ids, $definition, $ability): array {
+                $records = $this->query($resource, $definition?->isForTrashed() ?? false)->whereKey($ids)->get()->filter(fn (Model $record): bool => $resource->shows($user, $record))->values();
+                if ($definition?->isForTrashed() === true) {
+                    $records = $records->filter(fn (Model $record): bool => $definition->isVisibleFor($record))->values();
+                }
+                foreach ($records as $record) {
+                    abort_unless($resource->allows($user, $ability, $record) && ($definition === null || $definition->allows($user, $record)), 403);
+                }
+                if ($records->isEmpty()) {
+                    throw new ActionFailed(__('Nothing was changed.'));
+                }
 
-            return back()->with('success', __(':count deleted.', ['count' => $records->count()]));
-        }
+                return [$records, $resource->write(fn (): ?string => $definition === null
+                    ? DB::transaction(function () use ($resource, $records): string {
+                        $records->each(fn (Model $record) => $resource->class::deleteRecord($record));
 
-        return $this->run(function () use ($definition, $records, $resource, $request): ?string {
-            $message = $definition->run($records, $request->all());
-            $records->each(fn (Model $record) => $this->activity->record($definition->key === 'delete' ? 'deleted' : $definition->key, $resource->key(), $record, $resource->class::title($record)));
+                        return __(':count deleted.', ['count' => $records->count()]);
+                    })
+                    : $definition->run($records, $request->all()))];
+            });
+            $done = $definition === null || $definition->key === 'delete' ? 'deleted' : $definition->key;
+            $records->each(fn (Model $record) => $this->activity->record($done, $resource->key(), $record, $resource->class::title($record)));
 
             return $message;
         });
@@ -308,13 +321,17 @@ final class ResourceController
         $resource = $this->resource($request);
         abort_unless($resource->softDeletes(), 404);
         $this->authorizeBeforeLookup($request, $resource, 'delete');
-        $model = $this->find($resource, $record, trashed: true);
-        abort_unless(self::inTrash($model), 404);
-        $this->authorize($request, $resource, 'delete', $model);
-        $title = $resource->class::title($model);
 
-        return $this->run(function () use ($resource, $model, $restore, $title): string {
-            $restore ? $resource->class::restoreRecord($model) : $resource->class::forceDeleteRecord($model);
+        return $this->run(function () use ($request, $resource, $record, $restore): string {
+            [$model, $title] = $resource->attempt(function () use ($request, $resource, $record, $restore): array {
+                $model = $this->find($resource, $record, trashed: true);
+                abort_unless(self::inTrash($model), 404);
+                $this->authorize($request, $resource, 'delete', $model);
+                $title = $resource->class::title($model);
+                $resource->write(fn () => $restore ? $resource->class::restoreRecord($model) : $resource->class::forceDeleteRecord($model));
+
+                return [$model, $title];
+            });
             $this->activity->record($restore ? 'restored' : 'permanently deleted', $resource->key(), $model, $title);
 
             return $restore ? __(':title restored.', ['title' => $title]) : __(':title permanently deleted.', ['title' => $title]);
@@ -327,17 +344,21 @@ final class ResourceController
         abort_unless($resource->softDeletes(), 404);
         abort_unless($resource->allows($user, 'delete'), 403);
         $ids = array_values(array_filter((array) $request->input('ids'), fn (mixed $id) => is_int($id) || is_string($id)));
-        $records = $this->query($resource, true)->whereKey($ids)->get()->filter(fn (Model $record): bool => self::inTrash($record) && $resource->shows($user, $record))->values();
-        foreach ($records as $record) {
-            abort_unless($resource->allows($user, 'delete', $record), 403);
-        }
-        if ($records->isEmpty()) {
-            return back()->with('error', __('Nothing was changed.'));
-        }
-        $titles = $records->map(fn (Model $record): string => $resource->class::title($record));
 
-        return $this->run(function () use ($resource, $records, $restore, $titles): string {
-            DB::transaction(fn () => $records->each(fn (Model $record) => $restore ? $resource->class::restoreRecord($record) : $resource->class::forceDeleteRecord($record)));
+        return $this->run(function () use ($resource, $user, $ids, $restore): string {
+            [$records, $titles] = $resource->attempt(function () use ($resource, $user, $ids, $restore): array {
+                $records = $this->query($resource, true)->whereKey($ids)->get()->filter(fn (Model $record): bool => self::inTrash($record) && $resource->shows($user, $record))->values();
+                foreach ($records as $record) {
+                    abort_unless($resource->allows($user, 'delete', $record), 403);
+                }
+                if ($records->isEmpty()) {
+                    throw new ActionFailed(__('Nothing was changed.'));
+                }
+                $titles = $records->map(fn (Model $record): string => $resource->class::title($record));
+                $resource->write(fn () => DB::transaction(fn () => $records->each(fn (Model $record) => $restore ? $resource->class::restoreRecord($record) : $resource->class::forceDeleteRecord($record))));
+
+                return [$records, $titles];
+            });
             $records->each(fn (Model $record, int $i) => $this->activity->record($restore ? 'restored' : 'permanently deleted', $resource->key(), $record, $titles[$i]));
 
             return $restore ? __(':count restored.', ['count' => $records->count()]) : __(':count permanently deleted.', ['count' => $records->count()]);

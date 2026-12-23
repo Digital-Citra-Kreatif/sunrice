@@ -8,6 +8,7 @@
 - What people change in a named panel is in the activity log with the panel's id in `via`.
 - An app with one panel doesn't change: its routes, permissions, navigation, page data and commands are the same, and there is nothing to do after updating. If your own panel provider has a property called `$id`, rename it.
 - New: `Panel::getId()` (`admin` for the app's own panel) and `Panel::isDefault()`.
+- `Resource::writeAttempts()`: a resource can have a save, delete, restore or action tried again when the database undoes it for a deadlock, each time from a fresh record. It's 1, as before, unless a resource asks for more. See [Trying again after a deadlock](packages/admin/docs/resources.md#trying-again-after-a-deadlock).
 - `AccountGuard::notLocked($query)` narrows a query on users to the accounts that aren't locked, checked in the database when the query runs. See [Security](packages/admin/docs/security.md).
 
 ## 0.8.23 (2026-12-22)

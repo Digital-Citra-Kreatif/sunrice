@@ -7,6 +7,7 @@ namespace Sunrice\Admin\Activity;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Events\ActivityRecorded;
@@ -39,6 +40,8 @@ final class ActivityLog
     public const SOURCES = ['admin', 'ai', 'system', 'security'];
 
     private int $paused = 0;
+
+    private bool $afterCommit = false;
 
     /** @var array{0: string, 1: string|null}|null */
     private ?array $source = null;
@@ -73,7 +76,23 @@ final class ActivityLog
         }
         $subjectId = $subject instanceof Model ? $subject->getKey() : $subject;
         $subjectId = is_scalar($subjectId) ? Str::limit((string) $subjectId, 64, '') : null;
+        $write = fn (): ?Activity => $this->write($action, $subjectType, $subjectId, $label, $properties, $source, $user);
+        if ($this->afterCommit) {
+            DB::afterCommit($write);
 
+            return null;
+        }
+
+        return $write();
+    }
+
+    /**
+     * @param  array<string, mixed>  $properties
+     * @param  array{0: string, 1: string|null}  $source
+     * @param  array{0: string, 1: string}|null  $user
+     */
+    private function write(string $action, string $subjectType, ?string $subjectId, ?string $label, array $properties, array $source, ?array $user): ?Activity
+    {
         try {
             $requestId = self::requestId();
             if ($this->request !== $requestId) {
@@ -163,6 +182,26 @@ final class ActivityLog
             return $callback();
         } finally {
             $this->source = $previous;
+        }
+    }
+
+    /**
+     * @internal What `$callback` records in a transaction is written once
+     * that is committed, and never when it's undone (RegisteredResource::attempt()).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    public function afterCommit(Closure $callback): mixed
+    {
+        $previous = $this->afterCommit;
+        $this->afterCommit = true;
+        try {
+            return $callback();
+        } finally {
+            $this->afterCommit = $previous;
         }
     }
 
