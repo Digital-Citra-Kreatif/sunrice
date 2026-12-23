@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Sunrice\Admin\Resources\Forms\Field;
+use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Support\Say;
 
 /**
@@ -320,7 +321,7 @@ final class Action
             }
         }
         /** @var array<string, mixed> $validated */
-        $validated = Validator::make($input, $rules, [], $attributes)->validate();
+        $validated = NamedPanelRules::input(Validator::make($input, $rules, [], $attributes))->validate();
         foreach ($this->fields as $field) {
             if (array_key_exists($field->name, $validated)) {
                 $validated[$field->name] = $field->dehydrate($validated[$field->name]);

@@ -165,6 +165,12 @@ final class Filter
         return $this;
     }
 
+    /** @internal */
+    public function hasQuery(): bool
+    {
+        return $this->query !== null;
+    }
+
     /** Whether the value is one of its options. */
     public function accepts(string $value): bool
     {
