@@ -8,8 +8,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -54,6 +56,35 @@ final class AccountGuard
     public function isLocked(Model|Authenticatable $user): bool
     {
         return in_array($this->key($user), $this->states()['locked'], true);
+    }
+
+    /**
+     * Narrows a query on users to the accounts that aren't locked, for a
+     * query that decides who may do something:
+     *
+     *     $members->whereIn('user_id', $guard->notLocked(User::query())->select('id'));
+     *
+     * The database checks it when the query runs, not the cache when it's
+     * built, so a lock set in between counts. It's a global scope of this
+     * query: an orWhere(), before or after, can't get around it.
+     *
+     * @template TUser of Model
+     *
+     * @param  EloquentBuilder<TUser>  $users
+     * @return EloquentBuilder<TUser>
+     */
+    public function notLocked(EloquentBuilder $users): EloquentBuilder
+    {
+        return $users->withGlobalScope('sunrice.not-locked', function (EloquentBuilder $users): void {
+            $from = $users->getQuery()->from;
+            // By its alias, if it has one: the table's name could be an outer query's.
+            $table = is_string($from) ? Arr::last(preg_split('/\s+as\s+/i', $from) ?: []) : $users->getModel()->getTable();
+            $key = $users->getQuery()->getGrammar()->wrap($table.'.'.$users->getModel()->getKeyName());
+            // user_id is a string whatever the users' key is. MySQL compares bytes: no collations to mix, and "a" isn't "A".
+            $type = in_array($users->getModel()->getConnection()->getDriverName(), ['mysql', 'mariadb'], true) ? 'binary' : 'text';
+
+            $users->whereNotExists(AccountSecurity::query()->whereNotNull('locked_at')->where('user_id', new Expression("cast({$key} as {$type})"))); // @phpstan-ignore argument.type (a grammar-quoted column and one of two words)
+        });
     }
 
     public function state(Model|Authenticatable $user): ?AccountSecurity

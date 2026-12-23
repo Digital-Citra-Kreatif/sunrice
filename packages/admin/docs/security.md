@@ -41,6 +41,16 @@ The list's **Locked** column shows locked accounts. The user's edit page has a *
 
 In code: `Sunrice\Admin\Security\AccountGuard` has `signOutEverywhere($user)`, `lock($user, $reason)`, `unlock($user)` and `isLocked($user)`. Which accounts are locked or signed out is kept in the app's default cache (an hour at most) and forgotten by each of these, so panel pages don't ask the database; with several servers, use a shared cache store.
 
+For a query that decides who may do something, `notLocked($query)` narrows a query on users to the accounts that aren't locked. The database checks it when the query runs, not the cache, so a lock set after you built the query counts. It works as a subquery and with any type of key:
+
+```php
+$owners = app(AccountGuard::class)->notLocked(User::query())->select('id');
+
+Project::query()->whereIn('owner_id', $owners)->get();
+```
+
+It's a global scope of that query: an `orWhere()` before or after it doesn't let a locked account in, but `withoutGlobalScopes()` and `getQuery()` drop it. The users' table must be in the same database as the panel's.
+
 ## Security headers
 
 Every panel response (`PanelRoutes::middleware()`, so plugin routes too) carries `X-Frame-Options: DENY` (no other site can frame the panel), `Referrer-Policy: same-origin` and `X-Content-Type-Options: nosniff`. The site's own pages aren't touched (the CMS sends its own). Media files are served by your web server, not PHP: give them headers there ([Headers at the web server](media.md#headers-at-the-web-server); `sunrice:install` writes an `.htaccess` for Apache), or serve them from an origin of their own.
