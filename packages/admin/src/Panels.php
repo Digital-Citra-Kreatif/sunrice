@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin;
 
 use Closure;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobAttempted;
@@ -14,6 +15,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
 use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
+use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityAlerts;
 use Sunrice\Admin\Users\Impersonation;
 use WeakMap;
@@ -159,6 +161,14 @@ final class Panels
         Event::listen(JobAttempted::class, function (JobAttempted $event): void {
             if (isset($this->jobs[$event->job])) {
                 $this->use($this->jobs[$event->job]);
+            }
+        });
+
+        // The app signs people in to a named panel itself; "Sign out everywhere" ends the sign-ins before it (AccountGuard).
+        Event::listen(Login::class, function (Login $event): void {
+            $guards = array_map(fn (Panel $panel): string => $panel->getGuard(), $this->panels);
+            if ($event->guard !== $this->default->getGuard() && in_array($event->guard, $guards, true) && request()->hasSession()) {
+                request()->session()->put(AccountGuard::LOGINS_AT.'.'.$event->guard, now()->getTimestamp());
             }
         });
 

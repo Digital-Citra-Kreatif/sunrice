@@ -112,6 +112,18 @@ function asANewRequest(): void
     app()->forgetScopedInstances();
 }
 
+/** Something done to an account by someone else, whose session isn't this one. */
+function fromAnotherBrowser(Closure $do): void
+{
+    $session = session()->all();
+    session()->flush();
+    asANewRequest();
+    Panels::run('admin', $do);
+    session()->flush();
+    session()->put($session);
+    asANewRequest();
+}
+
 /** @return list<RoutingRoute> */
 function staffRoutes(): array
 {
@@ -213,13 +225,42 @@ it('takes only true from access()', function () {
     get('/app')->assertForbidden();
 });
 
+it('lets someone who was signed out everywhere sign in again, and keeps each panel\'s sign-ins apart', function () {
+    useCustomerPanel();
+    app(SyncPermissions::class)->handle();
+    $boss = aCustomer('Boss')->assignRole('super-admin');
+    customerSignsIn($budi = aCustomer());
+    post('/admin/login', ['email' => $boss->email, 'password' => 'Secret-passw0rd!'])->assertRedirect('/admin');
+    $this->travel(1)->minutes();
+    fromAnotherBrowser(fn () => app(AccountGuard::class)->signOutEverywhere($budi));
+
+    // The staff sign-in in this browser stands, but doesn't make the customer's good again.
+    get('/admin')->assertOk();
+    asANewRequest();
+    get('/app')->assertRedirect('/sign-in');
+    asANewRequest();
+    customerSignsIn($budi);
+    get('/app')->assertOk();
+});
+
+it('keeps the session in which someone signs themselves out everywhere, whichever page they do it on', function () {
+    useCustomerPanel();
+    $budi = aCustomer();
+    Route::middleware('web')->get('new-password', fn () => app(AccountGuard::class)->signOutEverywhere($budi));
+    customerSignsIn($budi);
+    $this->travel(1)->minutes();
+    get('/new-password');
+    asANewRequest();
+
+    get('/app')->assertOk();
+});
+
 it('signs a locked account out to the app\'s sign-in, and one that was signed out everywhere', function (string $how) {
     useCustomerPanel();
     customerSignsIn($user = aCustomer());
     get('/app')->assertOk();
-    asANewRequest();
-    Panels::run('admin', fn () => app(AccountGuard::class)->{$how}($user));
-    asANewRequest();
+    $this->travel(1)->minutes();
+    fromAnotherBrowser(fn () => app(AccountGuard::class)->{$how}($user));
 
     get('/app')->assertRedirect('/sign-in');
     expect(Auth::guard('customer')->guest())->toBeTrue();
