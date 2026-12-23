@@ -130,7 +130,8 @@ function emptyTablesAfterFullTextCommit(): void
     }
     fullTextCommitted(false);
     Schema::withoutForeignKeyConstraints(function (): void {
-        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+        // This database alone: the listing has every parallel process's otherwise.
+        foreach (Schema::getTableListing(Schema::getCurrentSchemaListing(), false) as $table) {
             if ($table !== 'migrations') {
                 DB::table($table)->truncate();
             }
