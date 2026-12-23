@@ -193,6 +193,44 @@ it('keeps the session in which someone signs themselves out everywhere, whicheve
     get('/app')->assertOk();
 });
 
+it('keeps only the sign-ins that still stood when someone signs themselves out everywhere', function (bool $staffEnded) {
+    useCustomerPanel();
+    app(SyncPermissions::class)->handle();
+    $both = aCustomer()->assignRole('super-admin');
+    Route::middleware('web')->get('new-password', fn () => app(AccountGuard::class)->signOutEverywhere($both));
+    $signIn = [
+        'staff' => function () use ($both): void {
+            post('/admin/login', ['email' => $both->email, 'password' => 'Secret-passw0rd!'])->assertRedirect('/admin');
+            asANewRequest();
+        },
+        'customer' => fn () => customerSignsIn($both),
+    ];
+    $signIn[$staffEnded ? 'staff' : 'customer']();
+    $this->travel(1)->minutes();
+    fromAnotherBrowser(fn () => app(AccountGuard::class)->signOutEverywhere($both));
+    $signIn[$staffEnded ? 'customer' : 'staff']();
+    $this->travel(1)->minutes();
+
+    get('/new-password')->assertOk();
+    asANewRequest();
+
+    // The other one first: a panel that refuses someone ends the whole session.
+    get($staffEnded ? '/app' : '/admin')->assertOk();
+    asANewRequest();
+    $staffEnded ? get('/admin')->assertRedirect('/admin/login') : get('/app')->assertRedirect('/sign-in');
+})->with(['the staff\'s had ended' => true, 'the customer\'s had ended' => false]);
+
+it('doesn\'t bring a locked account\'s sign-in back when it\'s unlocked', function () {
+    useCustomerPanel();
+    customerSignsIn($budi = aCustomer());
+    Route::middleware('web')->get('lock', fn () => app(AccountGuard::class)->lock($budi));
+    get('/lock')->assertOk();
+    asANewRequest();
+    fromAnotherBrowser(fn () => app(AccountGuard::class)->unlock($budi));
+
+    get('/app')->assertRedirect('/sign-in');
+});
+
 it('signs a locked account out to the app\'s sign-in, and one that was signed out everywhere', function (string $how) {
     useCustomerPanel();
     customerSignsIn($user = aCustomer());
