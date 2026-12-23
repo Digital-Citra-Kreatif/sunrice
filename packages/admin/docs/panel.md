@@ -117,7 +117,11 @@ final class CustomerPanelProvider extends PanelProvider
                 session()->put('url.intended', $returnTo);
 
                 return to_route('login');        // the app's own page, which ends with redirect()->intended()
-            });
+            })
+            ->accountUrls(                       // the app's own pages, in the user menu
+                signOut: fn (): string => route('logout'),
+                profile: fn (): string => route('profile'),
+            );
     }
 }
 ```
@@ -129,6 +133,7 @@ final class CustomerPanelProvider extends PanelProvider
 | `guard()` | Not the default panel's, but with the same user model: locks and preferences know a user by id. |
 | `access()` | Who may open it, asked on every request. Only `true` lets someone in; others see "Not allowed". |
 | `signIn()` | Where guests go, and accounts that were locked or signed out everywhere. It gets the address to come back to: the page they asked for or, from a form, the page it was on, and always one of this panel's. |
+| `accountUrls()` | Where **Log out** leads: a POST route of the app's that signs out of this panel's guard, posted as an ordinary form with its CSRF token. `profile:` is where **Your account** leads; without it the menu doesn't have that. |
 
 Without one of them the app doesn't boot (`PanelMisconfigured`).
 
@@ -138,11 +143,66 @@ It starts empty: a dashboard, a 404 page, and the signed-in user's own language 
 - **Sign-ins are separate.** Signing in to one panel never opens another, also for someone who is both staff and customer. Logging out of the staff's panel ends the whole session, so both.
 - **Which panel is `app(Panel::class)`?** On a named panel's pages, that one. Everywhere else, also in queued jobs, commands and the site's own pages, the default one.
 - **Preferences** (columns, page size, language) are kept for each panel, also for the same person and the same key.
-- **The activity log** has what people change there, with the panel's id in `via`.
-
-Not there yet: **Your account** and **Log out** in the sidebar don't lead to the app's own pages in a named panel, and its name and icon are still Settings → Branding's. Give people a link to sign out with `navigation()` or a page of your own.
+- **The activity log** has what people change there, with the panel's id in `via`. The staff's activity page says it in words: **Customer panel** for `customer`.
 
 After removing a named panel, run `php artisan route:clear` or `route:cache`. Its addresses left in an old route cache answer 404.
+
+### The look of a named panel
+
+It looks finished with nothing set: the app's name (`app.name`), its first letter as the icon, and the panel's own typeface and colours. Settings → Branding, `sunrice-admin.font` and `sunrice-admin.theme` are the staff's panel's and never reach it, nor does its look reach theirs.
+
+```php
+$panel
+    ->brand('Example Hosting')                // the sidebar, browser tabs and emails
+    ->logo('images/customer-logo.svg')        // a file in public/; add wide: true for one with the name in it
+    ->theme('css/customer.css')               // a stylesheet in public/, after the panel's own
+    ->bundle(PluginBundle::make('customer')
+        ->publishedFrom(base_path('customer-ui/dist'), public_path('vendor/customer'))
+        ->module('admin.js')->style('admin.css')->pages('Customer/'))
+    ->layout('Customer/Layout')               // a frame of its own in place of the sidebar and header
+    ->replacePages(['Dashboard' => 'Customer/Home']);
+```
+
+A square logo is the browser's icon too. The theme sets [the panel's tokens](frontend.md#design-language):
+
+```css
+:root { --primary: #0f766e; --primary-foreground: #fff; }
+.dark { --primary: #5eead4; --primary-foreground: #042f2e; }
+```
+
+`replacePages()` takes the place of a page of the panel's own, with the same page data: `Dashboard`, `Resources/Index` (a list) and `Resources/Edit` (a form, also for a new record). The error page stays the panel's, so that it shows when a bundle can't.
+
+`layout()` names a page of a bundle that shows its `children`. Messages, the errors of a refused form, **Leave without saving?** and Ctrl/Cmd+K stay outside it, so a frame can't lose them. It has the page data every page has; menu addresses are relative to the panel:
+
+```tsx
+import type { ReactNode } from 'react';
+import { Link, usePage } from '@inertiajs/react';
+import { adminUrl, definePlugin } from '@imajiner/admin-sdk';
+
+function Layout({ children }: { children: ReactNode }) {
+    const { sunrice, navigation } = usePage<any>().props;
+    const { signOut, profile, token } = sunrice.accountUrls;
+
+    return (
+        <>
+            <header>
+                {sunrice.brand}
+                {navigation.flatMap((group: any) => group.items).map((item: any) => <Link key={item.url} href={adminUrl(item.url)}>{item.label}</Link>)}
+                {profile && <a href={profile}>Your account</a>}
+                <form method="post" action={signOut}>
+                    <input type="hidden" name="_token" value={token} />
+                    <button>Sign out</button>
+                </form>
+            </header>
+            <main>{children}</main>
+        </>
+    );
+}
+
+definePlugin({ pages: { 'Customer/Layout': Layout } });
+```
+
+The app doesn't boot with a page to replace that the panel doesn't have, or a page none of its bundles has (`->pages('Customer/')`). In the console, so also as you deploy, and with `APP_DEBUG` on, it also looks the page up in the bundle's built files (write its name whole in `definePlugin()`), and checks that a route answers each of `accountUrls()`: a misspelled one is a message then, not a blank page or a 404 for your customers. Their closures run then too, with nobody signed in.
 
 ### Resources in a named panel
 

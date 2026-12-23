@@ -59,6 +59,9 @@ final class Panel
     /** The permission to open the panel at all. */
     public const ACCESS = 'sunrice.access';
 
+    /** The panel's own pages a named panel shows, which replacePages() may swap. Its error page isn't one: it must show when a bundle can't. */
+    private const REPLACEABLE_PAGES = ['Dashboard', 'Resources/Index', 'Resources/Edit'];
+
     /** Page data keys the panel itself shares with every page. */
     private const RESERVED_SHARED = ['sunrice', 'auth', 'navigation', 'flash', 'errors'];
 
@@ -81,6 +84,23 @@ final class Panel
 
     /** @var (Closure(string): Response)|null where a named panel's guests go (signIn()) */
     private ?Closure $signIn = null;
+
+    /** @var array{signOut: string|Closure(): string, profile: string|(Closure(): string)|null}|null the app's own account pages (accountUrls()) */
+    private ?array $accountUrls = null;
+
+    /** A named panel's logo (logo()), a file in public/. */
+    private ?string $logo = null;
+
+    private bool $wideLogo = false;
+
+    /** A named panel's stylesheet (theme()), a file in public/. */
+    private ?string $theme = null;
+
+    /** The bundle page a named panel has as its frame (layout()). */
+    private ?string $layout = null;
+
+    /** @var array<string, string> the panel's own page => the bundle page shown instead (replacePages()) */
+    private array $replacedPages = [];
 
     /** @var list<string> */
     private array $middleware = [];
@@ -201,6 +221,8 @@ final class Panel
         if (! $panel->isDefault()) {
             // It starts empty, and says its own path and guard.
             $panel->path = $panel->guard = '';
+            $app = config('app.name');
+            $panel->brand = is_string($app) && trim($app) !== '' ? $app : Str::headline($id);
             $panel->mediaLibrary = $panel->aiAccess = false;
             $panel->userResource = $panel->roleResource = null;
             $panel->defaultRoles = [];
@@ -273,8 +295,95 @@ final class Panel
     }
 
     /**
-     * The panel's own name: the default for Settings → Branding's name.
-     * Read the name people see with brandName().
+     * Where a named panel's user menu leads, both the app's own pages. It
+     * needs the first: `signOut` is posted to, as a normal form with its
+     * CSRF token, so it may answer with any page of the app. `profile` is
+     * "Your account"; without it the menu has no such link.
+     *
+     *     ->accountUrls(signOut: fn () => route('logout'), profile: '/account/profile')
+     *
+     * @param  string|Closure(): string  $signOut  an address on this site, or a closure that gives one (route()); also asked when the app boots, with nobody signed in
+     * @param  string|(Closure(): string)|null  $profile
+     */
+    public function accountUrls(string|Closure $signOut, string|Closure|null $profile = null): self
+    {
+        $this->assertNamed('accountUrls()');
+        $this->accountUrls = ['signOut' => $signOut, 'profile' => $profile];
+
+        return $this;
+    }
+
+    /**
+     * A named panel's logo, a file in public/: `->logo('images/logo.svg')`.
+     * A square one stands beside the name and is the browser's icon too; a
+     * wide one holds the name itself, so it stands alone. Without a logo
+     * it's the name's first letter. The default panel has Settings → Branding.
+     */
+    public function logo(string $path, bool $wide = false): self
+    {
+        $this->assertNamed('logo()');
+        $this->logo = $path;
+        $this->wideLogo = $wide;
+
+        return $this;
+    }
+
+    /**
+     * A named panel's stylesheet, a file in public/, after the panel's own:
+     * `->theme('css/customer.css')`. Set the colours, radius and font there
+     * (docs/frontend.md, "Design language"). The default panel has the
+     * config `sunrice-admin.theme.stylesheet` and Settings → Branding.
+     */
+    public function theme(string $path): self
+    {
+        $this->assertNamed('theme()');
+        $this->theme = $path;
+
+        return $this;
+    }
+
+    /**
+     * The frame around a named panel's pages in place of the sidebar and
+     * header: a page of one of its bundles that shows its `children`.
+     * Messages, the errors of a refused form, "Leave without saving?" and
+     * Cmd/Ctrl+K stay outside it.
+     *
+     *     ->bundle(PluginBundle::make('customer')->…->pages('Customer/'))->layout('Customer/Layout')
+     */
+    public function layout(string $page): self
+    {
+        $this->assertNamed('layout()');
+        $this->layout = $page;
+
+        return $this;
+    }
+
+    /**
+     * Pages of the panel's own that a bundle's take the place of, with the
+     * same page data: "Dashboard", "Resources/Index" (a list) and
+     * "Resources/Edit" (a form, also for a new record).
+     *
+     *     ->replacePages(['Resources/Index' => 'Customer/List'])
+     *
+     * @param  array<string, string>  $pages
+     */
+    public function replacePages(array $pages): self
+    {
+        $this->assertNamed('replacePages()');
+        foreach (array_keys($pages) as $page) {
+            if (! in_array($page, self::REPLACEABLE_PAGES, true)) {
+                throw new PanelMisconfigured("replacePages(): the panel \"{$this->id}\" has no page \"{$page}\" to replace. It has ".implode(', ', self::REPLACEABLE_PAGES).'.');
+            }
+        }
+        $this->replacedPages = [...$this->replacedPages, ...$pages];
+
+        return $this;
+    }
+
+    /**
+     * The panel's own name: the default for Settings → Branding's name. A
+     * named panel shows it as it is, or the app's name (`app.name`) without
+     * one. Read the name people see with brandName().
      */
     public function brand(string $brand): self
     {
@@ -590,7 +699,7 @@ final class Panel
             return ($this->mailBrand)();
         }
 
-        return (new Branding($this, app(BrandingSettings::class)))->mailBrand();
+        return Branding::of($this)->mailBrand();
     }
 
     /** Forget the permissions permissionsUsing() resolved, after their data changed. */
@@ -1248,6 +1357,9 @@ final class Panel
         if ($this->access === null || $this->signIn === null) {
             throw new PanelMisconfigured("The panel \"{$this->id}\" doesn't say who may open it and where they sign in: give it ->access(fn (User \$user): bool => ...) and ->signIn(fn (string \$returnTo) => redirect(...)).");
         }
+        if ($this->accountUrls === null) {
+            throw new PanelMisconfigured("The panel \"{$this->id}\" doesn't say how people sign out: give it ->accountUrls(signOut: fn () => route(...)), and profile: for a link to their account.");
+        }
         $staff = array_keys(array_filter([
             'permissions()' => [...$this->permissions, ...$this->permissionResolvers],
             'defaultRole()' => $this->defaultRoles,
@@ -1299,6 +1411,62 @@ final class Panel
         return $this->signIn === null ? throw new PanelMisconfigured("The panel \"{$this->id}\" has no signIn().") : ($this->signIn)($returnTo);
     }
 
+    /**
+     * @internal Where a named panel's user menu leads (accountUrls()).
+     *
+     * @return array{signOut: string, profile: string|null}
+     */
+    public function getAccountUrls(): array
+    {
+        ['signOut' => $signOut, 'profile' => $profile] = $this->accountUrls ?? throw new PanelMisconfigured("The panel \"{$this->id}\" has no accountUrls().");
+        $signOut = $signOut instanceof Closure ? $signOut() : $signOut;
+        $profile = $profile instanceof Closure ? $profile() : $profile;
+
+        return ['signOut' => url()->to($signOut), 'profile' => $profile === null ? null : url()->to($profile)];
+    }
+
+    /** @internal A named panel's logo() */
+    public function getLogo(): ?string
+    {
+        return $this->logo;
+    }
+
+    /** @internal */
+    public function hasWideLogo(): bool
+    {
+        return $this->wideLogo;
+    }
+
+    /** @internal A named panel's theme() */
+    public function getTheme(): ?string
+    {
+        return $this->theme;
+    }
+
+    /** @internal A named panel's layout() */
+    public function getLayout(): ?string
+    {
+        return $this->layout;
+    }
+
+    /** @internal The page shown for one of the panel's own: a bundle's (replacePages()), else itself. */
+    public function page(string $page): string
+    {
+        return $this->replacedPages[$page] ?? $page;
+    }
+
+    /**
+     * @internal The bundle pages the panel's look needs, by the method that names them.
+     *
+     * @return array<string, string>
+     */
+    public function lookPages(): array
+    {
+        return array_filter(['layout()' => $this->layout, ...array_combine(
+            array_map(fn (string $page): string => "replacePages() for {$page}", array_keys($this->replacedPages)), $this->replacedPages,
+        )]);
+    }
+
     public function getPath(): string
     {
         return $this->path;
@@ -1334,11 +1502,12 @@ final class Panel
     /**
      * The name people see in the sidebar, browser tabs, emails and the AI
      * server: Settings → Branding's name, else brand(). Reads the settings
-     * (one cached query per request for all sections).
+     * (one cached query per request for all sections). A named panel's is
+     * always brand().
      */
     public function brandName(): string
     {
-        return (new Branding($this, app(BrandingSettings::class)))->name();
+        return Branding::of($this)->name();
     }
 
     /** @return list<string> */
@@ -1800,7 +1969,7 @@ final class Panel
     {
         $this->assertConfigurable();
         if ($this->isDefault()) {
-            throw new PanelMisconfigured("{$method} is for a named panel: the default one has a sign-in page of its own and opens with the permission \"".self::ACCESS.'".');
+            throw new PanelMisconfigured("{$method} is for a named panel (PanelProvider::\$id). The default one has its own sign-in and account pages, the permission \"".self::ACCESS.'" and Settings → Branding.');
         }
     }
 

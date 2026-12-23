@@ -15,6 +15,7 @@ use Sunrice\Admin\Actions\Users\EndImpersonation;
 use Sunrice\Admin\Auth\TwoFactorLogin;
 use Sunrice\Admin\Auth\WeakPasswordAtLogin;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
 use Sunrice\Admin\Users\Impersonation;
@@ -60,7 +61,7 @@ final class LoginController
             $weak->check($request, $user, $password, signedIn: true);
         }
 
-        return redirect()->intended(route('sunrice.admin.dashboard'));
+        return Panels::afterSignIn();
     }
 
     public function destroy(Request $request, Panel $panel, SecurityLog $security, Impersonation $impersonation, EndImpersonation $end): RedirectResponse

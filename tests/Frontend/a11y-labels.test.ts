@@ -11,7 +11,7 @@ test('the admin shell has one main landmark: the sidebar inset is a plain contai
     assert.match(inset, /^<div data-slot="sidebar-inset"/);
     assert.doesNotMatch(inset, /<main/);
 
-    const layout = await readFile(new URL('../../packages/admin/resources/js/layouts/AppLayout.tsx', import.meta.url), 'utf8');
+    const layout = await readFile(new URL('../../packages/admin/resources/js/layouts/AppShell.tsx', import.meta.url), 'utf8');
     assert.equal((layout.match(/<main\b/g) ?? []).length, 1);
 });
 

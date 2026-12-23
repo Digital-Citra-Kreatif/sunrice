@@ -13,6 +13,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\Admin\Auth\TwoFactorLogin;
 use Sunrice\Admin\Auth\WeakPasswordAtLogin;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
 
@@ -63,7 +64,7 @@ final class TwoFactorController
                 $weak->signedIn($request, $account);
             }
 
-            return redirect()->intended(route('sunrice.admin.dashboard'));
+            return Panels::afterSignIn();
         }
         if ($result === 'wrong') {
             throw ValidationException::withMessages(['code' => __('That code isn\'t right. Check the latest email and try again.')]);

@@ -96,7 +96,7 @@ final class ResourceController
             ];
         }
 
-        return Inertia::render('Resources/Index', [
+        return Inertia::render($this->panel->page('Resources/Index'), [
             'resource' => $this->describe($resource),
             'columns' => array_map(fn (Column $column) => $column->toArray(), $table->getColumns()),
             'filters' => array_map(fn (Filter $filter) => $filter->toArray(), $table->getFilters()),
@@ -424,7 +424,7 @@ final class ResourceController
 
         $values = EditVersion::values($resource->form()->fields($operation, $record), $record);
 
-        return Inertia::render('Resources/Edit', [
+        return Inertia::render($this->panel->page('Resources/Edit'), [
             'resource' => $this->describe($resource),
             'record' => $record === null ? null : ['id' => $record->getKey(), 'key' => $resource->recordKeyOf($record), 'title' => $resource->class::title($record)],
             'sections' => $sections,

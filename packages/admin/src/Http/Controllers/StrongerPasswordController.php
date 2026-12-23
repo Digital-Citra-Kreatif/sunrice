@@ -13,6 +13,7 @@ use Inertia\Response;
 use Sunrice\Admin\Actions\Users\ChooseStrongerPassword;
 use Sunrice\Admin\Auth\PasswordPolicy;
 use Sunrice\Admin\Auth\WeakPasswordAtLogin;
+use Sunrice\Admin\Panels;
 
 /**
  * "Choose a stronger password": where someone who signed in with a weak
@@ -45,7 +46,7 @@ final class StrongerPasswordController
         }
         $choose->handle($user, $request->only('password', 'password_confirmation'));
 
-        return redirect()->intended(route('sunrice.admin.dashboard'))->with('success', __('Your new password is saved.'));
+        return Panels::afterSignIn()->with('success', __('Your new password is saved.'));
     }
 
     private function user(Request $request): Model&Authenticatable

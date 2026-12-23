@@ -2,28 +2,27 @@ import * as React from 'react';
 import { Direction } from 'radix-ui';
 import { router, usePage } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { AppSidebar } from '@/components/app/app-sidebar';
-import { AppHeader } from '@/components/app/app-header';
 import { BreadcrumbProvider } from '@/components/app/breadcrumbs';
-import { ImpersonationNotice } from '@/components/app/impersonation-notice';
 import { LeaveDialog } from '@/components/app/leave-dialog';
 import { CommandPalette, isCommandPaletteShortcut, setCommandPaletteOpen, useCommandPaletteOpen } from '@/components/app/command-palette';
+import { AppShell } from '@/layouts/AppShell';
+import { loadedPage } from '@/lib/page-registry';
 import type { SharedProps } from '@/types';
 import { errorToast } from '@/lib/error-toast';
 import { t } from '@/lib/i18n';
 
-/** The sidebar's open/collapsed state, kept in a cookie by the sidebar. */
-function sidebarDefaultOpen(): boolean {
-    return typeof document === 'undefined' || !document.cookie.split('; ').includes('sidebar_state=false');
-}
-
-/** The admin shell around every page: sidebar, header and toasts. */
+/**
+ * What every page has around it: the frame (the panel's own AppShell, or a named panel's from its bundle) and,
+ * outside it so that no frame can lose them, the messages, the errors of a refused form, the command palette and
+ * "Leave without saving?".
+ */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const page = usePage<SharedProps>();
-    const { flash } = page.props;
+    const { flash, sunrice } = page.props;
+    // Loaded before the page shows (app.tsx). One that couldn't be: the panel's own, rather than nothing.
+    const Shell = loadedPage(sunrice.layout) ?? AppShell;
     const direction = Direction.useDirection();
     const paletteOpen = useCommandPaletteOpen();
 
@@ -68,17 +67,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
         <TooltipProvider delayDuration={0}>
             <BreadcrumbProvider>
-                <SidebarProvider defaultOpen={sidebarDefaultOpen()}>
-                    <AppSidebar />
-                    <SidebarInset className="min-w-0 overflow-x-clip border border-border/60 shadow-[0_4px_30px_-12px_rgb(0_0_0/0.08)]">
-                        <AppHeader />
-                        <main key={page.component} className="sunrice-page-enter mx-auto flex w-full max-w-screen-2xl flex-1 flex-col p-5 md:p-8 lg:p-10">{children}</main>
-                        <ImpersonationNotice />
-                    </SidebarInset>
-                    <Toaster position={direction === 'rtl' ? 'top-left' : 'top-right'} />
-                    <CommandPalette />
-                    <LeaveDialog />
-                </SidebarProvider>
+                <Shell>{children}</Shell>
+                <Toaster position={direction === 'rtl' ? 'top-left' : 'top-right'} />
+                <CommandPalette />
+                <LeaveDialog />
             </BreadcrumbProvider>
         </TooltipProvider>
     );

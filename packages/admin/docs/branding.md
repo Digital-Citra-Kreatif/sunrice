@@ -1,6 +1,6 @@
 # Branding
 
-**Settings → Branding** gives the panel its own name, logo, typeface and colour, and the sign-in page its own wording and image. It is part of every panel, like Settings → Security, and editing it needs `sunrice.settings.branding` (a [privileged permission](permissions.md)). It changes the admin only, never the website.
+**Settings → Branding** gives the panel its own name, logo, typeface and colour, and the sign-in page its own wording and image. It is part of every panel, like Settings → Security, and editing it needs `sunrice.settings.branding` (a [privileged permission](permissions.md)). It changes the admin only, never the website, nor a [named panel](panel.md#the-look-of-a-named-panel), which has a look of its own.
 
 | Setting | Shown | When empty |
 | --- | --- | --- |

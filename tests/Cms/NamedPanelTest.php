@@ -14,6 +14,8 @@ use Sunrice\Tests\Admin\Fixtures\TestPanelProvider;
 
 use function Pest\Laravel\get;
 
+require_once __DIR__.'/../Admin/namedPanelHelpers.php';
+
 /* A named panel (tests/Admin/NamedPanelTest.php) in an app whose own panel has the CMS. */
 
 /** Both providers, as Laravel starts them after the packages'. */
@@ -21,10 +23,7 @@ function useCmsAndCustomerPanel(CustomerPanelProvider $customers): void
 {
     config(['auth.guards.customer' => ['driver' => 'session', 'provider' => 'users']]);
     TestPanelProvider::$configure = fn (Panel $panel): Panel => $panel->plugin(CmsPlugin::make());
-    $providers = [$customers, new TestPanelProvider(app())];
-    array_map(fn ($provider) => $provider->register(), $providers);
-    array_map(fn ($provider) => $provider->boot(), $providers);
-    app('router')->getRoutes()->refreshNameLookups();
+    bootProviders($customers, new TestPanelProvider(app()));
 }
 
 beforeEach(function () {

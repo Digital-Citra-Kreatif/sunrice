@@ -38,7 +38,8 @@ use Sunrice\Admin\Users\Impersonation;
  *         {
  *             return $panel->path('app')->guard('customer')
  *                 ->access(fn (User $user): bool => $user->hasVerifiedEmail())
- *                 ->signIn(fn (string $returnTo) => redirect()->route('login'));
+ *                 ->signIn(fn (string $returnTo) => redirect()->route('login'))
+ *                 ->accountUrls(signOut: fn () => route('logout'));
  *         }
  *     }
  *
@@ -109,6 +110,7 @@ abstract class PanelProvider extends ServiceProvider
             foreach ($panel->getResources() as $resource) {
                 NamedPanelRules::check($resource->class);
             }
+            NamedPanelLook::check($panel, $this->app->runningInConsole() || config('app.debug') === true);
         }));
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin\Assets;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Sunrice\Admin\Support\Paths;
 
@@ -250,6 +251,35 @@ final class PluginBundle
     public function toArray(): array
     {
         return ['id' => $this->id, 'module' => $this->getModule(), 'styles' => $this->getStyles(), 'pages' => $this->pages, 'extends' => $this->extends];
+    }
+
+    /**
+     * Whether its built JavaScript is here and names pages of the same
+     * folder, but not this one. A bundle that puts its pages' names together
+     * as it runs names none, so nothing is known of it.
+     *
+     * @internal
+     */
+    public function lacksPage(string $page): bool
+    {
+        $folder = $this->source !== null && is_dir($this->source) ? $this->source : $this->published;
+        if ($this->module === null || ! self::relative($this->module) || $folder === null || ! is_dir($folder)) {
+            return false;
+        }
+        $namesOthers = false;
+        $prefix = preg_quote(Str::before($page, '/').'/', '#');
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (! $file instanceof \SplFileInfo || $file->getExtension() !== 'js') {
+                continue;
+            }
+            preg_match_all('#(["\'`])('.$prefix.'[\w/-]+)\1#', (string) file_get_contents($file->getPathname()), $names);
+            if (in_array($page, $names[2], true)) {
+                return false;
+            }
+            $namesOthers = $namesOthers || $names[2] !== [];
+        }
+
+        return $namesOthers;
     }
 
     /** A file of the published folder ("admin.js", "chunks/x.css"), not a URL. */

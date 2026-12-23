@@ -2,7 +2,9 @@ import * as React from 'react';
 
 export type Appearance = 'light' | 'dark' | 'system';
 
-const STORAGE_KEY = 'sunrice-appearance';
+// Each panel's own: a named panel's id is on <html> (app.blade.php, which reads the same key before paint).
+const panel = typeof document === 'undefined' ? undefined : document.documentElement.dataset.sunricePanel;
+const STORAGE_KEY = panel ? `sunrice-appearance:${panel}` : 'sunrice-appearance';
 
 const prefersDark = () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 

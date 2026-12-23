@@ -52,6 +52,11 @@ final class HandleInertiaRequests extends Middleware
                 'locale' => app()->getLocale(),
                 'direction' => PanelLocale::direction(app()->getLocale()),
                 'locales' => PanelLocale::available(),
+                // A named panel's own frame and where its user menu leads; the CSRF token is for its sign-out form.
+                ...$this->panel->isDefault() ? [] : [
+                    'layout' => $this->panel->getLayout(),
+                    'accountUrls' => [...$this->panel->getAccountUrls(), 'token' => $request->hasSession() ? csrf_token() : null],
+                ],
             ],
             'auth' => fn (): array => [
                 'user' => $user === null ? null : [
