@@ -482,6 +482,7 @@ it('refuses such a rule from a closure before it answers, and in a field of the 
 })->with([
     'Rule::when()' => [fn () => TextInput::make('name')->rules([Rule::when(true, fn () => ['unique:sites,name'])])],
     'Rule::forEach()' => [fn () => TextInput::make('name')->rules([Rule::forEach(fn () => [Rule::exists('sites', 'name')])])],
+    'after a pattern' => [fn () => TextInput::make('name')->rules([Rule::when(true, 'regex:/./|unique:sites,name')])],
     'a Stringable' => [fn () => TextInput::make('name')->rules([str('unique:sites,name')])],
     'beside a select\'s options' => [fn () => Select::make('name')->options(['a' => 'A'])->other(rules: [Rule::when(true, fn () => ['unique:sites,name'])])],
     'its own field' => [fn () => LooksUpField::make('name')],
@@ -517,7 +518,7 @@ it('doesn\'t boot with a table or a form that reads related records', function (
 it('shows a related record\'s name through a state() that checks it, and takes what only looks like a rule or a relation', function () {
     SiteResource::$table = fn (Table $table) => $table->filters([Filter::make('labels.name')->options(['Mine' => 'Mine'])->query(fn (Builder $q, string $name) => $q->whereRelation('labels', 'name', $name))]);
     SiteResource::$form = fn (Form $form) => $form->schema([
-        TextInput::make('name')->rules([Rule::in(['unique', 'exists', 'Mine']), 'regex:/^[a-z|]*(unique)?/i', fn (string $attribute, mixed $value, Closure $fail) => null]),
+        TextInput::make('name')->rules([Rule::in(['unique', 'exists', 'Mine']), 'regex:/^(unique|exists:x)$/', 'not_regex:/^(a|unique:x)$/', fn (string $attribute, mixed $value, Closure $fail) => null]),
         TextInput::make('label')->disabled()->loadUsing(fn () => 'worked out'),
     ]);
     useSites();

@@ -117,7 +117,10 @@ final class NamedPanelRules
     public static function looksUp(mixed $rule): bool
     {
         if (is_string($rule)) {
-            return Arr::first(explode('|', $rule), fn (string $one): bool => self::isLookup(ValidationRuleParser::parse($one))) !== null;
+            // A pattern's own "|" separates nothing. What follows one in a string of rules, input() sees.
+            $rules = preg_match('/^(not_)?regex:/i', $rule) === 1 ? [$rule] : explode('|', $rule);
+
+            return Arr::first($rules, fn (string $one): bool => self::isLookup(ValidationRuleParser::parse($one))) !== null;
         }
         if (is_array($rule)) {
             return (is_string($rule[0] ?? null) && self::isLookup(ValidationRuleParser::parse($rule))) || Arr::first($rule, self::looksUp(...)) !== null;
