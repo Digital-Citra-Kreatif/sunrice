@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Groundwork for more than one panel in an app. An app still has one panel, and nothing about it changes: its routes, permissions, navigation, page data and commands are the same, and there is nothing to do after updating. New: `Panel::getId()`, which is `admin`.
+- `AccountGuard::notLocked($query)` narrows a query on users to the accounts that aren't locked, checked in the database when the query runs. See [Security](packages/admin/docs/security.md).
 
 ## 0.8.23 (2026-12-22)
 
