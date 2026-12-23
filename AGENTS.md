@@ -34,7 +34,7 @@ Other packages (sunrice-commerce, its payment and shipping gateways, sunrice-vis
 
 ## Out of scope
 
-Multiple panels in one app, multi-tenancy, a headless/REST API, frontend search beyond the CMS's site search, nested page URLs, manual image cropping and focal points, and automatically generated menus.
+Multi-tenancy, a headless/REST API, frontend search beyond the CMS's site search, nested page URLs, manual image cropping and focal points, and automatically generated menus.
 
 ## Conventions
 
@@ -42,7 +42,7 @@ Multiple panels in one app, multi-tenancy, a headless/REST API, frontend search 
 - Write operations live in single-purpose action classes (`src/Actions/<Area>/`) with a public `handle()`. Controllers stay thin.
 - Config: `config/sunrice-admin.php` (key `sunrice-admin`) and `config/sunrice-cms.php` (key `sunrice-cms`). Views: `sunrice-admin::` and `sunrice-cms::`. Tables are prefixed `sunrice_`.
 - Permission names `sunrice.<area>.<action>` (panel) and `cms.<area>.<action>` (CMS); plugins use their own prefix. Admin route names `sunrice.admin.<area>.<action>`.
-- Tests live in `tests/Admin` (panel alone), `tests/Cms` (panel + CMS), `tests/StarterKit` (panel + CMS + starter kit), `tests/Arch` and `tests/Frontend` (node:test).
+- Tests live in `tests/Admin` (panel alone), `tests/Cms` (panel + CMS), `tests/StarterKit` (panel + CMS + starter kit), `tests/Arch` and `tests/Frontend` (node:test). `tests/OnePanel` records what an app with one panel is; `tests/Cms/OnePanelTest.php` says how to record it again when a change means to alter it.
 - `packages/admin-sdk` is the npm package `@imajiner/admin-sdk` for plugin bundles; keep `SHARED_MODULES` in step with the runtime (`tests/Frontend` checks).
 
 ## Commands

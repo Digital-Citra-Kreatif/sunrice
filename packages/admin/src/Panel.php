@@ -64,6 +64,8 @@ final class Panel
     /** Page folders of the panel's own React pages; plugin bundles use others. */
     private const RESERVED_PAGES = ['Auth/', 'Dashboard/', 'Users/', 'Roles/', 'Settings/', 'Media/', 'Activity/', 'Security/', 'Resources/', 'Help/', 'Account/', 'Error'];
 
+    private string $id = 'admin';
+
     private string $path = 'admin';
 
     private string $guard = 'web';
@@ -178,9 +180,16 @@ final class Panel
 
     private bool $booted = false;
 
-    public static function make(): self
+    /** @param  string  $id  for the panel itself (Panels): an app's panel is "admin" */
+    public static function make(string $id = 'admin'): self
     {
-        return new self;
+        if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $id) !== 1) {
+            throw new PanelMisconfigured("Panel id \"{$id}\": use lowercase letters, numbers and dashes, like \"admin\".");
+        }
+        $panel = new self;
+        $panel->id = $id;
+
+        return $panel;
     }
 
     // Configuration -------------------------------------------------------
@@ -1156,6 +1165,11 @@ final class Panel
     }
 
     // Reading ---------------------------------------------------------------
+
+    public function getId(): string
+    {
+        return $this->id;
+    }
 
     public function getPath(): string
     {

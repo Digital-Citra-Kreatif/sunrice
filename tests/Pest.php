@@ -70,6 +70,16 @@ function usePanel(?Closure $configure = null): Panel
     return app(Panel::class);
 }
 
+/** The routes as `route:cache` stores them and the next request loads them. */
+function cacheRoutes(): void
+{
+    $routes = app('router')->getRoutes();
+    foreach ($routes as $route) {
+        $route->prepareForSerialization();
+    }
+    app('router')->setCompiledRoutes(unserialize(serialize($routes->compile())));
+}
+
 /**
  * A saved user, optionally with permissions (created as needed) given
  * directly: adminUser('sunrice.access').
