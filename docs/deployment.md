@@ -45,3 +45,9 @@ Compare installed versions and migrations to the last good release.
 Roll back code and assets together only if the schema and queued payloads are
 compatible. Otherwise rehearse a forward repair or restore the matched backup
 in isolation and reconcile any orders since the snapshot before switching.
+After putting older code back, run `php artisan optimize:clear` before opening
+the site, then `php artisan sunrice:assets` and `php artisan queue:restart`.
+Laravel recompiles a view only when its file is newer than the compiled one, so
+without it the panel can answer 500 from the newer version's compiled views.
+To keep the app's default cache store, run `view:clear`, `config:clear`,
+`route:clear` and `event:clear` instead.

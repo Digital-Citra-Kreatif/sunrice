@@ -1,17 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.8.24 (2026-12-24)
 
 - An app can have more than one panel. Beside its own, the staff's, a second panel provider with an `$id` sets up a **named panel** for other people, such as customers: with its own path, guard, access rule (`Panel::access()`), sign-in (`Panel::signIn()`) and account pages (`Panel::accountUrls()`), and none of the staff's screens, permissions or super admin rights. It starts with an empty dashboard and what you add with `resources()`, `routes()`, `navigation()`, `widgets()`, `share()` and `bundle()`. See [A second panel](packages/admin/docs/panel.md#a-second-panel).
 - Resources in a named panel are guarded by their own `can()` and `query()` alone, without permissions, policies or super admin rights. The app doesn't boot with one that lacks either, or that has a field which would show the staff's media or other people's records. See [Resources in a named panel](packages/admin/docs/panel.md#resources-in-a-named-panel).
 - Preferences and the picked language are kept for each panel.
 - A named panel has a look of its own, apart from Settings → Branding and the staff's theme: `Panel::brand()`, `logo()`, `theme()`, `layout()` for a frame in place of the sidebar and header, and `replacePages()` for its dashboard, lists and forms. A misspelled page or address is a message as the app boots. See [The look of a named panel](packages/admin/docs/panel.md#the-look-of-a-named-panel).
 - What people change in a named panel is in the activity log with the panel's id in `via`, and the activity page names the panel, when there is a named one.
-- An app with one panel doesn't change: its routes, permissions, navigation, page data and commands are the same, and there is nothing to do after updating. If your own panel provider has a property called `$id`, rename it.
+- An app with one panel doesn't change: its routes, permissions, navigation, page data and commands are the same, and nothing in it needs changing. After updating, run `php artisan sunrice:assets` and `php artisan view:clear` as usual. If your own panel provider has a property called `$id`, rename it.
 - New: `Panel::getId()` (`admin` for the app's own panel) and `Panel::isDefault()`.
 - `Resource::writeAttempts()`: a resource can have a save, delete, restore or action tried again when the database undoes it for a deadlock, each time from a fresh record. It's 1, as before, unless a resource asks for more. See [Trying again after a deadlock](packages/admin/docs/resources.md#trying-again-after-a-deadlock).
 - `AccountGuard::notLocked($query)` narrows a query on users to the accounts that aren't locked, checked in the database when the query runs. See [Security](packages/admin/docs/security.md).
 - Signing yourself out everywhere keeps only the sign-ins of this session that still stood. One that had already ended is signed out.
+- If you put an older version back, run `php artisan optimize:clear` right after `composer install`: until then the panel can answer 500, because Laravel keeps the newer version's compiled views. See [If a check fails](docs/deployment.md#if-a-check-fails).
 
 ## 0.8.23 (2026-12-22)
 
