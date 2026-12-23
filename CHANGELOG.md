@@ -6,6 +6,7 @@
 - What people change in a named panel is in the activity log with the panel's id in `via`.
 - An app with one panel doesn't change: its routes, permissions, navigation, page data and commands are the same, and there is nothing to do after updating. If your own panel provider has a property called `$id`, rename it.
 - New: `Panel::getId()` (`admin` for the app's own panel) and `Panel::isDefault()`.
+- Signing yourself out everywhere keeps only the sign-ins of this session that still stood. One that had already ended is signed out.
 - `AccountGuard::notLocked($query)` narrows a query on users to the accounts that aren't locked, checked in the database when the query runs. See [Security](packages/admin/docs/security.md).
 
 ## 0.8.23 (2026-12-22)

@@ -21,6 +21,7 @@ use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
 use Sunrice\Admin\Auth\LoginThrottle;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Panels;
+use Sunrice\Admin\Users\Impersonation;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -101,7 +102,14 @@ final class AccountGuard
         if (! $request->hasSession()) {
             return true;
         }
-        $loginAt = $request->session()->get(self::loginAtKey(app(Panel::class)));
+
+        return $this->stands($request, $user, app(Panel::class));
+    }
+
+    /** Whether this session's sign-in to the panel as `$user` still stands. */
+    private function stands(Request $request, Authenticatable $user, Panel $panel): bool
+    {
+        $loginAt = $request->session()->get(self::loginAtKey($panel));
 
         return $this->signInStands($user, is_numeric($loginAt) ? (int) $loginAt : null);
     }
@@ -184,18 +192,28 @@ final class AccountGuard
 
     /**
      * End the account's sessions, "remember me" logins and AI access
-     * tokens. Signing out yourself keeps this session. How many sessions
-     * were deleted (database session driver), or null with other drivers.
+     * tokens. Signing out yourself keeps this session, for the panels where
+     * its sign-in still stood; where it had ended already, it's signed out.
+     * How many sessions were deleted (database session driver), or null
+     * with other drivers.
      */
     public function signOutEverywhere(Model $user, bool $record = true): ?int
     {
         // The panels this session is signed in to as this user.
-        $current = array_filter(app()->bound(Panel::class) ? Panels::all() : [], fn (Panel $panel): bool => $this->isCurrentUser($user, $panel));
+        $signedIn = array_filter(app()->bound(Panel::class) ? Panels::all() : [], fn (Panel $panel): bool => $this->isCurrentUser($user, $panel));
+        $current = array_filter($signedIn, fn (Panel $panel): bool => $user instanceof Authenticatable && $this->stands(request(), $user, $panel));
         $now = now();
         AccountSecurity::query()->updateOrCreate(['user_id' => $this->key($user)], ['signed_out_at' => $now]);
         $this->changed();
         foreach ($current as $panel) {
             request()->session()->put(self::loginAtKey($panel), $now->getTimestamp());
+        }
+        foreach (array_diff_key($signedIn, $current) as $panel) {
+            if ($panel->isDefault() && app(Impersonation::class)->impersonator() !== null) {
+                continue; // The next page ends it and gives the original user their session back (EnforceImpersonation).
+            }
+            request()->session()->forget(self::loginAtKey($panel));
+            auth($panel->getGuard())->logout();
         }
 
         $deleted = null;
@@ -205,7 +223,7 @@ final class AccountGuard
                 $table = config('session.table', 'sessions');
                 $deleted = DB::connection(is_string($connection) ? $connection : null)->table(is_string($table) ? $table : 'sessions')
                     ->where('user_id', $user->getKey())
-                    ->when($current !== [], fn (Builder $query) => $query->where('id', '!=', request()->session()->getId()))
+                    ->when($signedIn !== [], fn (Builder $query) => $query->where('id', '!=', request()->session()->getId()))
                     ->delete();
             } catch (Throwable $e) {
                 Log::warning('Sunrice: could not delete sessions: '.$e->getMessage());
