@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \Sunrice\Admin\Support\PanelLocale::direction(app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \Sunrice\Admin\Support\PanelLocale::direction(app()->getLocale()) }}" @unless ($sunricePanel->isDefault()) data-sunrice-panel="{{ $sunricePanel->getId() }}" @endunless>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,7 +34,7 @@
         })();
         (function () {
             try {
-                var a = localStorage.getItem('sunrice-appearance') || 'system';
+                var a = localStorage.getItem('sunrice-appearance{{ $sunricePanel->isDefault() ? '' : ':'.$sunricePanel->getId() }}') || 'system';
                 document.documentElement.classList.toggle('dark', a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme: dark)').matches));
             } catch (e) {}
         })();

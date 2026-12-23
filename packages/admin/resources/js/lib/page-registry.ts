@@ -58,6 +58,11 @@ function loadPage(name: string, load: PageLoader): Promise<PageComponent> {
     return promise;
 }
 
+/** A page that has been loaded, for one used as a named panel's frame (Panel::layout()). */
+export function loadedPage(name: string | null | undefined): PageComponent | undefined {
+    return name ? pages.get(name) : undefined;
+}
+
 function loadStyle(href: string): void {
     if (document.querySelector(`link[rel="stylesheet"][href="${CSS.escape(href)}"]`)) return;
     const link = document.createElement('link');

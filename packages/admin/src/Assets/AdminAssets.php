@@ -87,16 +87,19 @@ final class AdminAssets
     /**
      * The version Inertia sends with every page: the panel's manifest and
      * each plugin bundle's files (PluginBundle::version()), so an update of
-     * only a plugin's bundle reloads open tabs on their next visit too.
+     * only a plugin's bundle reloads open tabs on their next visit too. And
+     * a named panel's id and theme: a link from one panel to another loads
+     * the whole page, with that panel's stylesheet and icon.
      */
     public static function inertiaVersion(Panel $panel): ?string
     {
         $bundles = $panel->getBundles();
-        if ($bundles === []) {
+        $look = $panel->isDefault() ? [] : [$panel->getId(), (string) $panel->getTheme()];
+        if ($bundles === [] && $look === []) {
             return self::version();
         }
 
-        return md5(implode('|', [(string) self::version(), ...array_map(fn (PluginBundle $bundle): string => $bundle->id.':'.$bundle->version(), array_values($bundles))]));
+        return md5(implode('|', [...$look, (string) self::version(), ...array_map(fn (PluginBundle $bundle): string => $bundle->id.':'.$bundle->version(), array_values($bundles))]));
     }
 
     /** The web font's stylesheet (config `sunrice-admin.font.stylesheet`), if one is loaded. */
@@ -107,10 +110,11 @@ final class AdminAssets
         return is_string($href) && $href !== '' ? $href : null;
     }
 
-    /** The app's panel theme, resolved with Laravel's asset URL. */
+    /** The current panel's theme, resolved with Laravel's asset URL: the app's config for the default panel, theme() for a named one. */
     public static function themeStylesheet(): ?string
     {
-        $path = config('sunrice-admin.theme.stylesheet');
+        $named = Panels::named();
+        $path = $named === null ? config('sunrice-admin.theme.stylesheet') : $named->getTheme();
 
         return is_string($path) && trim($path) !== '' ? asset(trim($path)) : null;
     }

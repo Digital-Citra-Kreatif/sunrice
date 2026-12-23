@@ -7,6 +7,7 @@ namespace Sunrice\Admin;
 use Closure;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
@@ -114,6 +115,20 @@ final class Panels
         }
 
         return null;
+    }
+
+    /**
+     * After signing in to the default panel: the page asked for, or its
+     * dashboard. Not a named panel's page, asked for in the same browser before.
+     */
+    public static function afterSignIn(): RedirectResponse
+    {
+        $intended = session()->get('url.intended');
+        if (is_string($intended) && self::at(Request::create($intended))?->isDefault() === false) {
+            session()->forget('url.intended');
+        }
+
+        return redirect()->intended(route('sunrice.admin.dashboard'));
     }
 
     /** The current panel when it's a named one, else null. */

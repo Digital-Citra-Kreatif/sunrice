@@ -989,5 +989,8 @@
     "no longer allowed": "tidak lagi diizinkan",
     "logged in or out outside the panel": "masuk atau keluar di luar panel",
     "activity: impersonation started": "mulai masuk sebagai pengguna",
-    "activity: impersonation stopped": "selesai masuk sebagai pengguna"
+    "activity: impersonation stopped": "selesai masuk sebagai pengguna",
+    ":name panel": "Panel :name",
+    "Customer": "Pelanggan",
+    "This page can't be opened with your account.": "Halaman ini tidak bisa dibuka dengan akun Anda."
 }

@@ -22,9 +22,19 @@ function useCustomerPanel(?Closure $configure = null, string $id = 'customer', b
     TestPanelProvider::$configure = $staff;
     CustomerPanelProvider::$configure = $configure === null ? null : fn (Panel $panel): Panel => $configure(CustomerPanelProvider::complete($panel)) ?? $panel;
     bootProviders(...($first ? [CustomerPanelProvider::as($id), new TestPanelProvider(app())] : [new TestPanelProvider(app()), CustomerPanelProvider::as($id)]));
-    // The app's own pages.
+}
+
+/** The app's own pages, where a customer signs in and out and has their account. */
+function theAppsPages(): void
+{
     Route::middleware('web')->group(function (): void {
         Route::get('sign-in', fn (): string => 'sign in here');
+        Route::get('my-account', fn (): string => 'my account')->name('my-account');
+        Route::post('sign-out', function () {
+            Auth::guard('customer')->logout();
+
+            return redirect('/sign-in');
+        });
         Route::get('signs-in/{user}', function (string $user) {
             Auth::guard('customer')->loginUsingId($user);
 
@@ -35,6 +45,9 @@ function useCustomerPanel(?Closure $configure = null, string $id = 'customer', b
 
 function bootProviders(PanelProvider ...$providers): void
 {
+    if (! Route::has('my-account')) {
+        theAppsPages();
+    }
     array_map(fn ($provider) => $provider->register(), $providers);
     array_map(fn ($provider) => $provider->boot(), $providers);
     app('router')->getRoutes()->refreshNameLookups();

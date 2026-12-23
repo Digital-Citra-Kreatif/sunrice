@@ -12,6 +12,7 @@ use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Events\SecurityEventRecorded;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Throwable;
 
 /**
@@ -63,7 +64,7 @@ final class SecurityLog
         $agent = request()->userAgent();
         $properties = [...$properties, ...($agent === null ? [] : ['user_agent' => Str::limit($agent, 250, '')])];
 
-        $activity = $this->activity->withSource('security', null, fn () => $this->activity->record($action, $subjectType, $subject, $label, $properties));
+        $activity = $this->activity->withSource('security', Panels::named()?->getId(), fn () => $this->activity->record($action, $subjectType, $subject, $label, $properties));
         $ip = request()->ip();
 
         $channel = config('sunrice-admin.security.log_channel');

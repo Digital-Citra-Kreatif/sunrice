@@ -44,6 +44,7 @@ export interface Branding {
     /** The name's first letter, shown without a logo. */
     lettermark: string;
     color: string | null;
+    /** For the sign-in page: a named panel has none and isn't sent this. */
     login: {
         layout: 'split' | 'centered';
         eyebrow: string;
@@ -59,7 +60,9 @@ export interface FlashAction { label: string; url: string; method: 'get' | 'post
 
 export interface SharedProps {
     /** locale: the panel's language; locales: those a user may pick (code => name). */
-    sunrice: { brand: string; branding: Branding; path: string; bundles: BundleInfo[]; commandSearches?: { id: string; url: string; minLength: number }[]; richTextLinks?: { key: string; label: string }[]; locale: string; direction: 'ltr' | 'rtl'; locales: Record<string, string> };
+    sunrice: { brand: string; branding: Branding; path: string; bundles: BundleInfo[]; commandSearches?: { id: string; url: string; minLength: number }[]; richTextLinks?: { key: string; label: string }[]; locale: string; direction: 'ltr' | 'rtl'; locales: Record<string, string>;
+        /** Only in a named panel: the bundle page that is its frame (Panel::layout()), and the app's own account pages (Panel::accountUrls()). */
+        layout?: string | null; accountUrls?: { profile: string | null; signOut: string; token: string | null } };
     auth: { user: { id: string | number; name: string | null; email: string | null } | null };
     /** Set while impersonating `auth.user`: who is really there. */
     impersonation?: { by: string } | null;

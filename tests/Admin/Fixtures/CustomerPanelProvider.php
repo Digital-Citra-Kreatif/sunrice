@@ -38,6 +38,7 @@ final class CustomerPanelProvider extends PanelProvider
                 session()->put('url.intended', $returnTo);
 
                 return redirect('/sign-in');
-            });
+            })
+            ->accountUrls(signOut: '/sign-out', profile: fn (): string => route('my-account'));
     }
 }

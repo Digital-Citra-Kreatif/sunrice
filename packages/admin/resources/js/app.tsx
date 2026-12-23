@@ -47,8 +47,11 @@ createInertiaApp({
 
         const core = corePages[`./pages/${name}.tsx`];
         const layout = appLayout(); // alongside the page, not after it
+        // A named panel's own frame (AppLayout shows it). Without it the page still shows, in the panel's.
+        const frame = props?.sunrice?.layout ? pluginPage(props.sunrice.layout, props.sunrice.bundles).catch((error: unknown) => console.error(error)) : undefined;
         const component = core ? (await core()).default : await pluginPage(name, props?.sunrice?.bundles ?? []);
 
+        await frame;
         const AppLayout = !component.bare && component.layout === undefined ? await layout : undefined;
         if (!directionalPages.has(component)) {
             const renderLayout = component.layout ?? ((child: ReactNode) => AppLayout ? <AppLayout>{child}</AppLayout> : child);

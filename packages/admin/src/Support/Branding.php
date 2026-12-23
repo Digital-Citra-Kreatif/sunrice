@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Support;
 
 use Illuminate\Support\Collection;
+use ReflectionClass;
 use Sunrice\Admin\Assets\AdminAssets;
 use Sunrice\Admin\Mail\MailBrand;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Settings\BrandingSettings;
+use Symfony\Component\Mime\MimeTypes;
 
 /**
  * The panel's branding as shown: Settings → Branding with the panel's own
  * values for what's left empty. Used by the admin layout (font, colour
  * and browser icon) and the shared page data. Panel::brandName() is the
  * public way to read the name.
+ *
+ * A named panel's is what its provider says (brand(), logo(), theme()):
+ * nothing of the settings or of the staff's font.
  *
  * @internal
  */
@@ -35,7 +40,13 @@ final class Branding
 
     public static function make(): self
     {
-        return new self(app(Panel::class), app(BrandingSettings::class));
+        return self::of(app(Panel::class));
+    }
+
+    public static function of(Panel $panel): self
+    {
+        // Without the constructor, which loads what the staff saved for theirs: a named panel has the defaults.
+        return new self($panel, $panel->isDefault() ? app(BrandingSettings::class) : (new ReflectionClass(BrandingSettings::class))->newInstanceWithoutConstructor());
     }
 
     public function name(): string
@@ -67,7 +78,7 @@ final class Branding
     {
         $font = $this->font();
         if ($font === null) {
-            return AdminAssets::fontStylesheet();
+            return $this->panel->isDefault() ? AdminAssets::fontStylesheet() : null;
         }
         $slug = BrandingSettings::FONTS[$font][1];
 
@@ -88,7 +99,7 @@ final class Branding
     {
         $font = $this->font();
         if ($font === null) {
-            $family = AdminAssets::fontFamily();
+            $family = $this->panel->isDefault() ? AdminAssets::fontFamily() : null;
 
             return $family === null ? null : "\"{$family}\"";
         }
@@ -209,6 +220,9 @@ final class Branding
      */
     public function icon(): array
     {
+        if (! $this->panel->isDefault()) {
+            return $this->namedIcon();
+        }
         $icon = $this->mark();
         $apple = null;
         foreach ([$this->image($this->settings->favicon), $this->squareLogo()] as $candidate) {
@@ -223,6 +237,19 @@ final class Branding
         }
 
         return ['href' => $icon->url(), 'type' => $icon->mime_type, 'apple' => $apple];
+    }
+
+    /** @return array{href: string, type: string, apple: string|null} */
+    private function namedIcon(): array
+    {
+        $logo = $this->panel->hasWideLogo() ? null : $this->panel->getLogo();
+        if ($logo === null) {
+            // In the page itself: no address of its own to guard or cache.
+            return ['href' => 'data:image/svg+xml,'.rawurlencode($this->lettermarkSvg()), 'type' => 'image/svg+xml', 'apple' => null];
+        }
+        $type = MimeTypes::getDefault()->getMimeTypes(strtolower(pathinfo($logo, PATHINFO_EXTENSION)))[0] ?? 'image/png';
+
+        return ['href' => asset($logo), 'type' => $type, 'apple' => $type === 'image/svg+xml' ? null : asset($logo)];
     }
 
     /**
@@ -249,12 +276,20 @@ final class Branding
 
     /**
      * For the frontend (`sunrice.branding`); runs one query for the logo,
-     * sign-in image and browser icon, and only when one is set.
+     * sign-in image and browser icon, and only when one is set. A named
+     * panel has no sign-in page.
      *
-     * @return array{name: string, tagline: string, logo: string|null, logoWide: bool, display: string, mark: string|null, lettermark: string, color: string|null, login: array{layout: string, eyebrow: string, headline: string, text: string, footer: string, image: string|null}}
+     * @return array{name: string, tagline: string, logo: string|null, logoWide: bool, display: string, mark: string|null, lettermark: string, color: string|null, login?: array{layout: string, eyebrow: string, headline: string, text: string, footer: string, image: string|null}}
      */
     public function toArray(): array
     {
+        if (! $this->panel->isDefault()) {
+            $logo = $this->panel->getLogo() === null ? null : asset($this->panel->getLogo());
+            $wide = $this->panel->hasWideLogo();
+
+            return ['name' => $this->name(), 'tagline' => '', 'logo' => $logo, 'logoWide' => $wide, 'display' => self::resolveDisplay('auto', $logo !== null, $wide),
+                'mark' => $wide ? null : $logo, 'lettermark' => $this->lettermark(), 'color' => null];
+        }
         $url = fn (?int $id): ?string => $this->image($id)?->url();
         $text = fn (string $value, string $key): string => trim($value) !== '' ? trim($value) : Say::it(BrandingSettings::LOGIN_DEFAULTS[$key]);
 

@@ -252,6 +252,32 @@ final class PluginBundle
         return ['id' => $this->id, 'module' => $this->getModule(), 'styles' => $this->getStyles(), 'pages' => $this->pages, 'extends' => $this->extends];
     }
 
+    /**
+     * Whether its built JavaScript is here and names no such page. A page's
+     * name stands whole in it (definePlugin()), in the module or a chunk.
+     *
+     * @internal
+     */
+    public function lacksPage(string $page): bool
+    {
+        $folder = $this->source !== null && is_dir($this->source) ? $this->source : $this->published;
+        if ($this->module === null || ! self::relative($this->module) || $folder === null || ! is_dir($folder)) {
+            return false;
+        }
+        $built = false;
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (! $file instanceof \SplFileInfo || $file->getExtension() !== 'js') {
+                continue;
+            }
+            $built = true;
+            if (preg_match('#(["\'`])'.preg_quote($page, '#').'\1#', (string) file_get_contents($file->getPathname())) === 1) {
+                return false;
+            }
+        }
+
+        return $built;
+    }
+
     /** A file of the published folder ("admin.js", "chunks/x.css"), not a URL. */
     private static function relative(string $file): bool
     {

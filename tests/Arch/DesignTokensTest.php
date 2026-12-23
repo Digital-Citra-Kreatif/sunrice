@@ -13,7 +13,7 @@ it('documents the default corner radius from the panel stylesheet', function () 
 
 it('documents the shared shell padding and page title scale', function () {
     $admin = dirname(__DIR__, 2).'/packages/admin';
-    $layout = (string) file_get_contents($admin.'/resources/js/layouts/AppLayout.tsx');
+    $layout = (string) file_get_contents($admin.'/resources/js/layouts/AppShell.tsx');
     $stylesheet = (string) file_get_contents($admin.'/resources/css/admin.css');
     $guide = (string) file_get_contents($admin.'/docs/frontend.md');
 

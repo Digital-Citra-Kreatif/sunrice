@@ -32,6 +32,8 @@ export default function Dashboard({ widgets, notices = [], collapsed: saved }: P
     const { auth, sunrice, navigation } = usePage<SharedProps>().props;
     useBreadcrumbs([{ label: t('Dashboard') }]);
     const now = React.useMemo(() => new Date(), []);
+    // The people of a named panel get no access that would bring widgets: the greeting and its links are the page.
+    const quiet = sunrice.accountUrls !== undefined && widgets.length === 0;
     const name = auth.user?.name?.trim().split(/\s+/)[0];
     const [collapsed, setCollapsed] = React.useState(() => parseCollapsed(saved));
     const current = React.useRef(collapsed);
@@ -63,11 +65,11 @@ export default function Dashboard({ widgets, notices = [], collapsed: saved }: P
                         {sunrice.brand} · <time dateTime={now.toISOString()}>{now.toLocaleDateString(panelLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</time>
                     </p>
                     <h1 className="sunrice-page-title mt-2">{t(greeting(now))}{name ? `, ${name}` : ''}</h1>
-                    <p className="mt-1 max-w-xl text-sm leading-relaxed opacity-70">{t('Here\'s what\'s happening.')}</p>
+                    {!quiet && <p className="mt-1 max-w-xl text-sm leading-relaxed opacity-70">{t('Here\'s what\'s happening.')}</p>}
                     <QuickLinks links={quickLinks(navigation, 4, t('Administration'))} />
                 </section>
 
-                {widgets.length === 0 ? (
+                {quiet ? null : widgets.length === 0 ? (
                     <Card className="items-center gap-2 py-14 text-center">
                         <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><Sparkles className="size-5" /></span>
                         <p className="text-sm font-medium">{t('Nothing to show yet')}</p>

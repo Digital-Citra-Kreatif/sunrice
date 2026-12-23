@@ -55,7 +55,7 @@ final class DashboardController
         // The ones this dashboard shows, in its order.
         $collapsed = is_array($saved) ? array_values(array_filter($keys, fn (string $key): bool => in_array($key, $saved, true))) : [];
 
-        return Inertia::render('Dashboard', ['widgets' => $widgets, 'notices' => $notices, 'collapsed' => $collapsed, ...$props]);
+        return Inertia::render($panel->page('Dashboard'), ['widgets' => $widgets, 'notices' => $notices, 'collapsed' => $collapsed, ...$props]);
     }
 
     /** @return array<string, mixed>|null the notice to show, or null: nothing to say, or it failed (reported) */
