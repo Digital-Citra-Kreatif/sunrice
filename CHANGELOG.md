@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.25 (2026-12-24)
 
 - A [named panel](packages/admin/docs/panel.md#a-second-panel) can let its people connect AI agents. `->aiAccess()` gives it an MCP endpoint of its own (`{path}/mcp`) and the page **AI access**, with only the tools the panel lists with `tools()`. It's off until the provider asks for it. See [AI agents in a named panel](packages/admin/docs/panel.md#ai-agents-in-a-named-panel).
 - An AI access token belongs to the panel it was made in and works only at that panel's endpoint. Existing tokens are the staff's and keep working, without connecting again.
