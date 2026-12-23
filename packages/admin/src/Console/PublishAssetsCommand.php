@@ -9,6 +9,7 @@ use Illuminate\Filesystem\Filesystem;
 use Sunrice\Admin\Assets\AdminAssets;
 use Sunrice\Admin\Assets\Precompress;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Support\Paths;
 
 /**
@@ -42,7 +43,7 @@ final class PublishAssetsCommand extends Command
         }
 
         $published = [...($this->publish($files, 'Sunrice', $source, public_path(AdminAssets::BUILD_DIRECTORY)) ?? [])];
-        foreach (app()->bound(Panel::class) ? app(Panel::class)->getBundles() : [] as $bundle) {
+        foreach (app()->bound(Panel::class) ? Panels::bundles() : [] as $bundle) {
             $from = $bundle->sourcePath();
             $to = $bundle->publishedPath();
             if ($from === null || $to === null) {

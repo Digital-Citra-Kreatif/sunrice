@@ -94,7 +94,7 @@ final class SecurityAlerts
                 $this->alert('mass-deletes', $actor, 'Many things deleted in a short time',
                     ':who deleted, trashed or unpublished :count things within 10 minutes (the last: :last).',
                     'If this wasn\'t planned clean-up, the account may be in someone else\'s hands: lock it on the Users screen, then restore what you need from the trash or a backup.',
-                    ['Who' => $who.($line->via !== null ? " (AI agent {$line->via})" : '')],
+                    ['Who' => $who.($line->source === 'ai' && $line->via !== null ? " (AI agent {$line->via})" : '')],
                     ['who' => $who, 'count' => (string) $count, 'last' => $line->subject_label ?? '']);
             }
         } catch (Throwable $e) {

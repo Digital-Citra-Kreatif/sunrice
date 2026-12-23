@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Sunrice\Admin;
 
+use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 use Sunrice\Admin\Ai\PanelServer;
+use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Http\Controllers\AiFileUploadController;
 use Sunrice\Admin\Http\Controllers\Auth\LoginController;
 use Sunrice\Admin\Http\Controllers\BrandingIconController;
@@ -17,6 +20,7 @@ use Sunrice\Admin\Http\Middleware\AuthenticateAiToken;
 use Sunrice\Admin\Http\Middleware\EnforceImpersonation;
 use Sunrice\Admin\Http\Middleware\EnsureAccountActive;
 use Sunrice\Admin\Http\Middleware\EnsureCanAccessPanel;
+use Sunrice\Admin\Http\Middleware\EnsureRouteOfPanel;
 use Sunrice\Admin\Http\Middleware\HandleInertiaRequests;
 use Sunrice\Admin\Http\Middleware\KeepResourceValidationErrors;
 use Sunrice\Admin\Http\Middleware\PanelSecurityHeaders;
@@ -90,6 +94,49 @@ final class PanelRoutes
         });
     }
 
+    /**
+     * A named panel's routes: its dashboard, the signed-in user's own
+     * preferences and what the app adds, as "sunrice.{id}.*". Nothing of
+     * the default panel's.
+     */
+    public static function registerNamed(Panel $panel): void
+    {
+        Route::group([
+            Panels::ROUTE => $panel->getId(),
+            'middleware' => [EnsureRouteOfPanel::class, ...self::middleware($panel), Authenticate::class, EnsureAccountActive::class, EnsureCanAccessPanel::class],
+            'prefix' => $panel->getPath(),
+            'as' => "sunrice.{$panel->getId()}.",
+        ], function () use ($panel): void {
+            Route::get('/', $panel->getDashboard())->name('dashboard');
+            require dirname(__DIR__).'/routes/preferences.php';
+            self::added($panel);
+        });
+    }
+
+    /** A named panel's id can't be a word other routes start with ("ai", "cms"): one of the names would win over the other. */
+    public static function assertOwnNames(Panel $panel): void
+    {
+        $id = $panel->getId();
+        // "ai" also where AI access is off, or turning it on would break the panel.
+        $taken = $id === 'ai' || Arr::first(Route::getRoutes()->getRoutes(), fn (RoutingRoute $route): bool => str_starts_with((string) $route->getName(), "sunrice.{$id}.") && $route->getAction(Panels::ROUTE) !== $id) !== null;
+        if ($taken) {
+            throw new PanelMisconfigured("The panel id \"{$id}\" is taken: other routes are called \"sunrice.{$id}.*\". Give the panel another id.");
+        }
+    }
+
+    /** The routes the app and its plugins add, and the panel's 404 page after them. */
+    private static function added(Panel $panel): void
+    {
+        foreach ($panel->getRoutes() as $routes) {
+            $routes();
+        }
+        // Matched after every other route: an unknown panel address is the panel's 404 page.
+        Route::fallback(MissingPageController::class)->name('missing');
+        // Other methods too, so an unknown address answers 404, not 405.
+        Route::match(['POST', 'PUT', 'PATCH', 'DELETE'], '{fallbackPlaceholder}', MissingPageController::class)
+            ->where('fallbackPlaceholder', '.*')->fallback()->name('missing.other');
+    }
+
     public static function register(Panel $panel): void
     {
         // The MCP endpoint: a bearer token, no session or CSRF, per-token limits.
@@ -132,14 +179,7 @@ final class PanelRoutes
                     foreach ($panel->getResources() as $resource) {
                         self::resource($resource);
                     }
-                    foreach ($panel->getRoutes() as $routes) {
-                        $routes();
-                    }
-                    // Matched after every other route: an unknown panel address is the panel's 404 page.
-                    Route::fallback(MissingPageController::class)->name('missing');
-                    // Other methods too, so an unknown address answers 404, not 405.
-                    Route::match(['POST', 'PUT', 'PATCH', 'DELETE'], '{fallbackPlaceholder}', MissingPageController::class)
-                        ->where('fallbackPlaceholder', '.*')->fallback()->name('missing.other');
+                    self::added($panel);
                 });
             });
     }

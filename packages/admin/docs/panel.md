@@ -22,7 +22,7 @@ final class AdminPanelProvider extends PanelProvider
 }
 ```
 
-An app has one panel. Once it boots, the panel is locked: changing it later throws `PanelMisconfigured`.
+This is the app's own panel, for its staff. Once it boots, it is locked: changing it later throws `PanelMisconfigured`. Other people, such as customers, can have [a panel of their own](#a-second-panel) beside it.
 
 `brand()` is the panel's own name. Admins can give it another name, a logo, a font, a colour and their own sign-in page in Settings → Branding: see [Branding](branding.md). The name people see (in the sidebar, on the sign-in page, in emails and to AI agents) is `$panel->brandName()`.
 
@@ -93,6 +93,53 @@ public function panel(Panel $panel): Panel
 ```
 
 Other pages are hidden from people by their permissions, not switched off: take `sunrice.docs.view` (**Developer docs**), `sunrice.guide.view` (**Guide**) or `sunrice.activity.view` (**Activity log**) off a role in Roles, and its users no longer see the page in the sidebar or open it. Super admins have every permission, so they always see them. See [Help pages](#help-pages) and [Roles and permissions](permissions.md).
+
+## A second panel
+
+A panel for people who aren't staff, such as an app's customers, is a second panel provider with an id: a **named panel**. Register it in `bootstrap/providers.php` beside the first one, in any order.
+
+```php
+use App\Models\User;
+use Sunrice\Admin\Panel;
+use Sunrice\Admin\PanelProvider;
+
+final class CustomerPanelProvider extends PanelProvider
+{
+    protected string $id = 'customer';           // its routes are sunrice.customer.*
+
+    public function panel(Panel $panel): Panel
+    {
+        return $panel
+            ->path('app')                        // https://example.com/app
+            ->guard('customer')                  // a guard of its own, in config/auth.php
+            ->access(fn (User $user): bool => $user->hasVerifiedEmail())
+            ->signIn(function (string $returnTo) {
+                session()->put('url.intended', $returnTo);
+
+                return to_route('login');        // the app's own page, which ends with redirect()->intended()
+            });
+    }
+}
+```
+
+| It needs | Which |
+| --- | --- |
+| `$id` | Lowercase letters, numbers and dashes. Not `ai`, nor a word other routes are named with (`sunrice.{id}.*`). |
+| `path()` | Not the same as another panel's, inside it or around it. |
+| `guard()` | Not the default panel's, but with the same user model: locks and preferences know a user by id. |
+| `access()` | Who may open it, asked on every request. Only `true` lets someone in; others see "Not allowed". |
+| `signIn()` | Where guests go, and accounts that were locked or signed out everywhere. It gets the address to come back to: the page they asked for or, from a form, the page it was on, and always one of this panel's. |
+
+Without one of them the app doesn't boot (`PanelMisconfigured`).
+
+It starts empty: a dashboard, a 404 page, and the signed-in user's own language and table preferences. Add to it with `dashboard()`, `widgets()`, `navigation()`, `routes()`, `share()`, `bundle()`, `commandSearch()` and plugins that use only those. Everything of the staff's stays out, and the app doesn't boot with it there: permissions and roles, users, settings, media, AI access, docs and guides, edit locks, and resources for now.
+
+- **Rights.** Nobody has the default panel's permissions in a named panel, whatever their roles, and super admins have no bypass there: `$user->can('shop.orders.view')` is false. Policies and gates of your own work as everywhere. Guard each page with what it shows: query the signed-in user's own records.
+- **Sign-ins are separate.** Signing in to one panel never opens another, also for someone who is both staff and customer. Logging out of the staff's panel ends the whole session, so both.
+- **Which panel is `app(Panel::class)`?** On a named panel's pages, that one. Everywhere else, also in queued jobs, commands and the site's own pages, the default one.
+- **The activity log** has what people change there, with the panel's id in `via`.
+
+After removing a named panel, run `php artisan route:clear` or `route:cache`. Its addresses left in an old route cache answer 404.
 
 ## Writing a plugin
 

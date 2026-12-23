@@ -60,9 +60,9 @@ final class HandleInertiaRequests extends Middleware
                     'email' => data_get($user, 'email'),
                 ],
             ],
-            // Impersonating: who is really there (the notice on every page); null otherwise.
-            'impersonation' => fn (): ?array => ($impersonator = app(Impersonation::class)->impersonator()) === null ? null : ['by' => $impersonator['name']],
-            'navigation' => fn (): array => $user instanceof Authorizable ? $this->panel->navigationFor($user) : [],
+            // Impersonating: who is really there (the notice on every page of the default panel); null otherwise.
+            'impersonation' => fn (): ?array => ! $this->panel->isDefault() || ($impersonator = app(Impersonation::class)->impersonator()) === null ? null : ['by' => $impersonator['name']],
+            'navigation' => fn (): array => $user instanceof Authorizable && ($this->panel->isDefault() || $this->panel->allows($user)) ? $this->panel->navigationFor($user) : [],
             'flash' => fn (): array => self::flash($request),
             ...$this->panel->getSharedData(),
         ];

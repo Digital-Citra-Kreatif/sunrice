@@ -63,7 +63,8 @@
             The admin panel's assets aren't published yet. Run <code>php artisan sunrice:assets</code>.
         </p>
     @endif
-    @if (($sunriceUser = auth(app(\Sunrice\Admin\Panel::class)->getGuard())->user()) instanceof \Illuminate\Database\Eloquent\Model
+    {{-- A named panel is for other people than the staff: no warnings about the site there. --}}
+    @if (($sunriceUser = $sunricePanel->isDefault() ? auth($sunricePanel->getGuard())->user() : null) instanceof \Illuminate\Database\Eloquent\Model
         && app(\Sunrice\Admin\Users\PermissionRank::class)->isSuperAdmin($sunriceUser) && ($sunriceStale = \Sunrice\Admin\Assets\AdminAssets::stale()) !== [])
         {{-- Only on full page loads, for super admins: the assets published are older than the packages installed
              (a stat of each file of the builds, AdminAssets::stale(); no one else pays for it).

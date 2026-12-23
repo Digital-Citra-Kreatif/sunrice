@@ -7,6 +7,7 @@ namespace Sunrice\Admin\Assets;
 use Illuminate\Foundation\Vite;
 use Illuminate\Support\HtmlString;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 
 /**
  * The panel's own built assets. They are built into the package's dist/
@@ -63,7 +64,7 @@ final class AdminAssets
     public static function stale(): array
     {
         $stale = self::outdated() ? ['Sunrice'] : [];
-        foreach (app(Panel::class)->getBundles() as $bundle) {
+        foreach (Panels::bundles() as $bundle) {
             if ($bundle->outdated()) {
                 $stale[] = $bundle->displayName();
             }

@@ -78,14 +78,15 @@ final class AdminServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // A read-only AI token may only view. This must be the Gate's first
+        // A read-only AI token may only view, and staff permissions are for
+        // the default panel only (Panels::refuses()). This must be the Gate's first
         // "before" check, ahead of spatie/laravel-permission's (added when the
         // Gate is resolved) and the super admin's, so nothing grants first.
         $this->callAfterResolving(GateContract::class, function (GateContract $gate): void {
             $gate->before(function (mixed $user, string $ability): ?bool {
                 $scope = app()->make(TokenScope::class);
 
-                return $scope->refuses($ability) ? false : null;
+                return $scope->refuses($ability) || Panels::refuses($ability) ? false : null;
             });
         });
 
@@ -164,9 +165,9 @@ final class AdminServiceProvider extends ServiceProvider
             return Limit::perMinute(is_numeric($perMinute) ? (int) $perMinute : 120)->by(sha1((string) $request->bearerToken()));
         });
 
-        // Super admins may do everything.
+        // Super admins may do everything, in the default panel.
         Gate::before(function (mixed $user): ?bool {
-            if (! $user instanceof Model || ! in_array(HasRoles::class, class_uses_recursive($user), true)) {
+            if ((app()->bound(Panel::class) && ! app(Panel::class)->isDefault()) || ! $user instanceof Model || ! in_array(HasRoles::class, class_uses_recursive($user), true)) {
                 return null;
             }
 
@@ -189,7 +190,7 @@ final class AdminServiceProvider extends ServiceProvider
 
         // Logging in or out some other way (the app's own pages) ends impersonating: the next person mustn't be able to "return".
         Event::listen([Login::class, Logout::class, CurrentDeviceLogout::class], function (Login|Logout|CurrentDeviceLogout $event): void {
-            if (! app()->bound(Panel::class) || $event->guard !== app(Panel::class)->getGuard()) {
+            if (! app()->bound(Panel::class) || $event->guard !== Panels::default()->getGuard()) {
                 return;
             }
             $impersonation = app(Impersonation::class);

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Http\Middleware;
 
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Sunrice\Admin\Actions\Users\EndImpersonation;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Users\Impersonation;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,18 +42,19 @@ final class EnforceImpersonation
         if (! $impersonation->active()) {
             return $next($request);
         }
-        $reason = self::reasonToEnd($request, $impersonation);
+        // Staff permissions count in the default panel only, and this may be another one's page.
+        $reason = Panels::run(Panel::DEFAULT, fn (): ?string => self::reasonToEnd($request, $impersonation));
         if ($reason === null) {
             return $next($request);
         }
 
-        $original = app(EndImpersonation::class)->handle($reason);
+        $original = Panels::run(Panel::DEFAULT, fn (): ?Model => app(EndImpersonation::class)->handle($reason));
         $message = $original === null ? __('You were signed out. Please log in again.') : __('Impersonating ended: you\'re back in your own account.');
         if ($request->expectsJson() && ! $request->hasHeader('X-Inertia')) {
             return response()->json(['message' => $message], $original === null ? 401 : 409);
         }
         $request->session()->flash('error', $message);
-        $path = trim(app(Panel::class)->getPath(), '/');
+        $path = trim(Panels::default()->getPath(), '/');
         if (! $request->is($path, $path.'/*')) {
             return redirect()->to($request->isMethod('GET') ? $request->fullUrl() : url('/'), 303);
         }
