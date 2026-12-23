@@ -452,7 +452,7 @@ it('keeps a token of 0.8.23 working in the staff\'s panel only, before and after
     // Back: a customer's token doesn't become one of the staff's.
     aTokenOf('customer', $budi);
     $migration->down();
-    expect(AiToken::query()->pluck('name')->all())->toBe(['Claude on my laptop', 'Another', 'Another']);
+    expect(AiToken::query()->orderBy('id')->pluck('name')->all())->toBe(['Claude on my laptop', 'Another', 'Another']);
     $migration->up();
 })->skip(fn (): bool => in_array(DB::getDriverName(), ['mysql', 'mariadb'], true), 'Changing a table commits the test\'s transaction there.');
 
