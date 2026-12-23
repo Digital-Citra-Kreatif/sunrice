@@ -254,7 +254,7 @@ public static function writeAttempts(): int
 
 It's for saving, deleting, restoring and actions, on the screens and through AI access. Each try is a transaction of its own and starts from the record as it is then: found or made, checked and validated again. A stale editor is refused as always.
 
-`validateRecord()`, fields' `saveUsing()`, model events and an action's handler run in every try, so with more than one they may only write to the model's database. Leave mail, uploads, jobs and calls to other services to `DB::afterCommit()`, or to an event that implements `ShouldDispatchAfterCommit`: those run once, for the try that was kept. So do the activity log's lines. Existing resources may do such things right away, which is why it's off unless a resource asks for it. Don't catch the database's exception in a hook: the panel wouldn't know the write was undone.
+Fields' `saveUsing()`, model events and an action's handler run in every try, so with more than one they may only write to the model's database. So does `validateRecord()`, before the transaction: it may only check. Leave mail, uploads, jobs and calls to other services to `DB::afterCommit()`, or to an event that implements `ShouldDispatchAfterCommit`: those run once, for the try that was kept. So do the activity log's lines. Existing resources may do such things right away, which is why it's off unless a resource asks for it. Don't catch the database's exception in a hook: the panel wouldn't know the write was undone.
 
 There's no other try inside a transaction of your own around it, which the database undoes as a whole.
 

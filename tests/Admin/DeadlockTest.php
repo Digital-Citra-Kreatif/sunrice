@@ -8,6 +8,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -279,6 +280,20 @@ it('doesn\'t write again once it\'s in the database, whatever goes wrong after',
 
     post('/admin/seats', ['name' => 'New'])->assertServerError();
     expect(seats())->toBe(['New'])->and($this->did->tries)->toBe(1);
+});
+
+it('tries again when the commit itself is undone', function () {
+    $commits = 0;
+    Event::listen(TransactionCommitting::class, function (TransactionCommitting $event) use (&$commits): void {
+        if ($event->connectionName === 'seats' && ++$commits === 1) {
+            DB::connection('seats')->getPdo()->rollBack();
+            throw aDeadlock();
+        }
+    });
+
+    post('/admin/seats', ['name' => 'New'])->assertSessionHas('success');
+    expect(seats())->toBe(['New'])->and($this->did->tries)->toBe(2)->and($this->did->mails)->toBe(['New'])->and($this->did->events)->toBe(['New'])
+        ->and(Activity::query()->orderBy('id')->pluck('action')->all())->toBe(['claimed', 'created']);
 });
 
 it('leaves the trying to a transaction around it', function () {

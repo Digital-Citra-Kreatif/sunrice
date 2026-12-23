@@ -6,6 +6,7 @@ namespace Sunrice\Admin\Resources;
 
 use Closure;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -26,7 +27,7 @@ final class RegisteredResource
 {
     use DetectsConcurrencyErrors;
 
-    /** In attempt(): whether this try has written all it had to. */
+    /** In attempt(): whether what this try wrote is in the database for good. */
     private ?bool $written = null;
 
     private ?Form $form = null;
@@ -109,7 +110,7 @@ final class RegisteredResource
      * Something that writes, tried again when the database undid it for a
      * deadlock: up to Resource::writeAttempts() times. `$try` finds or makes
      * its record itself, as the one from an undone try says it was saved,
-     * and writes in write(). Once that is done there's no other try,
+     * and writes in write(). Once that is committed there's no other try,
      * whatever fails after it, nor inside someone else's transaction, which
      * is undone as a whole.
      *
@@ -164,11 +165,13 @@ final class RegisteredResource
             return $write();
         }
 
-        return $this->blankModel()->getConnection()->transaction(function () use ($write): mixed {
-            $result = $write();
-            $this->written = true; // Before the commit: what runs after it may fail too.
+        return $this->blankModel()->getConnection()->transaction(function (Connection $connection) use ($write): mixed {
+            // In a transaction of its own, the first to end: its callback runs before any of $write's, which may fail.
+            $connection->transaction(fn () => $connection->afterCommit(function (): void {
+                $this->written = true;
+            }));
 
-            return $result;
+            return $write();
         });
     }
 

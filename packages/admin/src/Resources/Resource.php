@@ -189,10 +189,10 @@ abstract class Resource
      * database undoes it for a deadlock: once, or more for a resource whose
      * writes lock rows (counting what's left before taking one).
      *
-     * Each try is a transaction of its own that starts from the record as
-     * it is then, and runs validateRecord(), the fields' and the model's
-     * hooks and the action's handler again. So with more than one, they may
-     * only write to the model's database: leave mail, uploads, calls and
+     * Each try starts from the record as it is then and writes in a
+     * transaction of its own. It runs validateRecord() again, which may only
+     * check, and the fields' and the model's hooks and the action's handler,
+     * which may only write to the model's database: leave mail, uploads, calls and
      * jobs to `DB::afterCommit()` (or an event that is dispatched after
      * commit), which runs once, after the try that was kept. The panel's
      * activity lines are.
