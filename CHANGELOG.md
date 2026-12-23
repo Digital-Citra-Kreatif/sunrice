@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An app with a named panel works again with cached routes. After `php artisan route:cache`, 0.8.24 stopped every artisan command there with "no route answers POST" for the panel's `signOut`.
+
 ## 0.8.24 (2026-12-24)
 
 - An app can have more than one panel. Beside its own, the staff's, a second panel provider with an `$id` sets up a **named panel** for other people, such as customers: with its own path, guard, access rule (`Panel::access()`), sign-in (`Panel::signIn()`) and account pages (`Panel::accountUrls()`), and none of the staff's screens, permissions or super admin rights. It starts with an empty dashboard and what you add with `resources()`, `routes()`, `navigation()`, `widgets()`, `share()` and `bundle()`. See [A second panel](packages/admin/docs/panel.md#a-second-panel).

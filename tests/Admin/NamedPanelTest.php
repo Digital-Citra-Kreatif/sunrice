@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Bootstrap\BootProviders;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Auth;
@@ -541,6 +542,19 @@ it('doesn\'t boot with anything of the staff\'s in it, from the app or a plugin'
         }
     })],
 ]);
+
+it('checks its addresses only once cached routes are there', function () {
+    // As while an app with cached routes boots: Laravel reads them after the providers' own booted() callbacks.
+    app()->instance('routes.cached', true);
+    (fn () => $this->booted = false)->call(app());
+    try {
+        useCustomerPanel(fn (Panel $panel) => $panel->accountUrls(signOut: '/not-there-yet'));
+    } finally {
+        (fn () => $this->booted = true)->call(app());
+    }
+
+    expect(fn () => event('bootstrapped: '.BootProviders::class, [app()]))->toThrow(PanelMisconfigured::class, 'no route answers POST');
+});
 
 it('refuses an id that other routes are named with, whoever adds them last', function () {
     expect(fn () => useCustomerPanel(id: 'ai', staff: fn (Panel $panel): Panel => $panel->aiAccess(false)))->toThrow(PanelMisconfigured::class, 'The panel id "ai" is taken');

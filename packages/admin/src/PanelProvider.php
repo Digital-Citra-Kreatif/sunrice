@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\Admin;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\BootProviders;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Mcp\Facades\Mcp;
@@ -105,12 +107,18 @@ abstract class PanelProvider extends ServiceProvider
                 $this->app->booted(fn () => PanelRoutes::assertOwnNames($panel));
             }
         });
-        // Once the default panel has its resources too, and there are routes for a form or a table to link to.
-        $this->app->booted(fn () => Panels::run($this->id, function () use ($panel): void {
+        $check = fn () => Panels::run($this->id, function () use ($panel): void {
             foreach ($panel->getResources() as $resource) {
                 NamedPanelRules::check($resource->class);
             }
             NamedPanelLook::check($panel, $this->app->runningInConsole() || config('app.debug') === true);
-        }));
+        });
+        // Once the default panel has its resources too, and there are routes for a form or a table to link to.
+        // Cached routes are read in the last booted() callbacks, after this one.
+        if ($this->app->routesAreCached() && $this->app instanceof Application && ! $this->app->isBooted()) {
+            $this->app->afterBootstrapping(BootProviders::class, $check);
+        } else {
+            $this->app->booted($check);
+        }
     }
 }
