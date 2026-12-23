@@ -33,7 +33,6 @@ use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Admin\Users\UserResource;
 use Sunrice\Tests\Admin\Fixtures\CustomerPanelProvider;
 use Sunrice\Tests\Admin\Fixtures\Note;
-use Sunrice\Tests\Admin\Fixtures\ShopReadTool;
 use Sunrice\Tests\Admin\Fixtures\ShopSettings;
 use Sunrice\Tests\Admin\Fixtures\TestPanelProvider;
 use Sunrice\Tests\OnePanel\SeenPanels;
@@ -349,7 +348,7 @@ it('tells a super admin signed in as a customer nothing of the site\'s state', f
 });
 
 it('refuses a named panel\'s route left in the route cache after its provider is gone', function (string $path, bool $another) {
-    useCustomerPanel(fn (Panel $panel) => $panel->routes(fn () => Route::get('sites', fn (): string => 'the sites')));
+    useCustomerPanel(fn (Panel $panel) => $panel->aiAccess()->routes(fn () => Route::get('sites', fn (): string => 'the sites')));
     // What route:cache writes, read by an app without the customers' provider.
     $routes = Route::getRoutes();
     foreach ($routes as $route) {
@@ -367,7 +366,7 @@ it('refuses a named panel\'s route left in the route cache after its provider is
             bootProviders(CustomerPanelProvider::as('partner'));
         }
         require $file;
-        $response = $next->make(Kernel::class)->handle(Request::create($path));
+        $response = $next->make(Kernel::class)->handle(Request::create($path, $path === '/app/mcp' ? 'POST' : 'GET'));
         $staff = $next->make(Kernel::class)->handle(Request::create('/admin'));
         expect($next->bound(Panels::class))->toBe($another);
     } finally {
@@ -379,7 +378,7 @@ it('refuses a named panel\'s route left in the route cache after its provider is
 
     expect($response->getStatusCode())->toBe(404)
         ->and($staff->getStatusCode())->toBe(302);
-})->with(['/app', '/app/sites', '/app/anything'])->with(['no named panel left' => false, 'another one left' => true]);
+})->with(['/app', '/app/sites', '/app/anything', '/app/ai', '/app/mcp'])->with(['no named panel left' => false, 'another one left' => true]);
 
 // Beside it --------------------------------------------------------------
 
@@ -525,8 +524,6 @@ it('doesn\'t boot with anything of the staff\'s in it, from the app or a plugin'
     ['userResource()', fn (Panel $p) => $p->userResource(UserResource::class)],
     ['roleResource()', fn (Panel $p) => $p->roleResource(RoleResource::class)],
     ['mediaLibrary()', fn (Panel $p) => $p->mediaLibrary()],
-    ['aiAccess()', fn (Panel $p) => $p->aiAccess()],
-    ['tools()', fn (Panel $p) => $p->tools(ShopReadTool::class)],
     ['docs()', fn (Panel $p) => $p->docs('Shop', __DIR__)],
     ['defaultRole()', fn (Panel $p) => $p->defaultRole('editor', ['*'])],
     ['permissions()', fn (Panel $p) => $p->plugin(new class extends BasePlugin

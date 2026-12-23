@@ -11,6 +11,7 @@ use Sunrice\Admin\Actions\Ai\CreateAiToken;
 use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
 use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 
 /**
  * sunrice:ai-token: creates, lists or revokes a user's access tokens for
@@ -42,8 +43,9 @@ final class AiTokenCommand extends Command
         $tokens = AiToken::query()->where('user_id', is_scalar($key) ? (string) $key : '');
 
         if ($this->option('list') === true) {
-            $this->table(['ID', 'Name', 'Read-only', 'Expires', 'Last used', 'Created'], $tokens->orderBy('id')->get()->map(fn (AiToken $t): array => [
-                $t->id, $t->name, $t->read_only ? 'yes' : 'no', $t->expires_at?->toDateString() ?? 'never',
+            $several = count(Panels::all()) > 1;
+            $this->table(['ID', 'Name', ...$several ? ['Panel'] : [], 'Read-only', 'Expires', 'Last used', 'Created'], $tokens->orderBy('id')->get()->map(fn (AiToken $t): array => [
+                $t->id, $t->name, ...$several ? [$t->panel] : [], $t->read_only ? 'yes' : 'no', $t->expires_at?->toDateString() ?? 'never',
                 $t->last_used_at?->diffForHumans() ?? 'never', $t->created_at?->toDateString(),
             ])->all());
 

@@ -35,7 +35,7 @@ interface Props {
     endpoint: string;
     tokens: Token[];
     created: { name: string; token: string } | null;
-    /** What a full token could do as this person. */
+    /** What a full token could do as this person. Only the staff's panel says it: a named panel has no permissions, uploads or local agents. */
     risks?: { superAdmin: boolean; privileged: string[] };
 }
 
@@ -43,7 +43,7 @@ const NEVER = 'never';
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 /** The user's AI access tokens, and how to connect an AI agent. */
-export default function AiIndex({ endpoint, tokens, created, risks = { superAdmin: false, privileged: [] } }: Props) {
+export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
     useBreadcrumbs([{ label: t('AI access') }]);
     const [confirm, confirmDialog] = useConfirm();
     const [creating, setCreating] = React.useState(false);
@@ -69,7 +69,9 @@ export default function AiIndex({ endpoint, tokens, created, risks = { superAdmi
             {confirmDialog}
             <PageHeader
                 title={t('AI access')}
-                description={t('Connect an AI agent (Claude, ChatGPT, Cursor …) to this site through MCP. It works in the panel as you, always with your permissions.')}
+                description={risks
+                    ? t('Connect an AI agent (Claude, ChatGPT, Cursor …) to this site through MCP. It works in the panel as you, always with your permissions.')
+                    : t('Connect an AI agent (Claude, ChatGPT, Cursor …) through MCP. It works here as you: it sees and changes only what you may.')}
                 actions={<Button onClick={() => setCreating(true)}><Plus />{t('New token')}</Button>}
             />
 
@@ -86,16 +88,24 @@ export default function AiIndex({ endpoint, tokens, created, risks = { superAdmi
                     <CodeBlock label={t('Server URL')} code={endpoint} onCopy={copy} />
                     <CodeBlock label="Claude Code" code={claudeCode} onCopy={copy} />
                     <CodeBlock label={t('Claude Desktop, Cursor, VS Code … (JSON config)')} code={json} onCopy={copy} />
-                    <CodeBlock label={t('Upload files from a terminal (agents with a shell: up to 20 files per request)')} code={curl} onCopy={copy} />
+                    {risks && (
+                        <>
+                            <CodeBlock label={t('Upload files from a terminal (agents with a shell: up to 20 files per request)')} code={curl} onCopy={copy} />
+                            <p className="text-xs text-muted-foreground">
+                                {t('In a chat app, the agent asks for an upload link instead: you open it in the panel and drop your files there.')}
+                            </p>
+                        </>
+                    )}
                     <p className="text-xs text-muted-foreground">
-                        {t('In a chat app, the agent asks for an upload link instead: you open it in the panel and drop your files there.')}
+                        {risks
+                            ? t('Read-only tokens can look but not change anything; they still read everything you can see, personal data included (people\'s names and emails, messages sent through forms).')
+                            : t('Read-only tokens can look but not change anything; they still read everything you can see here.')}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                        {t('Read-only tokens can look but not change anything; they still read everything you can see, personal data included (people\'s names and emails, messages sent through forms).')}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                        {withCode(t('For an agent running on the server itself: :command, with :variable set to the email of the user it acts as. See Help → Developer docs → AI access.'), { command: 'php artisan mcp:start sunrice', variable: 'SUNRICE_AI_USER' })}
-                    </p>
+                    {risks && (
+                        <p className="text-xs text-muted-foreground">
+                            {withCode(t('For an agent running on the server itself: :command, with :variable set to the email of the user it acts as. See Help → Developer docs → AI access.'), { command: 'php artisan mcp:start sunrice', variable: 'SUNRICE_AI_USER' })}
+                        </p>
+                    )}
                 </CardContent>
             </Card>
 
@@ -166,7 +176,7 @@ export default function AiIndex({ endpoint, tokens, created, risks = { superAdmi
                             <Checkbox id="token-read-only" checked={form.data.read_only} onCheckedChange={(checked) => form.setData('read_only', checked === true)} />
                             <Label htmlFor="token-read-only" className="font-normal">{t('Read-only: the agent can look, but not change anything')}</Label>
                         </div>
-                        {!form.data.read_only && (risks.superAdmin || risks.privileged.length > 0) && (
+                        {risks && !form.data.read_only && (risks.superAdmin || risks.privileged.length > 0) && (
                             <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="note">
                                 <p>{risks.superAdmin
                                     ? t('You are a super admin: a full token can do everything in the panel, delete included, as you. Among it:')

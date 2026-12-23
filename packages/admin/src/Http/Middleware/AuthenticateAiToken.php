@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * runs with that user's permissions (and a read-only token's limits). The
  * owner needs Panel::ACCESS, "sunrice.ai.connect" and an unlocked account
  * ("Sign out everywhere" and locking revoke the tokens, see AccountGuard).
+ * In a named panel its access() decides instead, asked on every call, and
+ * every refusal is the one for an unknown token.
  * Their changes show in the activity log as the AI agent's, by token name.
  *
  * @internal
@@ -35,18 +37,14 @@ final class AuthenticateAiToken
     {
         $token = AiToken::findValid((string) $request->bearerToken());
         $user = $token === null ? null : $this->panel->getUserModel()::query()->whereKey($token->user_id)->first();
-        if ($token === null || ! $user instanceof Authenticatable) {
-            return response()->json(['error' => 'Missing, expired or revoked access token. Create one in the admin panel under AI access.'], 401)
+        $named = ! $this->panel->isDefault();
+        if ($token === null || ! $user instanceof Authenticatable || ($named && ! $this->stands($token, $user))) {
+            return response()->json(['error' => 'Missing, expired or revoked access token. Create one in the '.($named ? '' : 'admin ').'panel under AI access.'], 401)
                 ->header('WWW-Authenticate', 'Bearer');
         }
-        if (! $user instanceof Authorizable || ! $user->can(Panel::ACCESS)) {
-            return response()->json(['error' => 'This user may not open the admin panel (the "Access the admin panel" permission), so its AI agents may not either.'], 403);
-        }
-        if (! $user->can('sunrice.ai.connect')) {
-            return response()->json(['error' => 'This user may not connect AI agents (the "Connect AI agents" permission).'], 403);
-        }
-        if (app(AccountGuard::class)->isLocked($user)) {
-            return response()->json(['error' => 'This account is locked. Ask an administrator to unlock it.'], 403);
+        $refusal = $named ? null : $this->refusal($user);
+        if ($refusal !== null) {
+            return response()->json(['error' => $refusal], 403);
         }
 
         Auth::guard($this->panel->getGuard())->setUser($user);
@@ -63,5 +61,24 @@ final class AuthenticateAiToken
         }
 
         return $this->activity->withSource('ai', $token->name, fn () => $next($request));
+    }
+
+    /** Whether a named panel's token still opens it: its owner isn't locked, nor signed out since it was made, and access() lets them in now. */
+    private function stands(AiToken $token, Authenticatable $user): bool
+    {
+        return $user instanceof Authorizable
+            && app(AccountGuard::class)->signInStands($user, $token->created_at?->getTimestamp())
+            && $this->panel->allows($user);
+    }
+
+    /** Why the default panel's token doesn't work for its owner now, if so. */
+    private function refusal(Authenticatable $user): ?string
+    {
+        return match (true) {
+            ! $user instanceof Authorizable || ! $user->can(Panel::ACCESS) => 'This user may not open the admin panel (the "Access the admin panel" permission), so its AI agents may not either.',
+            ! $user->can('sunrice.ai.connect') => 'This user may not connect AI agents (the "Connect AI agents" permission).',
+            app(AccountGuard::class)->isLocked($user) => 'This account is locked. Ask an administrator to unlock it.',
+            default => null,
+        };
     }
 }

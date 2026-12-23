@@ -202,7 +202,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                                     ) : <span>{row.user ?? (row.source === 'system' ? t('System') : t('Someone not signed in'))}</span>}
                                     {row.impersonator !== null && <div className="text-xs text-muted-foreground">{t('Impersonated by :name', { name: row.impersonator })}</div>}
                                     <div className="mt-0.5 flex flex-wrap gap-1">
-                                        {showsSourceBadge(row) && <Badge variant={row.source === 'security' ? 'warning' : 'secondary'}>{sourceLabel(row.source)}{row.via && !row.panel ? ` · ${row.via}` : ''}</Badge>}
+                                        {showsSourceBadge(row) && <Badge variant={row.source === 'security' ? 'warning' : 'secondary'}>{sourceLabel(row.source)}{row.via && (row.source === 'ai' || !row.panel) ? ` · ${row.via}` : ''}</Badge>}
                                         {row.panel && <Badge variant="secondary">{row.panel}</Badge>}
                                     </div>
                                 </TableCell>}

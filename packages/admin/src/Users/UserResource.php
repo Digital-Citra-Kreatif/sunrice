@@ -27,6 +27,7 @@ use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Auth\LoginThrottle;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Resources\Forms\CheckboxList;
 use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Form;
@@ -193,7 +194,7 @@ class UserResource extends Resource
                         return is_string($said) ? $said : '';
                     }),
                 Action::make('revoke-tokens')->label('Revoke AI tokens')
-                    ->confirm('Revoke all of this user\'s AI access tokens? AI agents using them stop working at once.')
+                    ->confirm(self::revokeQuestion())
                     ->handle(function (Model $user): string {
                         static::refuseWhileImpersonating($user);
                         $count = app(RevokeAiTokens::class)->all($user);
@@ -266,7 +267,7 @@ class UserResource extends Resource
             // A date the panel shows in its language (as the other dates on the page), and where from on its own line.
             'Last login' => $lastLogin === null ? Say::it('No login recorded') : $lastLogin->created_at,
             'Last login IP' => $lastLogin?->ip_address,
-            'AI access tokens' => AiToken::query()->where('user_id', $id)->count(),
+            'AI access tokens' => self::aiTokens($id),
             'Signed out everywhere' => $state?->signed_out_at,
             // What deleting them would deal with (one count query per kind registered).
             ...(app(DeleteUser::class)->labels() === [] ? [] : ['Owns' => self::owned(app(DeleteUser::class)->counts($record)) ?: Say::it('Nothing')]),
@@ -275,6 +276,7 @@ class UserResource extends Resource
             'label' => Str::ucfirst(Activity::verb($event->action)),
             'meta' => implode(' · ', array_filter([
                 $event->note(),
+                ($panel = $event->panelId()) === null ? null : Panels::called($panel),
                 $event->user_id !== null && $event->user_id !== $id && $event->user_name !== null ? __('by :name', ['name' => $event->user_name]) : null,
                 $event->ip_address === null ? null : 'IP '.$event->ip_address,
             ], fn (mixed $part): bool => is_string($part) && $part !== '')) ?: null,
@@ -286,7 +288,7 @@ class UserResource extends Resource
             $card->button('Impersonate', "{$actions}/impersonate", self::IMPERSONATE);
         }
         $card->button('Sign out everywhere', "{$actions}/sign-out", 'End all of this user\'s sessions? They can log in again with their password.');
-        $card->button('Revoke AI tokens', "{$actions}/revoke-tokens", 'Revoke all of this user\'s AI access tokens? AI agents using them stop working at once.');
+        $card->button('Revoke AI tokens', "{$actions}/revoke-tokens", self::revokeQuestion());
         if ($user->can('sunrice.activity.view')) {
             $card->link('See all in the activity log', route('sunrice.admin.activity.index', ['type' => 'account', 'subject' => $id], false));
         }
@@ -624,6 +626,24 @@ class UserResource extends Resource
     private static function owned(array $counts): string
     {
         return self::list(array_map(fn (int $count, string $label) => $count.' '.Say::it($count === 1 ? Str::singular($label) : $label), $counts, array_keys($counts)));
+    }
+
+    /** How many AI access tokens they have, and in which panel when there are several: "Admin panel: 1, Customer panel: 2". */
+    private static function aiTokens(string $id): int|string
+    {
+        $tokens = AiToken::query()->where('user_id', $id);
+        if (count(Panels::all()) === 1) {
+            return $tokens->count();
+        }
+
+        return $tokens->get()->countBy('panel')->sortKeys()->map(fn (int $count, string $panel): string => Panels::called($panel).": {$count}")->implode(', ') ?: 0;
+    }
+
+    private static function revokeQuestion(): string
+    {
+        return count(Panels::all()) === 1
+            ? 'Revoke all of this user\'s AI access tokens? AI agents using them stop working at once.'
+            : 'Revoke all of this user\'s AI access tokens, in every panel? AI agents using them stop working at once.';
     }
 
     /**

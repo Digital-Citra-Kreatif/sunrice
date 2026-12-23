@@ -457,10 +457,17 @@ final class Panel
      * AI access (on by default): the AI access page, where users with
      * "sunrice.ai.connect" create tokens, and the MCP endpoint
      * (`sunrice-admin.ai.path`) AI agents connect to.
+     *
+     * A named panel has neither until its provider asks for them here. Its
+     * endpoint is `{path}/mcp`, for everyone access() lets in, with only the
+     * tools it lists (tools()); its tokens work there and nowhere else.
      */
     public function aiAccess(bool $enabled = true): self
     {
         $this->assertConfigurable();
+        if (! $this->isDefault()) {
+            $this->assertApp('aiAccess()');
+        }
         $this->aiAccess = $enabled;
 
         return $this;
@@ -1204,6 +1211,8 @@ final class Panel
 
         if ($this->isDefault()) {
             $this->addOwnScreens();
+        } elseif ($this->hasAiAccess()) {
+            $this->navigation(NavigationItem::make('ai')->label('AI access')->url('ai')->icon('bot')->sort(970)->visible(fn (): bool => true));
         }
         $ordered = $this->pluginsInDependencyOrder();
         foreach ($ordered as $plugin) {
@@ -1370,9 +1379,6 @@ final class Panel
             'roleResource()' => $this->roleResource,
             'userContent()' => $this->userContent,
             'mediaLibrary()' => $this->mediaLibrary,
-            'aiAccess()' => $this->aiAccess,
-            'tools()' => $this->tools,
-            'aiInstructions()' => $this->aiInstructions,
             'docs()' => $this->docs,
             'guide()' => $this->guides,
             'lockable()' => $this->lockables,
@@ -1383,6 +1389,9 @@ final class Panel
         ]));
         if ($staff !== []) {
             throw new PanelMisconfigured("The panel \"{$this->id}\" can't have ".implode(', ', $staff).': only the app\'s default panel can. Check its provider and its plugins.');
+        }
+        if (! $this->aiAccess && [...$this->tools, ...$this->aiInstructions] !== []) {
+            throw new PanelMisconfigured("The panel \"{$this->id}\" has tools() or aiInstructions() for AI agents, but no agent can connect to it: give it ->aiAccess().");
         }
     }
 
@@ -1518,7 +1527,8 @@ final class Panel
 
     public function hasAiAccess(): bool
     {
-        return $this->aiAccess;
+        // The default panel keeps its page where the config turns its endpoint off, a named one has nothing then.
+        return $this->aiAccess && ($this->isDefault() || config('sunrice-admin.ai.enabled', true) !== false);
     }
 
     /** @return list<class-string<Tool>> */
@@ -1900,8 +1910,10 @@ final class Panel
     private function registerResource(string $class, string $prefix, ?string $path = null): void
     {
         $key = $class::key();
-        if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $key) !== 1 || in_array($key, self::RESERVED_KEYS, true)
-            || preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $class::path()) !== 1 || in_array($class::path(), self::RESERVED_KEYS, true)) {
+        // "mcp" is a named panel's endpoint, also reserved while it has none.
+        $reserved = $this->isDefault() ? self::RESERVED_KEYS : [...self::RESERVED_KEYS, 'mcp'];
+        if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $key) !== 1 || in_array($key, $reserved, true)
+            || preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $class::path()) !== 1 || in_array($class::path(), $reserved, true)) {
             throw new PanelMisconfigured("The resource {$class} has the key \"{$key}\" and the path \"{$class::path()}\": use lowercase letters, numbers and dashes, and not one of the panel's own paths.");
         }
         if (isset($this->resources[$key])) {

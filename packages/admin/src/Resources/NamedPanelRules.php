@@ -7,6 +7,8 @@ namespace Sunrice\Admin\Resources;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use ReflectionMethod;
+use Sunrice\Admin\Ai\PanelServer;
+use Sunrice\Admin\Ai\Tool;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panels;
 use Sunrice\Admin\Resources\Forms\Field;
@@ -16,7 +18,7 @@ use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Admin\Users\UserResource;
 
 /**
- * What a resource must be to stand in a named panel, where no permission
+ * What a resource or a tool must be to stand in a named panel, where no permission
  * or policy guards it: only its own can() and query() do. What they
  * wouldn't cover is refused.
  *
@@ -43,6 +45,20 @@ final class NamedPanelRules
         }
         self::form($class, $class::form(new Form));
         self::table($class, $class::table(new Table));
+    }
+
+    /**
+     * A tool of the staff's counts on the staff's permissions, or on nobody else reaching it.
+     *
+     * @param  class-string<Tool>  $class
+     */
+    public static function tool(string $class): void
+    {
+        foreach ([...PanelServer::TOOLS, ...Panels::default()->getTools()] as $staff) {
+            if (is_a($class, $staff, true)) {
+                throw new PanelMisconfigured("The tool {$class} can't be in a named panel: it's the default panel's. Write one for this panel.");
+            }
+        }
     }
 
     /** @param  class-string<\Sunrice\Admin\Resources\Resource>  $class */

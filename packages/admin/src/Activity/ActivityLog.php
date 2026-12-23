@@ -27,7 +27,8 @@ use Throwable;
  * where it came from: "admin", "ai" (an AI agent, with its token's name),
  * "system" (the console or the queue) or "security". Changes made by
  * nobody signed in outside the console (a visitor) aren't recorded. Made
- * in a named panel, they're "admin" with the panel's id in `via`.
+ * in a named panel, they're "admin" with the panel's id in `via`, and an
+ * AI agent's there have that id in their properties (Activity::panelId()).
  * Within one request, several "updated" lines for the same thing become
  * one. Values aren't stored, only which fields changed. While someone
  * impersonates a user, the line is that user's, with who really did it in
@@ -73,6 +74,9 @@ final class ActivityLog
         $impersonator = app()->bound(Panel::class) && Panels::named() === null ? app(Impersonation::class)->impersonator() : null;
         if ($impersonator !== null) {
             $properties['impersonator'] = $impersonator;
+        }
+        if ($source[0] === 'ai' && ($panel = Panels::named()) !== null) {
+            $properties['panel'] = $panel->getId();
         }
         $subjectId = $subject instanceof Model ? $subject->getKey() : $subject;
         $subjectId = is_scalar($subjectId) ? Str::limit((string) $subjectId, 64, '') : null;

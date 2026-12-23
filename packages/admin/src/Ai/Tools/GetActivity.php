@@ -48,6 +48,7 @@ final class GetActivity extends Tool
             'at' => $a->created_at?->toIso8601String(),
             'source' => $a->source,
             'via' => $a->via,
+            'panel' => $a->source === 'ai' ? $a->panelId() : null, // the others have it in `via`
             'user' => $a->user_name,
             'impersonated_by' => $a->impersonator(),
             'action' => $a->action,

@@ -236,7 +236,7 @@ final class ActivityController
             'at' => $activity->created_at?->toIso8601String(),
             'source' => $activity->source,
             'via' => $activity->via,
-            ...count(Panels::all()) === 1 ? [] : ['panel' => self::panelLabel($activity)],
+            ...count(Panels::all()) === 1 ? [] : ['panel' => ($id = $activity->panelId()) === null ? null : Panels::called($id)],
             'userId' => $activity->user_id,
             'user' => $activity->user_name,
             // Who really did it, while impersonating the user.
@@ -286,12 +286,6 @@ final class ActivityController
         return $this->labels[$class];
     }
 
-    /** The named panel the line came from, in plain words: "Customer panel" for "customer", also once that panel is gone. Null for the staff's own. */
-    private static function panelLabel(Activity $activity): ?string
-    {
-        return ! in_array($activity->source, ['admin', 'security'], true) || $activity->via === null ? null : (string) __(':name panel', ['name' => Say::it(Str::headline($activity->via))]);
-    }
-
     /** "Product" for the products resource, "Settings", "Media" … */
     private function typeLabel(string $type): string
     {
@@ -300,12 +294,12 @@ final class ActivityController
         return Say::it($resource !== null ? $resource->class::singularLabel() : Str::ucfirst($type));
     }
 
-    /** The staff's resource the line is about: not one that only has the same key as another panel's (`via`), for another model. */
+    /** The staff's resource the line is about: not one that only has the same key as another panel's, for another model. */
     private function resourceOf(Activity $activity): ?RegisteredResource
     {
         $resource = $this->panel->getResources()[$activity->subject_type] ?? null;
-        $theirs = $activity->source !== 'admin' || $activity->via === null ? null
-            : (Arr::first(Panels::all(), fn (Panel $panel): bool => $panel->getId() === $activity->via)?->getResources()[$activity->subject_type] ?? null);
+        $theirs = ($id = $activity->panelId()) === null ? null
+            : (Arr::first(Panels::all(), fn (Panel $panel): bool => $panel->getId() === $id)?->getResources()[$activity->subject_type] ?? null);
 
         return $theirs === null || $theirs->class::model() === $resource?->class::model() ? $resource : null;
     }

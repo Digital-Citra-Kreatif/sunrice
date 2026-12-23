@@ -14,6 +14,8 @@ AI agents such as Claude, ChatGPT or Cursor can work in the panel through its [M
 
 Or from the console: `php artisan sunrice:ai-token rina@example.com --name="Claude Code" --read-only --expires=30` (`--expires=never`; 90 days by default) prints a new token once (refused when AI access is turned off, `$panel->aiAccess(false)`); `--list` lists the user's tokens and `--revoke=ID` revokes one. Both are `token created` / `token revoked` security events.
 
+A token works only in the panel it was made in. Another panel for other people, such as customers, can have [AI access of its own](panel.md#ai-agents-in-a-named-panel), with its own endpoint, tokens and tools; `--list` then says each token's panel.
+
 Revoke a token on the same page. Administrators revoke all of a user's tokens on **Users** (row menu → Revoke AI tokens), following [who may manage whom](users.md#who-may-manage-whom).
 
 ### Uploading files from a shell

@@ -106,7 +106,7 @@ final class SecurityAlerts
     {
         $account = $e->label ?? 'an unknown account';
         $note = is_string($e->properties['note'] ?? null) ? $e->properties['note'] : '';
-        $details = array_filter(['Account' => $e->label, 'IP address' => $e->ip, 'Details' => $note]);
+        $details = array_filter(['Account' => $e->label, 'IP address' => $e->ip, 'Panel' => $e->activity?->panelId(), 'Details' => $note]);
 
         switch ($e->action) {
             case 'account locked':

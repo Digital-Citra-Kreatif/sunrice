@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\Admin\Http\Controllers;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,10 +31,11 @@ final class AiAccessController
     {
         $user = $this->user($request);
         $path = config('sunrice-admin.ai.path', 'mcp');
+        $panel = app(Panel::class);
 
         return Inertia::render('Ai/Index', [
-            'endpoint' => url(is_string($path) ? $path : 'mcp'),
-            'tokens' => AiToken::query()->where('user_id', self::key($user))->latest('id')->get()->map(fn (AiToken $token) => [
+            'endpoint' => $panel->isDefault() ? url(is_string($path) ? $path : 'mcp') : route("sunrice.{$panel->getId()}.ai.mcp"),
+            'tokens' => self::tokens($user)->map(fn (AiToken $token) => [
                 'id' => $token->id,
                 'name' => $token->name,
                 'readOnly' => $token->read_only,
@@ -44,9 +46,9 @@ final class AiAccessController
                 'expired' => $token->expires_at !== null && $token->expires_at->isPast(),
             ])->all(),
             // The new token, once, right after it's created.
-            'created' => $request->session()->get('sunrice.ai.created'),
-            // What a full token could do as this person, to choose read-only or a short expiry.
-            'risks' => self::risks($user),
+            'created' => $request->session()->get(self::created($panel)),
+            // What a full token could do as this person, to choose read-only or a short expiry. A named panel has no permissions to tell.
+            ...$panel->isDefault() ? ['risks' => self::risks($user)] : [],
         ]);
     }
 
@@ -83,15 +85,15 @@ final class AiAccessController
         $days = $request->has('expires_in_days') ? $request->integer('expires_in_days') : 90;
         [$token, $plain] = $create->handle($user, $request->string('name')->toString(), $request->boolean('read_only'), $days > 0 ? now()->addDays($days) : null);
 
-        return back()->with('sunrice.ai.created', ['name' => $token->name, 'token' => $plain]);
+        return back()->with(self::created(app(Panel::class)), ['name' => $token->name, 'token' => $plain]);
     }
 
     public function destroy(Request $request, int $token, RevokeAiTokens $revoke): RedirectResponse
     {
         $user = $this->user($request);
         app(Impersonation::class)->refuseCredentialChange();
-        // Only your own tokens; others' are revoked from the Users screen.
-        $model = AiToken::query()->where('user_id', self::key($user))->findOrFail($token);
+        // Only your own tokens of this panel; others' are revoked from the Users screen.
+        $model = self::tokens($user)->find($token) ?? abort(404);
         $revoke->one($model, $user);
 
         return back()->with('success', __('":name" revoked: agents using it can no longer connect.', ['name' => $model->name]));
@@ -100,9 +102,27 @@ final class AiAccessController
     private function user(Request $request): Model
     {
         $user = self::model($request->user());
-        abort_unless($user instanceof Authorizable && $user->can('sunrice.ai.connect'), 403);
+        // Everyone a named panel's access() lets in may connect agents.
+        abort_unless($user instanceof Authorizable && (! app(Panel::class)->isDefault() || $user->can('sunrice.ai.connect')), 403);
 
         return $user;
+    }
+
+    /**
+     * The person's tokens of this panel, the newest first. Picked here, not in the query: the column may still be to come (`migrate`).
+     *
+     * @return Collection<int, AiToken>
+     */
+    private static function tokens(Model $user): Collection
+    {
+        return AiToken::query()->where('user_id', self::key($user))->latest('id')->get()
+            ->filter(fn (AiToken $token): bool => $token->panel === app(Panel::class)->getId())->values();
+    }
+
+    /** Where the session keeps a new token for its panel's page alone. */
+    private static function created(Panel $panel): string
+    {
+        return $panel->isDefault() ? 'sunrice.ai.created' : "sunrice.ai.{$panel->getId()}.created";
     }
 
     /** The signed-in user as a model (any user model). */

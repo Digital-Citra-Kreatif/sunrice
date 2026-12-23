@@ -111,6 +111,7 @@ abstract class PanelProvider extends ServiceProvider
             foreach ($panel->getResources() as $resource) {
                 NamedPanelRules::check($resource->class);
             }
+            array_map(NamedPanelRules::tool(...), $panel->getTools());
             NamedPanelLook::check($panel, $this->app->runningInConsole() || config('app.debug') === true);
         });
         // Once the default panel has its resources too, and there are routes for a form or a table to link to.
