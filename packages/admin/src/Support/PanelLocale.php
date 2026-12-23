@@ -6,6 +6,7 @@ namespace Sunrice\Admin\Support;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Sunrice\Admin\Panels;
 use Sunrice\Admin\Preferences\Preferences;
 
 /**
@@ -74,7 +75,8 @@ final class PanelLocale
     /** The language for this request. */
     public function resolve(Request $request): string
     {
-        $user = $request->user();
+        // Before Authenticate chooses the guard: a named panel's user is on its own.
+        $user = $request->user(Panels::named()?->getGuard());
         if ($user instanceof Authenticatable) {
             // Read once per session, not on every page (SetPanelLanguage keeps it in step).
             $key = self::sessionKey($user);

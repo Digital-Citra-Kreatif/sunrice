@@ -230,13 +230,13 @@ it('keeps impersonation on the default panel, also on another panel\'s page', fu
     get('/app/guard')->assertOk()->assertSee(auth('web')->getName());
 });
 
-it('refuses a route that names no panel of the app, or two', function (string|array $id) {
+it('refuses a route that names no panel of the app, or two', function (string|array $id, int $status) {
     useTwoPanels();
     Route::group([Panels::ROUTE => $id], fn () => Route::get('app/odd', fn () => SeenPanels::see('request')));
 
-    get('/app/odd')->assertServerError();
+    get('/app/odd')->assertStatus($status);
     expect(SeenPanels::$seen)->toBe([]);
-})->with(['unknown' => 'nobody', 'two' => [['admin', 'customer']]]);
+})->with(['unknown' => ['nobody', 404], 'two' => [['admin', 'customer'], 500]]);
 
 it('refuses a second panel with the same id, and one without a default panel', function () {
     expect(fn () => Panels::add(Panel::make('customer')))->toThrow(PanelMisconfigured::class, 'needs the app\'s default panel');

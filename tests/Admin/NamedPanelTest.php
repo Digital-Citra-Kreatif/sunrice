@@ -27,7 +27,9 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\PanelProvider;
 use Sunrice\Admin\Panels;
 use Sunrice\Admin\Permissions\Permission;
+use Sunrice\Admin\Preferences\Preferences;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Admin\Support\PanelLocale;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Admin\Users\UserResource;
@@ -371,7 +373,7 @@ it('tells a super admin signed in as a customer nothing of the site\'s state', f
     get('/app')->assertOk()->assertDontSee('role="alert"', false);
 });
 
-it('refuses a named panel\'s route left in the route cache after its provider is gone', function (string $path) {
+it('refuses a named panel\'s route left in the route cache after its provider is gone', function (string $path, bool $another) {
     useCustomerPanel(fn (Panel $panel) => $panel->routes(fn () => Route::get('sites', fn (): string => 'the sites')));
     // What route:cache writes, read by an app without the customers' provider.
     $routes = Route::getRoutes();
@@ -384,10 +386,15 @@ it('refuses a named panel\'s route left in the route cache after its provider is
     try {
         $next = $this->createApplication();
         (new TestPanelProvider($next))->register();
+        if ($another) {
+            config(['auth.guards.partner' => ['driver' => 'session', 'provider' => 'users']]);
+            CustomerPanelProvider::$configure = fn (Panel $panel): Panel => CustomerPanelProvider::complete($panel)->path('partners')->guard('partner');
+            bootProviders(CustomerPanelProvider::as('partner'));
+        }
         require $file;
         $response = $next->make(Kernel::class)->handle(Request::create($path));
         $staff = $next->make(Kernel::class)->handle(Request::create('/admin'));
-        expect($next->bound(Panels::class))->toBeFalse();
+        expect($next->bound(Panels::class))->toBe($another);
     } finally {
         unlink($file);
         Container::setInstance($app);
@@ -397,7 +404,7 @@ it('refuses a named panel\'s route left in the route cache after its provider is
 
     expect($response->getStatusCode())->toBe(404)
         ->and($staff->getStatusCode())->toBe(302);
-})->with(['/app', '/app/sites', '/app/anything']);
+})->with(['/app', '/app/sites', '/app/anything'])->with(['no named panel left' => false, 'another one left' => true]);
 
 // Beside it --------------------------------------------------------------
 
@@ -412,6 +419,37 @@ it('records what customers change with the panel\'s id', function () {
 
     expect(Activity::query()->where('subject_type', 'site')->orderBy('id')->get()->map(fn (Activity $line): array => [$line->source, $line->via, $line->user_name])->all())
         ->toBe([['admin', 'customer', 'Budi'], ['admin', null, 'Rina']]);
+});
+
+it('doesn\'t say that a customer\'s change was made by the staff member impersonating someone in the same browser', function () {
+    useCustomerPanel(fn (Panel $panel) => $panel->routes(fn () => Route::get('change', fn () => app(ActivityLog::class)->record('updated', 'site', 7, 'My site'))));
+    app(SyncPermissions::class)->handle();
+    $boss = aCustomer('Boss')->assignRole('super-admin');
+    post('/admin/login', ['email' => $boss->email, 'password' => 'Secret-passw0rd!']);
+    asANewRequest();
+    post('/admin/users/'.adminUser(Panel::ACCESS)->id.'/actions/impersonate');
+    asANewRequest();
+    customerSignsIn(aCustomer());
+    get('/app/change');
+
+    expect(session()->has(Impersonation::SESSION))->toBeTrue();
+    $line = Activity::query()->where('subject_type', 'site')->sole();
+    expect($line->user_name)->toBe('Budi')->and($line->properties ?? [])->not->toHaveKey('impersonator');
+});
+
+it('speaks the customer\'s language, not that of the staff member in the same browser', function () {
+    useCustomerPanel();
+    $rina = adminUser(Panel::ACCESS);
+    $budi = aCustomer();
+    app(Preferences::class)->set($rina, PanelLocale::PREFERENCE, 'en');
+    app(Preferences::class)->set($budi, PanelLocale::PREFERENCE, 'id');
+    Auth::guard('web')->login($rina);
+    asANewRequest();
+    customerSignsIn($budi);
+
+    get('/app')->assertInertia(fn (Assert $page) => $page->where('sunrice.locale', 'id'));
+    asANewRequest();
+    get('/admin')->assertInertia(fn (Assert $page) => $page->where('auth.user.name', 'Rina')->where('sunrice.locale', 'en'));
 });
 
 it('alerts the staff about a customer who is kept out again and again', function () {

@@ -188,7 +188,8 @@ final class Panels
 
         return match (true) {
             $id === null => $this->default,
-            is_string($id) => self::get($id),
+            // Left in the route cache after its provider was taken out.
+            is_string($id) => $this->panels[$id] ?? abort(404),
             default => throw new PanelMisconfigured('A route belongs to one panel.'),
         };
     }

@@ -66,8 +66,8 @@ final class ActivityLog
             return null;
         }
         $user = $this->user();
-        // Done while impersonating: who really did it goes with the line.
-        $impersonator = app()->bound(Panel::class) ? app(Impersonation::class)->impersonator() : null;
+        // Done while impersonating: who really did it goes with the line. A named panel's user is signed in themselves.
+        $impersonator = app()->bound(Panel::class) && Panels::named() === null ? app(Impersonation::class)->impersonator() : null;
         if ($impersonator !== null) {
             $properties['impersonator'] = $impersonator;
         }
