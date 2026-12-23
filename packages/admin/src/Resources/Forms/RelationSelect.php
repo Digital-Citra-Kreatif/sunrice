@@ -105,17 +105,28 @@ abstract class RelationSelect extends Field
         return $this->scope === null ? 'needs a ->query() with the records the person may see' : parent::guardForNamedPanel();
     }
 
+    /** Not of someone who can't see what's chosen: it stays when they choose none. */
+    public function isRequired(?Model $record): bool
+    {
+        return parent::isRequired($record) && ($record === null || $this->hidden($record) === []);
+    }
+
     /**
-     * Of these related records, chosen before, the keys of those the person
-     * can't see: only in a named panel.
+     * The keys of the related records chosen now.
      *
-     * @param  array<mixed>  $keys
+     * @return array<mixed>
+     */
+    abstract protected function chosen(Model $record): array;
+
+    /**
+     * Of those, the ones the person can't see: only in a named panel.
+     *
      * @return list<int|string>
      */
-    protected function hidden(Model $record, array $keys): array
+    protected function hidden(Model $record): array
     {
-        $keys = array_values(array_filter($keys, fn (mixed $key): bool => is_int($key) || is_string($key)));
-        if (! $this->guarded || $keys === []) {
+        $keys = $this->guarded && $record->exists ? array_values(array_filter($this->chosen($record), fn (mixed $key): bool => is_int($key) || is_string($key))) : [];
+        if ($keys === []) {
             return [];
         }
         $query = $this->relatedQuery($record);

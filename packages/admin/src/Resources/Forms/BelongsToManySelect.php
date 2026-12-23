@@ -88,11 +88,16 @@ final class BelongsToManySelect extends RelationSelect
         return true;
     }
 
+    protected function chosen(Model $record): array
+    {
+        return $this->relation($record)->allRelatedIds()->all();
+    }
+
     public function saveAfterRecord(Model $record, mixed $value): void
     {
         $ids = array_values(is_array($value) ? $value : []);
         $relation = $this->relation($record);
-        $hidden = $this->hidden($record, $relation->allRelatedIds()->all());
+        $hidden = $this->hidden($record);
         if ($this->orderColumn === null) {
             $relation->sync([...$ids, ...$hidden]);
         } else {
@@ -120,9 +125,8 @@ final class BelongsToManySelect extends RelationSelect
             ? $relation->orderBy($relation->getRelated()->qualifyColumn($relation->getRelated()->getKeyName()))
             : $relation->orderByPivot($this->orderColumn);
 
-        $chosen = $relation->get();
-        $hidden = $this->hidden($record, $chosen->modelKeys());
+        $hidden = $this->hidden($record);
 
-        return array_values($chosen->reject(fn (Model $related): bool => in_array($related->getKey(), $hidden, true))->map(fn (Model $related): array => $this->option($related))->all());
+        return array_values($relation->get()->reject(fn (Model $related): bool => in_array($related->getKey(), $hidden, true))->map(fn (Model $related): array => $this->option($related))->all());
     }
 }

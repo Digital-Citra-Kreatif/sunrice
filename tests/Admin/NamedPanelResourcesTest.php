@@ -384,7 +384,8 @@ it('offers and accepts only the related records the person may see', function ()
     expect($own->refresh()->label_id)->toBe($mine->id)->and($own->labels()->pluck('labels.id')->all())->toBe([$mine->id]);
 });
 
-it('neither shows nor drops a related record the person can\'t see that someone else chose', function () {
+it('neither shows nor drops a related record the person can\'t see that someone else chose', function (bool $required) {
+    SiteResource::$form = fn (Form $form) => $form->schema(array_map(fn ($field) => $field->required($required), $form->fields('edit')));
     useSites();
     [$budi, $own, , $theirs] = budiAndTheOthers();
     $mine = Label::query()->create(['user_id' => $budi->id, 'name' => 'Mine']);
@@ -406,8 +407,13 @@ it('neither shows nor drops a related record the person can\'t see that someone 
         ->and($labels())->toBe([$mine->id => 0, $foreign->id => 7]);
 
     put("/app/sites/{$own->id}", ['name' => 'Renamed', 'label' => $mine->id, 'labels' => []])->assertSessionHasNoErrors();
+    asANewRequest();
     expect($own->refresh()->label_id)->toBe($mine->id)->and($labels())->toBe([$foreign->id => 7]);
-});
+
+    // Their own choice they can only leave out when it isn't required.
+    $response = put("/app/sites/{$own->id}", ['name' => 'Renamed', 'label' => null, 'labels' => []]);
+    $required ? $response->assertSessionHasErrors('label') : $response->assertSessionHasNoErrors();
+})->with(['required' => true, 'not required' => false]);
 
 it('doesn\'t boot with a resource that isn\'t safe there', function (string $class, Closure $make, string $message, bool $first) {
     $make();
