@@ -17,7 +17,9 @@ use UnitEnum;
  * A column of a resource's list. The name is an attribute, or a
  * relationship's attribute ("category.name", eager loaded; for a to-many
  * relationship like "roles.name", the values joined with commas). Values
- * are formatted on the server; the list only shows them.
+ * are formatted on the server; the list only shows them. In a named panel
+ * a column can't read a relationship: give it a state() that checks what
+ * the person may see.
  *
  *     Column::make('name')->searchable()->sortable();
  *     Column::make('active')->boolean();
@@ -137,6 +139,12 @@ final class Column
         $this->dateFormat = $format;
 
         return $this;
+    }
+
+    /** @internal Whether it shows what the record or a related one holds, not a ->state(). */
+    public function readsAttribute(): bool
+    {
+        return $this->state === null;
     }
 
     public function isSortable(): bool

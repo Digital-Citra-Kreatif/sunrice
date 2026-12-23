@@ -241,11 +241,18 @@ The app doesn't boot with a resource there that:
 - has no `can()` or `query()` of its own, or is in the default panel too. Write one for each panel; they may have the same key and model;
 - has a `MediaPicker`, or a `RichText` without `->images(false)`: the media library is the staff's;
 - has a relation field without `->query()`. Give it the records the person may choose; one outside them that the staff chose isn't shown, and stays when the person saves;
-- has a field with `->unique()`, which would tell that someone else has the value. Check it in `validateRecord()`, among the person's own records.
+- has a field with `->unique()`, or with a `unique` or `exists` rule in `->rules()`, also a narrowed one: it would tell that someone else has the value. Check it in `validateRecord()`, among the person's own records;
+- has a column that reads a relation (`Column::make('site.name')`). Give it a `->state()` that checks the related record; the relation is still loaded for the whole page at once, and the column isn't searched:
 
-To check them, `form()` and `table()` are also made once when the app boots, with nobody signed in: put what depends on the person in closures.
+  ```php
+  Column::make('site.name')->state(fn (Deploy $deploy) => $deploy->site?->user_id === auth()->id() ? $deploy->site->name : null)
+  ```
 
-The rest of what you write is yours to narrow: a filter's or a `Select`'s own options, the columns, actions, cards and links, and fields you wrote yourself. In a query put `orWhere()` inside a group, `->where(fn (Builder $query) => $query->where(...)->orWhere(...))`; one beside the person's own condition would undo it, so the page answers with an error instead. `whereRaw('a or b')` isn't noticed: give it its own brackets.
+- has another field than a relation field with a relation's name and no `->loadUsing()`, or a filter or default sort with a dot in its name. A filter may have one with its own `->query()`.
+
+To check them, `form()` and `table()` are also made once when the app boots, with nobody signed in: put what depends on the person in closures. The rules a closure gives, as in `Rule::when(…, fn () => [...])`, and those of a field you wrote are checked when the form is sent: a `unique` or `exists` among them is an error page, whatever was typed.
+
+The rest of what you write is yours to narrow, because the panel can't see into it: a filter's or a `Select`'s own options and queries, a column's `->state()`, an attribute of the model that reads a relation, actions, cards and links, fields you wrote yourself, and what a validation closure or a rule class of your own looks up. In a query put `orWhere()` inside a group, `->where(fn (Builder $query) => $query->where(...)->orWhere(...))`; one beside the person's own condition would undo it, so the page answers with an error instead. `whereRaw('a or b')` isn't noticed: give it its own brackets.
 
 ### AI agents in a named panel
 

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Support\Say;
 
 /**
@@ -153,6 +154,11 @@ final class Select extends Field
         return $this->multiple ? ["{$this->name}.*" => ['string', 'distinct', Rule::in($this->values())]] : [];
     }
 
+    protected function givenRules(): array
+    {
+        return [...parent::givenRules(), ...$this->other['rules'] ?? []];
+    }
+
     protected function typeRules(): array
     {
         if ($this->multiple) {
@@ -169,7 +175,7 @@ final class Select extends Field
             if (in_array((string) (is_scalar($value) ? $value : ''), $values, true)) {
                 return;
             }
-            $validator = Validator::make([$attribute => $value], [$attribute => $rules], [], [$attribute => Say::it($this->label)]);
+            $validator = NamedPanelRules::input(Validator::make([$attribute => $value], [$attribute => $rules], [], [$attribute => Say::it($this->label)]));
             if ($validator->fails()) {
                 $fail((string) $validator->errors()->first($attribute));
             }

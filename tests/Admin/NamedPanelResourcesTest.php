@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Activity\Activity;
@@ -19,13 +21,17 @@ use Sunrice\Admin\Panels;
 use Sunrice\Admin\Preferences\Preferences;
 use Sunrice\Admin\Resources\EditVersion;
 use Sunrice\Admin\Resources\Forms\BelongsToSelect;
+use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Forms\MediaPicker;
 use Sunrice\Admin\Resources\Forms\RichText;
 use Sunrice\Admin\Resources\Forms\Section;
+use Sunrice\Admin\Resources\Forms\Select;
 use Sunrice\Admin\Resources\Forms\TextInput;
+use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Resources\Resource;
 use Sunrice\Admin\Resources\Tables\Action;
+use Sunrice\Admin\Resources\Tables\Column;
 use Sunrice\Admin\Resources\Tables\Filter;
 use Sunrice\Admin\Resources\Tables\Table;
 use Sunrice\Admin\Users\UserResource;
@@ -431,6 +437,138 @@ it('doesn\'t boot with a resource that isn\'t safe there', function (string $cla
     'a relation without query()' => [SiteResource::class, fn () => SiteResource::$form = fn (Form $form) => $form->schema([BelongsToSelect::make('label')]), 'its field "label" needs a ->query()'],
     'a value no one may have' => [SiteResource::class, fn () => SiteResource::$form = fn (Form $form) => $form->schema([TextInput::make('name')->unique()]), 'its field "name" is ->unique()'],
 ])->with(['staff panel first' => false, 'customer panel first' => true]);
+
+it('doesn\'t boot with a rule that looks a value up among everyone\'s records', function (Closure $rules) {
+    $message = 'its field "name" has a "unique" or "exists" rule, which tells that a record the person can\'t see has the value: check it in the resource\'s validateRecord()';
+    useSites();
+    foreach ([
+        fn () => SiteResource::$form = fn (Form $form) => $form->schema([Section::make('Site')->schema([TextInput::make('name')->rules($rules())])]),
+        fn () => SiteResource::$form = fn (Form $form) => $form->schema([Select::make('name')->options(['a' => 'A'])->other(rules: $rules())]),
+        fn () => SiteResource::$table = fn (Table $table) => $table->actions([Action::make('rename')->form(TextInput::make('name')->rules($rules()))->handle(fn () => null)]),
+    ] as $make) {
+        [SiteResource::$form, SiteResource::$table] = [null, null];
+        $make();
+        // What the app does with each resource as it boots.
+        expect(fn () => NamedPanelRules::check(SiteResource::class))->toThrow(PanelMisconfigured::class, $message);
+    }
+})->with([
+    'Rule::unique()' => [fn () => ['min:3', Rule::unique('sites', 'name')]],
+    'Rule::exists(), narrowed' => [fn () => [Rule::exists('sites', 'name')->where('user_id', 1)]],
+    'unique:' => [fn () => ['unique:sites,name']],
+    'exists:' => [fn () => ['exists:sites']],
+    'as Laravel also reads it' => [fn () => [' Unique:sites']],
+    'in a string of rules' => [fn () => ['min:3|exists:sites,name']],
+    'in an array' => [fn () => [['unique', 'sites', 'name']]],
+    'in an array of rules' => [fn () => [['min:3', 'exists:sites,name']]],
+    'on a condition' => [fn () => [Rule::when(fn () => false, ['unique:sites,name'])]],
+    'unless a condition' => [fn () => [Rule::when(true, 'min:3', 'min:4|unique:sites,name')]],
+    'in one of several' => [fn () => [Rule::anyOf([['integer'], ['string', Rule::unique('sites', 'name')]])]],
+    'in a password\'s rules' => [fn () => [Password::min(8)->rules(['unique:sites,name'])]],
+]);
+
+it('refuses such a rule from a closure before it answers, and in a field of the app\'s own', function (Closure $field) {
+    SiteResource::$form = fn (Form $form) => $form->schema([$field()]);
+    SiteResource::$table = fn (Table $table) => $table->actions([Action::make('rename')->form($field())->handle(fn () => null)]);
+    useSites();
+    [, $own] = budiAndTheOthers();
+
+    foreach (['Sari one', 'Free'] as $name) {
+        foreach ([fn () => post('/app/sites', ['name' => $name]), fn () => put("/app/sites/{$own->id}", ['name' => $name]), fn () => post("/app/sites/{$own->id}/actions/rename", ['name' => $name])] as $send) {
+            expect($send()->assertServerError()->exception)->toBeInstanceOf(PanelMisconfigured::class)
+                ->and($own->refresh()->name)->toBe('Budi one');
+            asANewRequest();
+        }
+    }
+})->with([
+    'Rule::when()' => [fn () => TextInput::make('name')->rules([Rule::when(true, fn () => ['unique:sites,name'])])],
+    'Rule::forEach()' => [fn () => TextInput::make('name')->rules([Rule::forEach(fn () => [Rule::exists('sites', 'name')])])],
+    'after a pattern' => [fn () => TextInput::make('name')->rules([Rule::when(true, 'regex:/./|unique:sites,name')])],
+    'a Stringable' => [fn () => TextInput::make('name')->rules([str('unique:sites,name')])],
+    'beside a select\'s options' => [fn () => Select::make('name')->options(['a' => 'A'])->other(rules: [Rule::when(true, fn () => ['unique:sites,name'])])],
+    'its own field' => [fn () => LooksUpField::make('name')],
+]);
+
+/** A field of the app's own, whose rules nothing shows until it's validated. */
+final class LooksUpField extends Field
+{
+    public function type(): string
+    {
+        return 'text';
+    }
+
+    protected function typeRules(): array
+    {
+        return ['unique:sites,name'];
+    }
+}
+
+it('doesn\'t boot with a table or a form that reads related records', function (Closure $make, string $message) {
+    $make();
+    expect(fn () => useSites())->toThrow(PanelMisconfigured::class, $message);
+})->with([
+    'a relation\'s attribute' => [fn () => SiteResource::$table = fn (Table $table) => $table->columns([Column::make('label.name')]), 'its column "label.name" reads a related record, which the person may not be allowed to see: give it ->state()'],
+    'searched' => [fn () => SiteResource::$table = fn (Table $table) => $table->columns([Column::make('label.name')->searchable()]), 'its column "label.name" reads'],
+    'shown differently' => [fn () => SiteResource::$table = fn (Table $table) => $table->columns([Column::make('labels.name')->format(fn () => 'x')]), 'its column "labels.name" reads'],
+    'a relation itself' => [fn () => SiteResource::$table = fn (Table $table) => $table->columns([Column::make('label')]), 'its column "label" reads'],
+    'a filter on another table' => [fn () => SiteResource::$table = fn (Table $table) => $table->filters([Filter::make('labels.name')->options(['a' => 'A'])]), 'its filter "labels.name" looks in another table'],
+    'sorted by another table' => [fn () => SiteResource::$table = fn (Table $table) => $table->defaultSort('-labels.name'), 'its default sort "-labels.name" is not'],
+    'a field with a relation\'s name' => [fn () => SiteResource::$form = fn (Form $form) => $form->schema([Section::make('Site')->schema([TextInput::make('label')->disabled()])]), 'its field "label" reads a related record'],
+]);
+
+it('shows a related record\'s name through a state() that checks it, and takes what only looks like a rule or a relation', function () {
+    SiteResource::$table = fn (Table $table) => $table->filters([Filter::make('labels.name')->options(['Mine' => 'Mine'])->query(fn (Builder $q, string $name) => $q->whereRelation('labels', 'name', $name))]);
+    SiteResource::$form = fn (Form $form) => $form->schema([
+        TextInput::make('name')->rules([Rule::in(['unique', 'exists', 'Mine']), 'regex:/^(unique|exists:x)$/', 'not_regex:/^(a|unique:x)$/', fn (string $attribute, mixed $value, Closure $fail) => null]),
+        TextInput::make('label')->disabled()->loadUsing(fn () => 'worked out'),
+    ]);
+    useSites();
+    [$budi, $own, , $theirs] = budiAndTheOthers();
+    [$mine, $foreign] = [Label::query()->create(['user_id' => $budi->id, 'name' => 'My label']), Label::query()->create(['user_id' => $theirs->user_id, 'name' => 'Foreign label'])];
+
+    foreach ([[$mine, 'My label'], [$foreign, null]] as [$label, $shown]) {
+        $own->update(['label_id' => $label->id]);
+        get('/app/sites')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Resources/Index', false)->where('rows.data.0.cells', fn ($cells) => collect($cells)->contains($shown)))->assertDontSee('Foreign');
+        asANewRequest();
+        expect(get('/app/sites/export')->streamedContent())->not->toContain('Foreign');
+        asANewRequest();
+        expect(siteNames('?search=Foreign'))->toBe([]);
+        asANewRequest();
+    }
+    put("/app/sites/{$own->id}", ['name' => 'unique'])->assertSessionHasNoErrors();
+    expect($own->refresh()->name)->toBe('unique');
+});
+
+it('leaves all of that to the staff\'s own panel', function () {
+    useSites(fn (Panel $panel) => $panel->resources(StaffLabelledSites::class));
+    app(SyncPermissions::class)->handle();
+    [, , , $theirs] = budiAndTheOthers();
+    $theirs->update(['label_id' => Label::query()->create(['user_id' => $theirs->user_id, 'name' => 'Theirs'])->id]);
+    actingAs(aCustomer('Rina')->assignRole(SyncPermissions::superAdminRole()));
+
+    get('/admin/labelled?search=Theirs')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Resources/Index', false)->has('rows.data', 1));
+    post('/admin/labelled', ['name' => 'Sari one'])->assertSessionHasErrors('name');
+    post('/admin/labelled', ['name' => 'New'])->assertSessionHasNoErrors();
+});
+
+final class StaffLabelledSites extends Resource
+{
+    protected static string $model = Site::class;
+
+    public static function key(): string
+    {
+        return 'labelled';
+    }
+
+    public static function form(Form $form): Form
+    {
+        return $form->schema([TextInput::make('name')->rules([Rule::unique('sites', 'name')])]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table->columns([Column::make('name'), Column::make('label.name')->searchable()]);
+    }
+}
 
 it('keeps each panel to its own records, search, menu and preferences when both have a resource with the same key', function (bool $first) {
     useSites(fn (Panel $panel) => $panel->resources(StaffSiteResource::class), $first);

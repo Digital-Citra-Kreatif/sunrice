@@ -62,7 +62,7 @@ final class SiteResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $table->columns([Column::make('name')->searchable()->sortable(), Column::make('label.name')->searchable()])
+        $table->columns([Column::make('name')->searchable()->sortable(), Column::make('label.name')->state(fn (Model $site): ?string => $site->label?->user_id === auth()->id() ? $site->label?->name : null)])
             ->filters([Filter::make('status')->options(['draft' => 'Draft', 'live' => 'Live'])])
             ->actions([
                 Action::make('publish')->handle(fn (Model $site) => $site->update(['status' => 'live'])),

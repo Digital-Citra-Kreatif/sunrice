@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Support\Say;
 
 /**
@@ -24,6 +25,11 @@ use Sunrice\Admin\Support\Say;
 abstract class Field implements Component
 {
     use Concerns\HelpExtras;
+
+    private const TELLS = 'which tells that a record the person can\'t see has the value: check it in the resource\'s validateRecord(), among those they may see';
+
+    /** @internal Why a rule that looks a value up can't be in a named panel. */
+    public const LOOKS_UP = 'has a "unique" or "exists" rule, '.self::TELLS;
 
     protected string $label;
 
@@ -242,6 +248,7 @@ abstract class Field implements Component
 
     /**
      * More validation rules: ->rules(['min:3', Rule::unique('products', 'sku')]).
+     * In a named panel not "unique" or "exists": see unique().
      *
      * @param  list<string|object>  $rules
      */
@@ -254,7 +261,9 @@ abstract class Field implements Component
 
     /**
      * No other record may have the same value (the record being edited
-     * excepted). The model's table and this field's column by default.
+     * excepted). The model's table and this field's column by default. Not in
+     * a named panel: check it in the resource's validateRecord() there, among
+     * the records the person may see.
      */
     public function unique(?string $table = null, ?string $column = null): static
     {
@@ -530,7 +539,27 @@ abstract class Field implements Component
      */
     public function guardForNamedPanel(): ?string
     {
-        return $this->unique === null ? null : 'is ->unique(), which tells that a record the person can\'t see has the value: check it in the resource\'s validateRecord(), among those they may see';
+        return match (true) {
+            $this->unique !== null => 'is ->unique(), '.self::TELLS,
+            NamedPanelRules::looksUp($this->givenRules()) => self::LOOKS_UP,
+            default => null,
+        };
+    }
+
+    /**
+     * @internal The rules the app gave it.
+     *
+     * @return list<string|object>
+     */
+    protected function givenRules(): array
+    {
+        return $this->rules;
+    }
+
+    /** @internal Whether its form value is the record's attribute, not a loadUsing(). */
+    public function readsAttribute(): bool
+    {
+        return $this->loadUsing === null;
     }
 
     /** @return list<Field> */
