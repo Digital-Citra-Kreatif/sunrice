@@ -99,12 +99,12 @@ function aCustomer(string $name = 'Budi', bool $verified = true): User
 function customerSignsIn(User $user): TestResponse
 {
     $response = get("/signs-in/{$user->id}");
-    nextRequest();
+    asANewRequest();
 
     return $response;
 }
 
-function nextRequest(): void
+function asANewRequest(): void
 {
     Auth::forgetGuards();
     Auth::setDefaultDriver('web');
@@ -217,9 +217,9 @@ it('signs a locked account out to the app\'s sign-in, and one that was signed ou
     useCustomerPanel();
     customerSignsIn($user = aCustomer());
     get('/app')->assertOk();
-    nextRequest();
+    asANewRequest();
     Panels::run('admin', fn () => app(AccountGuard::class)->{$how}($user));
-    nextRequest();
+    asANewRequest();
 
     get('/app')->assertRedirect('/sign-in');
     expect(Auth::guard('customer')->guest())->toBeTrue();
@@ -239,7 +239,7 @@ it('has none of the staff\'s addresses, also for a super admin signed in as a cu
         $address = (string) preg_replace('#^/admin(?=/|$)#', '/app', anAddressOf($route));
         if (str_starts_with($address, '/app') && ! in_array($address, $own, true)) {
             foreach (array_diff($route->methods(), ['HEAD']) as $method) {
-                nextRequest();
+                asANewRequest();
                 expect([$method, $address, call($method, $address)->getStatusCode()])->toBe([$method, $address, 404]);
                 $tried++;
             }
@@ -261,13 +261,13 @@ it('keeps every staff page shut to someone signed in as a customer, also a super
         if (! in_array('GET', $route->methods(), true) || in_array($route->getName(), $open, true)) {
             continue;
         }
-        nextRequest();
+        asANewRequest();
         $response = get(anAddressOf($route));
         expect([$route->uri(), $response->getStatusCode(), $response->headers->get('Location')])->toBe([$route->uri(), ...($elsewhere[$route->getName()] ?? [302, route('sunrice.admin.login')])]);
         $tried++;
     }
     expect($tried)->toBeGreaterThan(30);
-    nextRequest();
+    asANewRequest();
     post('/admin/users')->assertRedirect(route('sunrice.admin.login'));
     post('/mcp')->assertUnauthorized();
 });
@@ -286,14 +286,14 @@ it('isn\'t led to the staff\'s by the address, the request or a page inside it',
     customerSignsIn(aCustomer()->assignRole('super-admin'));
 
     foreach (['/app/../admin/users', '/app/%2e%2e/admin/users', '/app//admin/users', '/app/admin/users', '/app/%2Fadmin%2Fusers'] as $address) {
-        nextRequest();
+        asANewRequest();
         expect([$address, get($address)->getStatusCode()])->toBe([$address, 404]);
     }
-    nextRequest();
+    asANewRequest();
     get('/app?'.Panels::ROUTE.'=admin&panel=admin', ['X-Panel' => 'admin'])->assertInertia(fn (Assert $page) => $page->where('sunrice.path', '/app'));
-    nextRequest();
+    asANewRequest();
     get('/admin?'.Panels::ROUTE.'=customer')->assertRedirect(route('sunrice.admin.login'));
-    nextRequest();
+    asANewRequest();
     get('/app/inside')->assertSee('302 '.route('sunrice.admin.login').' customer');
 });
 
@@ -310,7 +310,7 @@ it('gives a super admin no rights in it, nor anyone their staff permissions', fu
     foreach ([$boss, $clerk] as $user) {
         customerSignsIn($user);
         get('/app/can')->assertExactJson([false, false, false, false, true]);
-        nextRequest();
+        asANewRequest();
     }
     // The same people at work, in the same process.
     Pest\Laravel\actingAs($boss, 'web')->get('/admin/can')->assertExactJson([true, true, true, true, true]);
@@ -324,7 +324,7 @@ it('tells a super admin signed in as a customer nothing of the site\'s state', f
     app(SyncPermissions::class)->handle();
     $boss = aCustomer()->assignRole('super-admin');
     Pest\Laravel\actingAs($boss, 'web')->get('/admin')->assertSee('role="alert"', false);
-    nextRequest();
+    asANewRequest();
     customerSignsIn($boss);
 
     get('/app')->assertOk()->assertDontSee('role="alert"', false);
@@ -366,7 +366,7 @@ it('records what customers change with the panel\'s id', function () {
     $user = aCustomer();
     customerSignsIn($user);
     get('/app/change');
-    nextRequest();
+    asANewRequest();
     Pest\Laravel\actingAs(adminUser(Panel::ACCESS), 'web')->get('/admin/change');
 
     expect(Activity::query()->where('subject_type', 'site')->orderBy('id')->get()->map(fn (Activity $line): array => [$line->source, $line->via, $line->user_name])->all())
@@ -392,21 +392,21 @@ it('lets staff go on impersonating while a customer\'s page is open, and ends it
     $boss = aCustomer('Boss')->assignRole('super-admin');
     $rina = adminUser(Panel::ACCESS);
     post('/admin/login', ['email' => $boss->email, 'password' => 'Secret-passw0rd!'])->assertRedirect('/admin');
-    nextRequest();
+    asANewRequest();
     post("/admin/users/{$rina->id}/actions/impersonate");
     expect(session()->has(Impersonation::SESSION))->toBeTrue();
-    nextRequest();
+    asANewRequest();
     customerSignsIn(aCustomer());
     get('/app')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.user.name', 'Budi')->where('impersonation', null));
-    nextRequest();
+    asANewRequest();
     // It may not go on: it ends here too, and as always with nothing left in the session but the original user.
     Panels::run('admin', fn () => app(AccountGuard::class)->lock($rina));
-    nextRequest();
+    asANewRequest();
     get('/app')->assertRedirect(url('/app'));
     expect(session()->has(Impersonation::SESSION))->toBeFalse();
-    nextRequest();
+    asANewRequest();
     get('/app')->assertRedirect('/sign-in');
-    nextRequest();
+    asANewRequest();
     get('/admin')->assertInertia(fn (Assert $page) => $page->where('auth.user.name', 'Boss'));
 });
 
