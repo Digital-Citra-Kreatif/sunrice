@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Activity\ActivityLog;
+use Sunrice\Cms\Actions\Blueprints\SaveBlueprint;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
 use Sunrice\Cms\Actions\Entries\RestoreEntry;
@@ -291,4 +292,19 @@ it('names fields by their labels in messages', function () {
     expect(fn () => article(['data' => ['intro' => '']]))->toThrow(function (ValidationException $e) {
         expect($e->errors()['data.intro'][0])->toBe('The Intro field is required.');
     });
+});
+
+it('creates an entry with another blueprint the collection offers', function () {
+    foreach (['bp_own' => 'intro', 'bp_other' => 'price', 'bp_foreign' => 'note'] as $handle => $field) {
+        app(SaveBlueprint::class)->handle(['handle' => $handle, 'title' => $handle, 'fields' => [['handle' => $field, 'type' => 'text', 'name' => $field, 'required' => true]]]);
+    }
+    $collection = Collection::query()->create(['handle' => 'mixed', 'title' => 'Mixed', 'blueprint' => 'bp_own', 'blueprints' => ['bp_other']]);
+    $create = fn (array $input) => app(CreateEntry::class)->handle($collection, ['title' => 'One', ...$input]);
+
+    $other = $create(['blueprint' => 'bp_other', 'data' => ['price' => '100', 'intro' => 'Dropped']]);
+    expect($other->entry->fresh()->blueprint)->toBe('bp_other')
+        ->and($other->draft_data)->toBe(['price' => '100'])
+        // The collection's own is stored as none.
+        ->and($create(['title' => 'Two', 'blueprint' => 'bp_own', 'data' => ['intro' => 'Hi']])->entry->fresh()->blueprint)->toBeNull()
+        ->and(fn () => $create(['title' => 'Three', 'blueprint' => 'bp_foreign', 'data' => ['note' => 'x']]))->toThrow(ValidationException::class, "doesn't offer that blueprint");
 });
