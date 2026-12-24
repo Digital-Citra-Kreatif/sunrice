@@ -52,6 +52,9 @@ if [[ "${SUNRICE_UPGRADE_TEST:-0}" != 1 ]]; then
 fi
 php artisan package:discover
 php artisan sunrice:install --roles --no-user --no-interaction
+# The assistant doesn't add itself to the panel: its README has the app do it.
+grep -q AiAssistantPlugin app/Providers/AdminPanelProvider.php ||
+    sed -i 's/return \$panel/&->plugin(\\Sunrice\\AiAssistant\\AiAssistantPlugin::make())/' app/Providers/AdminPanelProvider.php
 php artisan migrate --force
 php artisan sunrice:assets
 php "$fixture/check.php" "$root"
