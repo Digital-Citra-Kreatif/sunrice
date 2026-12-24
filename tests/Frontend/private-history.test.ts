@@ -117,7 +117,7 @@ test('shows a page the browser kept whole only once the server says it is still 
         tab.fire('pageshow', { persisted: true });
         assert.equal(tab.document.documentElement.style.opacity, '0');
         await settled();
-        assert.deepEqual([tab.asked, tab.document.documentElement.style.opacity, tab.reloads, tab.cleared - cleared], [['/app/signed-in'], same ? '' : '0', same ? 0 : 1, same ? 0 : 1]);
+        assert.deepEqual([tab.asked, tab.document.documentElement.style.opacity, tab.reloads, tab.cleared - cleared], [['/app/preferences/signed-in'], same ? '' : '0', same ? 0 : 1, same ? 0 : 1]);
     }
 });
 

@@ -86,7 +86,8 @@ export async function keepHistoryPrivate(win: HistoryWindow, router: HistoryRout
         const user = pageUser(current);
         if (user === null) return true;
         const path = (current as HistoryPage).props?.sunrice?.path ?? '';
-        const now = await win.fetch(`${path}/signed-in`, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store', redirect: 'manual' })
+        // Any of their preferences says whose it is; this one is never set.
+        const now = await win.fetch(`${path}/preferences/signed-in`, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store', redirect: 'manual' })
             .then(async (response) => (response.ok ? await response.json() as { user: unknown; by: unknown } : null)).catch(() => null);
         if (now !== null && person(now.user, now.by) === user) return true;
         forget();

@@ -103,7 +103,7 @@ A whole policy of your own replaces the panel's: `SUNRICE_CSP` (`security.header
 On a shared computer, Back shows nothing of a panel once someone has left it, in the staff's panel and in every [named panel](panel.md#a-second-panel):
 
 - The panel's pages are encrypted in the browser's history (Inertia's [history encryption](https://inertiajs.com/history-encryption)), with a key that belongs to one person and one browser tab. It's thrown away at the first page that isn't theirs: after signing out, once their session has ended (expired, locked, deleted, signed out everywhere), and when [impersonating](users.md#impersonating-a-user) starts or ends. Back then asks the server for the page, as whoever is signed in now.
-- A page the browser kept whole shows only after the server has said it's still the same person's (`{path}/signed-in`, a small request, only when someone comes back from a page outside the panel). If they aren't, or the server can't be reached, the page is loaded again instead.
+- A page the browser kept whole shows only after the server has said it's still the same person's (a small request, only when someone comes back from a page outside the panel). If they aren't, or the server can't be reached, the page is loaded again instead.
 
 While someone is signed in, Back works as ever, with the scroll place, and with what they typed when the browser kept the page. That's why the panel's pages say `Cache-Control: no-cache, private` and not `no-store`, which would make browsers throw that away.
 

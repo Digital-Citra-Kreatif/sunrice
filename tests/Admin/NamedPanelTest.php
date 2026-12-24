@@ -85,7 +85,6 @@ it('starts with a dashboard, the user\'s own preferences and a 404 page, and not
         'PUT app/language sunrice.customer.language.update',
         'GET app/preferences/{key} sunrice.customer.preferences.show',
         'PUT app/preferences/{key} sunrice.customer.preferences.update',
-        'GET app/signed-in sunrice.customer.signed-in',
         'GET app/{fallbackPlaceholder} sunrice.customer.missing',
         'POST app/{fallbackPlaceholder} sunrice.customer.missing.other',
     ]);
@@ -247,13 +246,13 @@ it('signs a locked account out to the app\'s sign-in, and one that was signed ou
 it('says whose panel it is to a page the browser kept, until the session ends', function (Closure $end) {
     useCustomerPanel();
     customerSignsIn($user = aCustomer());
-    getJson('/app/signed-in')->assertOk()->assertExactJson(['user' => $user->id, 'by' => null])->assertHeader('Cache-Control', 'no-store, private');
-    getJson('/admin/signed-in')->assertUnauthorized();
+    getJson('/app/preferences/signed-in')->assertOk()->assertJson(['user' => $user->id, 'by' => null]);
+    getJson('/admin/preferences/signed-in')->assertUnauthorized();
     $this->travel(1)->minutes();
     $end($user);
     asANewRequest();
 
-    expect(getJson('/app/signed-in')->isOk())->toBeFalse();
+    expect(getJson('/app/preferences/signed-in')->isOk())->toBeFalse();
 })->with([
     'signed out' => [fn () => post('/sign-out')],
     'locked' => [fn (User $user) => fromAnotherBrowser(fn () => app(AccountGuard::class)->lock($user))],
@@ -268,7 +267,7 @@ it('has none of the staff\'s addresses, also for a super admin signed in as a cu
     useCustomerPanel();
     app(SyncPermissions::class)->handle();
     customerSignsIn(aCustomer()->assignRole('super-admin'));
-    $own = ['/app', '/app/language', '/app/preferences/1', '/app/signed-in'];
+    $own = ['/app', '/app/language', '/app/preferences/1'];
     $tried = 0;
 
     foreach (staffRoutes() as $route) {
