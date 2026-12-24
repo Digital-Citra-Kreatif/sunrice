@@ -55,7 +55,7 @@ it('reads and writes the signed-in user\'s own preferences over JSON', function 
     $budi = adminUser(Panel::ACCESS);
 
     actingAs($ana);
-    getJson('/admin/preferences/table.orders')->assertOk()->assertExactJson(['key' => 'table.orders', 'value' => null]);
+    getJson('/admin/preferences/table.orders')->assertOk()->assertExactJson(['key' => 'table.orders', 'value' => null, 'user' => auth()->id(), 'by' => null]);
     putJson('/admin/preferences/table.orders', ['value' => ['columns' => ['total'], 'perPage' => 25]])->assertOk();
     getJson('/admin/preferences/table.orders')->assertJson(['value' => ['columns' => ['total'], 'perPage' => 25]]);
     putJson('/admin/preferences/table.orders', [])->assertJsonValidationErrors('value');

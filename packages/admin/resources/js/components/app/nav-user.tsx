@@ -99,8 +99,8 @@ export function NavUser() {
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
-                {/* Outside the menu, which is gone once an item is chosen. */}
-                {own && <form ref={signOut} method="post" action={own.signOut} hidden><input type="hidden" name="_token" value={own.token ?? ''} /></form>}
+                {/* Outside the menu, which is gone once an item is chosen. The app's page it leads to can't clear the history kept here. */}
+                {own && <form ref={signOut} method="post" action={own.signOut} onSubmit={() => router.clearHistory()} hidden><input type="hidden" name="_token" value={own.token ?? ''} /></form>}
             </SidebarMenuItem>
         </SidebarMenu>
     );

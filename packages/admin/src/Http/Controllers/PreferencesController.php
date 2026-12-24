@@ -9,7 +9,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Sunrice\Admin\Panel;
 use Sunrice\Admin\Preferences\Preferences;
+use Sunrice\Admin\Users\Impersonation;
 
 /**
  * The signed-in user's own preferences as JSON (useTablePreferences):
@@ -21,9 +23,17 @@ final class PreferencesController
 {
     public function __construct(private readonly Preferences $preferences) {}
 
-    public function show(Request $request, string $key): JsonResponse
+    /** And whose they are: a page the browser kept is shown again only to the same person (private-history.ts). */
+    public function show(Request $request, string $key, Panel $panel, Impersonation $impersonation): JsonResponse
     {
-        return response()->json(['key' => $key, 'value' => $this->preferences->get(self::user($request), $key)]);
+        $user = self::user($request);
+
+        return response()->json([
+            'key' => $key,
+            'value' => $this->preferences->get($user, $key),
+            'user' => $user->getAuthIdentifier(),
+            'by' => $panel->isDefault() ? $impersonation->impersonator()['name'] ?? null : null,
+        ]);
     }
 
     /** `{"value": …}`: kept as it is; null forgets it. */

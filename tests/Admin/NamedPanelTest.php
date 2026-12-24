@@ -243,6 +243,24 @@ it('signs a locked account out to the app\'s sign-in, and one that was signed ou
     getJson('/app/preferences/x')->assertUnauthorized();
 })->with(['lock', 'signOutEverywhere']);
 
+it('says whose panel it is to a page the browser kept, until the session ends', function (Closure $end) {
+    useCustomerPanel();
+    customerSignsIn($user = aCustomer());
+    getJson('/app/preferences/signed-in')->assertOk()->assertJson(['user' => $user->id, 'by' => null]);
+    getJson('/admin/preferences/signed-in')->assertUnauthorized();
+    $this->travel(1)->minutes();
+    $end($user);
+    asANewRequest();
+
+    expect(getJson('/app/preferences/signed-in')->isOk())->toBeFalse();
+})->with([
+    'signed out' => [fn () => post('/sign-out')],
+    'locked' => [fn (User $user) => fromAnotherBrowser(fn () => app(AccountGuard::class)->lock($user))],
+    'signed out everywhere' => [fn (User $user) => fromAnotherBrowser(fn () => app(AccountGuard::class)->signOutEverywhere($user))],
+    'deleted' => [fn (User $user) => $user->delete()],
+    'may no longer open it' => [fn (User $user) => $user->forceFill(['email_verified_at' => null])->save()],
+]);
+
 // From it to the staff's -----------------------------------------------------
 
 it('has none of the staff\'s addresses, also for a super admin signed in as a customer', function () {

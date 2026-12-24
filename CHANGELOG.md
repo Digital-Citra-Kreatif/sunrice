@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.28 (2026-12-25)
+
+- Fix: after signing out, the browser's Back button still showed the last pages of a panel. That goes for the staff's panel and every named panel, and also after a session had ended, an account was locked, deleted or signed out everywhere, or someone else signed in. The pages are now encrypted in the browser's history, with a key that is thrown away at the first page that isn't the same person's, and a page the browser kept whole shows only once the server says it's still theirs. See [The Back button](packages/admin/docs/security.md#the-back-button).
+- Going back and forward while signed in works as before. Run `php artisan sunrice:assets` after updating, as usual. On plain http a browser can't encrypt: Back doesn't show the pages there either, but they stay in the browser's memory until the tab is closed.
+- `GET {path}/preferences/{key}` also says whose preferences they are: `user`, and `by` while impersonating.
+
 ## 0.8.27 (2026-12-24)
 
 - Fix: importing a structure file or a starter failed for an entry with another blueprint than its collection's: its fields were first checked against the collection's own blueprint, so a required field of that one, or a field of the same name with other blocks, refused it. The entry is now created with its blueprint. `CreateEntry` takes `blueprint` for that.

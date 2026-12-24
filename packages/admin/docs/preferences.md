@@ -22,7 +22,7 @@ Tables keep `{"columns": [...], "perPage": 25}` (`table()` reads it, with null f
 
 ## In the browser
 
-The panel answers `GET admin/preferences/{key}` with `{"key": …, "value": …}` and keeps `PUT admin/preferences/{key}` with a body `{"value": …}` (null forgets it). Both need sign-in and panel access, and only ever touch the signed-in user's own.
+The panel answers `GET admin/preferences/{key}` with `{"key": …, "value": …, "user": …, "by": …}` (the signed-in user's id, and who is really there while [impersonating](users.md#impersonating-a-user)) and keeps `PUT admin/preferences/{key}` with a body `{"value": …}` (null forgets it). Both need sign-in and panel access, and only ever touch the signed-in user's own.
 
 For a table, `useTablePreferences` from `@imajiner/admin-sdk/ui` does it for you:
 
