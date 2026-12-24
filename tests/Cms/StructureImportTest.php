@@ -271,3 +271,41 @@ it('keeps entries\' publish dates between sites, and refuses one that isn\'t a d
     $file['entries'] = [['collection' => 'pages', 'slug' => 'dated', 'translations' => ['en' => ['title' => 'Dated', 'slug' => 'dated', 'data' => [], 'published' => true, 'published_at' => 'not a date']]]];
     expect(fn () => app(StructureImporter::class)->import($file))->toThrow(StructureImportFailed::class, 'published_at must be a date');
 });
+
+it('imports entries that use another blueprint than their collection\'s, linking to each other', function (bool $clash) {
+    $sections = fn (string $block): array => ['handle' => 'sections', 'type' => 'flexible', 'name' => 'Sections', 'config' => ['blocks' => [$block]]];
+    $entry = fn (string $slug, string $other): array => ['collection' => 'pages', 'slug' => $slug, 'blueprint' => 'service', 'translations' => ['en' => [
+        'title' => ucfirst($slug), 'slug' => $slug, 'published' => true,
+        'data' => ['price' => 'From 100', 'related' => [['entry' => "pages/{$other}"]], 'sections' => [['type' => 'steps', 'heading' => 'How it works']]],
+    ]]];
+    $structure = [
+        'fieldsets' => [
+            ['handle' => 'prose', 'title' => 'Prose', 'fields' => [['handle' => 'body', 'type' => 'text', 'name' => 'Body']]],
+            ['handle' => 'steps', 'title' => 'Steps', 'fields' => [['handle' => 'heading', 'type' => 'text', 'name' => 'Heading']]],
+        ],
+        'blueprints' => [
+            // Clashing: the same field with other blocks, and a required one the services don't have.
+            ['handle' => 'page', 'title' => 'Page', 'fields' => [['handle' => 'intro', 'type' => 'text', 'name' => 'Intro', 'required' => $clash], $sections($clash ? 'prose' : 'steps')]],
+            ['handle' => 'service', 'title' => 'Service', 'fields' => [
+                ['handle' => 'price', 'type' => 'text', 'name' => 'Price', 'required' => true],
+                ['handle' => 'related', 'type' => 'entries', 'name' => 'Related', 'config' => ['collections' => ['pages'], 'multiple' => true]],
+                $sections('steps'),
+            ]],
+        ],
+        'collections' => [['handle' => 'pages', 'title' => 'Pages', 'blueprint' => 'page', 'blueprints' => ['service'], 'route' => '/{slug}']],
+        'entries' => [$entry('repairs', 'speed'), $entry('speed', 'repairs')],
+    ];
+
+    $report = app(StructureImporter::class)->import($structure);
+
+    expect($report->items(ImportReport::REFUSED))->toBe([]);
+    foreach (['repairs' => 'speed', 'speed' => 'repairs'] as $slug => $other) {
+        $saved = EntryTranslation::query()->where('slug', $slug)->sole();
+        expect($report->status('entry', "pages/{$slug}"))->toBe(ImportReport::CREATED)
+            ->and($saved->entry->blueprint)->toBe('service')
+            ->and($saved->isLive())->toBeTrue()
+            ->and($saved->data['price'])->toBe('From 100')
+            ->and($saved->data['sections'][0]['type'])->toBe('steps')
+            ->and($saved->data['related'])->toBe([EntryTranslation::query()->where('slug', $other)->value('entry_id')]);
+    }
+})->with(['same fields' => false, 'clashing fields' => true]);

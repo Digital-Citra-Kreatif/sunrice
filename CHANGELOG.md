@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.27 (2026-12-24)
+
+- Fix: importing a structure file or a starter failed for an entry with another blueprint than its collection's: its fields were first checked against the collection's own blueprint, so a required field of that one, or a field of the same name with other blocks, refused it. The entry is now created with its blueprint. `CreateEntry` takes `blueprint` for that.
+- Fix: importing entries with another blueprint than their collection's that link to each other failed with "Someone else saved this entry after you opened it".
+
 ## 0.8.26 (2026-12-24)
 
 - A resource in a [named panel](packages/admin/docs/panel.md#resources-in-a-named-panel) can't have a field with a `unique` or `exists` rule in `->rules()`, as it can't have `->unique()`. Check the value in `validateRecord()`, among the records the person may see.
