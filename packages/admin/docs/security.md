@@ -98,6 +98,21 @@ Configure it in `config/sunrice-admin.php` (`security.csp`, see [configuration](
 
 A whole policy of your own replaces the panel's: `SUNRICE_CSP` (`security.headers.csp`) is sent as is, with no nonce added (inline scripts then need `'unsafe-inline'`, or set `Vite::useCspNonce()` and the header in a middleware of your own). A policy a middleware already set on the response is kept.
 
+## The Back button
+
+On a shared computer, Back shows nothing of a panel once someone has left it, in the staff's panel and in every [named panel](panel.md#a-second-panel):
+
+- The panel's pages are encrypted in the browser's history (Inertia's [history encryption](https://inertiajs.com/history-encryption)), with a key that belongs to one person and one browser tab. It's thrown away at the first page that isn't theirs: after signing out, once their session has ended (expired, locked, deleted, signed out everywhere), and when [impersonating](users.md#impersonating-a-user) starts or ends. Back then asks the server for the page, as whoever is signed in now.
+- A page the browser kept whole shows only after the server has said it's still the same person's (`{path}/signed-in`, a small request, only when someone comes back from a page outside the panel). If they aren't, or the server can't be reached, the page is loaded again instead.
+
+While someone is signed in, Back works as ever, with the scroll place, and with what they typed when the browser kept the page. That's why the panel's pages say `Cache-Control: no-cache, private` and not `no-store`, which would make browsers throw that away.
+
+There is nothing to turn on. It needs `php artisan sunrice:assets` after updating, like every update.
+
+**Without https** (`localhost` aside) browsers have no encryption. Back still doesn't show the pages, but they stay readable in the browser's memory until the tab is closed. Serve the panel over https.
+
+What it can't do: a tab left open on a page keeps showing it until someone clicks, and the browser's cache files on disk aren't erased. On a computer that isn't yours, use a private window.
+
 ## Links in emails
 
 Links in the panel's emails (password reset, security alerts) and the CMS's (moderation, submissions, replies) are built from `APP_URL`, not from the request's `Host` header, which whoever sends the request chooses: otherwise a "forgot password" request sent with `Host: evil.example` would email a reset link that hands the token to that host. So set `APP_URL` to the address people use. Plugins build their mail links the same way with `Sunrice\Admin\Support\AppUrl` (`@api`):

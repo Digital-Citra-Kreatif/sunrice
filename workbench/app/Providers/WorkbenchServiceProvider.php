@@ -17,6 +17,7 @@ class WorkbenchServiceProvider extends ServiceProvider
     {
         $this->followServeAddress();
         $this->app->register(AdminPanelProvider::class);
+        $this->app->register(MembersPanelProvider::class);
     }
 
     /**

@@ -17,6 +17,10 @@ class DatabaseSeeder extends Seeder
         $sync->handle();
         User::query()->firstOrCreate(['email' => 'admin@example.com'], ['name' => 'Admin', 'password' => 'password'])
             ->assignRole(SyncPermissions::superAdminRole());
+        // Someone below them, to impersonate.
+        Artisan::call('sunrice:roles');
+        User::query()->firstOrCreate(['email' => 'editor@example.com'], ['name' => 'Eddie Editor', 'password' => 'password'])
+            ->assignRole('administrator');
 
         foreach (range(1, 30) as $i) {
             Product::query()->create([

@@ -85,6 +85,7 @@ it('starts with a dashboard, the user\'s own preferences and a 404 page, and not
         'PUT app/language sunrice.customer.language.update',
         'GET app/preferences/{key} sunrice.customer.preferences.show',
         'PUT app/preferences/{key} sunrice.customer.preferences.update',
+        'GET app/signed-in sunrice.customer.signed-in',
         'GET app/{fallbackPlaceholder} sunrice.customer.missing',
         'POST app/{fallbackPlaceholder} sunrice.customer.missing.other',
     ]);
@@ -243,13 +244,31 @@ it('signs a locked account out to the app\'s sign-in, and one that was signed ou
     getJson('/app/preferences/x')->assertUnauthorized();
 })->with(['lock', 'signOutEverywhere']);
 
+it('says whose panel it is to a page the browser kept, until the session ends', function (Closure $end) {
+    useCustomerPanel();
+    customerSignsIn($user = aCustomer());
+    getJson('/app/signed-in')->assertOk()->assertExactJson(['user' => $user->id, 'by' => null])->assertHeader('Cache-Control', 'no-store, private');
+    getJson('/admin/signed-in')->assertUnauthorized();
+    $this->travel(1)->minutes();
+    $end($user);
+    asANewRequest();
+
+    expect(getJson('/app/signed-in')->isOk())->toBeFalse();
+})->with([
+    'signed out' => [fn () => post('/sign-out')],
+    'locked' => [fn (User $user) => fromAnotherBrowser(fn () => app(AccountGuard::class)->lock($user))],
+    'signed out everywhere' => [fn (User $user) => fromAnotherBrowser(fn () => app(AccountGuard::class)->signOutEverywhere($user))],
+    'deleted' => [fn (User $user) => $user->delete()],
+    'may no longer open it' => [fn (User $user) => $user->forceFill(['email_verified_at' => null])->save()],
+]);
+
 // From it to the staff's -----------------------------------------------------
 
 it('has none of the staff\'s addresses, also for a super admin signed in as a customer', function () {
     useCustomerPanel();
     app(SyncPermissions::class)->handle();
     customerSignsIn(aCustomer()->assignRole('super-admin'));
-    $own = ['/app', '/app/language', '/app/preferences/1'];
+    $own = ['/app', '/app/language', '/app/preferences/1', '/app/signed-in'];
     $tried = 0;
 
     foreach (staffRoutes() as $route) {

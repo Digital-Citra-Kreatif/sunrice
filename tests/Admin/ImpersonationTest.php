@@ -488,3 +488,19 @@ it('looks up no more for more users in the list', function () {
 
     expect($count())->toBeLessThanOrEqual($few);
 });
+
+it('says whose panel it is, and who is really there, to a page the browser kept', function () {
+    signInAs('admin@example.com');
+    getJson('/admin/signed-in')->assertOk()->assertExactJson(['user' => $this->admin->id, 'by' => null]);
+    newRequest();
+    impersonate($this->rina);
+    getJson('/admin/signed-in')->assertOk()->assertExactJson(['user' => $this->rina->id, 'by' => 'Admin']);
+    newRequest();
+    post('/admin/impersonation/stop');
+    newRequest();
+    getJson('/admin/signed-in')->assertOk()->assertExactJson(['user' => $this->admin->id, 'by' => null]);
+    newRequest();
+    post('/admin/logout');
+    newRequest();
+    getJson('/admin/signed-in')->assertUnauthorized();
+});
