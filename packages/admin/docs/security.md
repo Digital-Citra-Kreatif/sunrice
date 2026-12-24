@@ -111,7 +111,7 @@ There is nothing to turn on. It needs `php artisan sunrice:assets` after updatin
 
 **Without https** (`localhost` aside) browsers have no encryption. Back still doesn't show the pages, but they stay readable in the browser's memory until the tab is closed. Serve the panel over https.
 
-What it can't do: a tab left open on a page keeps showing it until someone clicks, and the browser's cache files on disk aren't erased. On a computer that isn't yours, use a private window.
+What it can't do: a tab left open on a page keeps showing it, and the pages before it with Back, until it asks the server for something (also when they signed out in another tab), and the browser's cache files on disk aren't erased. On a computer that isn't yours, use a private window.
 
 ## Links in emails
 
