@@ -38,6 +38,8 @@ final class AppUrl
     public static function signedRoute(string $name, array $parameters = [], DateTimeInterface|DateInterval|int|null $expiration = null): string
     {
         $generator = clone app(UrlGenerator::class);
+        // A clone keeps the route generator the first link made, which builds on the original's host: this drops it.
+        $generator->setRequest($generator->getRequest());
         $root = config('app.url');
         if (is_string($root) && $root !== '') {
             $generator->useOrigin(rtrim($root, '/'));

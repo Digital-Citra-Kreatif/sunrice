@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Sunrice\Admin\Actions\Media\UploadMedia;
@@ -601,4 +602,21 @@ it('CMS-020: redacts SendTestMail errors, pins AppUrl::signedRoute to APP_URL, a
     $sunrice = $shared['sunrice']();
     expect($sunrice['commandSearches'])->toBe([])
         ->and($sunrice['richTextLinks'])->toBe([]);
+});
+
+it('pins every signed link to APP_URL, also after another link in the same request', function () {
+    usePanel();
+    config(['app.url' => 'https://cms.example']);
+    app('url')->setRequest(Request::create('http://other.example/trigger'));
+    URL::defaults(['locale' => 'id']);
+
+    expect(route('sunrice.admin.login'))->toStartWith('http://other.example/admin/login');
+    foreach ([1, 2] as $id) {
+        $signed = AppUrl::signedRoute('sunrice.admin.login', ['id' => $id]);
+        expect($signed)->toStartWith("https://cms.example/admin/login?id={$id}&signature=")
+            ->and(URL::hasValidSignature(Request::create($signed)))->toBeTrue();
+    }
+    // The request's own links stay on its host, and keep their defaults.
+    expect(route('sunrice.admin.login'))->toStartWith('http://other.example/admin/login')
+        ->and(URL::getDefaultParameters())->toBe(['locale' => 'id']);
 });
