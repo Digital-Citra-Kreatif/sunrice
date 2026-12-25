@@ -81,6 +81,8 @@ After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
 - Public search and field-derived metadata omit audience blocks and content after the divider. Use hydrated values in public templates and exports because raw model data still contains the full text.
 - Update Admin and CMS together, run `php artisan sunrice:assets` and reload open editors. Clear cached pages before enabling restrictions.
 
+- CMS plugins can filter term pages from sitemaps and cache preload with `Cms::sitemapTermsUsing()`.
+
 ## 0.8.19 (2026-12-18)
 
 - The CMS menu editor keeps unsaved links when another editor saves first. If you choose to replace their changes, Sunrice checks again for intervening edits.

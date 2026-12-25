@@ -460,6 +460,8 @@ Cms::sitemapImagesUsing(fn (array $entryIds): array => [12 => ['https://…/chai
 
 // Entry pages left out of the sitemap (pages your plugin marks noindex), narrowing its query.
 Cms::sitemapEntriesUsing(fn (Builder $query) => $query->whereNotIn('entry_id', SoldOut::entryIds()));
+// Exclude whole terms in every locale from shared and collection URLs and cache preload.
+Cms::sitemapTermsUsing(fn (Builder $query) => $query->whereNotIn('term_id', MembersOnly::termIds()));
 
 // Pages of your app's own routes in the sitemap.
 Cms::sitemapUrlsUsing(fn (): array => [route('shop.brands'), ['loc' => route('shop.sale'), 'lastmod' => now()]]);
