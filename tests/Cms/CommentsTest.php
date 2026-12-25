@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -212,6 +213,21 @@ it('links moderators to APP_URL, not the Host header the visitor sent', function
 
     $html = Mail::queued(CommentPosted::class)->first()->render();
     expect($html)->toContain('https://cms.example/admin/cms/comments')->toContain('https://cms.example/blog/hello')->not->toContain('evil.example');
+});
+
+it('links the way to stop reply emails to APP_URL, whatever links the request made before', function () {
+    config(['app.url' => 'https://cms.example']);
+    $question = commentOn($this->post, ['notify_replies' => '1']);
+    app(SetCommentStatus::class)->handle($question, Comment::APPROVED);
+    $answer = commentOn($this->post, ['body' => 'Answer', 'parent_id' => $question->id]);
+
+    app('url')->setRequest(Request::create('http://other.example/'));
+    route('sunrice.admin.login');
+    $html = (new CommentReplied($answer))->render();
+
+    expect($html)->toContain("https://cms.example/comments/{$question->id}/unsubscribe?")->not->toContain('other.example');
+    preg_match('#https://cms\.example/comments/[^"]+#', $html, $link);
+    get(html_entity_decode($link[0]))->assertOk();
 });
 
 it('emails moderators, and commenters about replies once, with a way to stop', function () {

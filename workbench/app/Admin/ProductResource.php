@@ -76,6 +76,13 @@ class ProductResource extends Resource
             ->actions([
                 Action::make('publish')->confirm('Publish this product?')
                     ->handle(fn (Model $product) => $product->update(['status' => 'live']) ? 'Published.' : null),
+                // A dialog with more in it than a phone shows at once (tests/Browser/dialogs.mjs).
+                Action::make('schedule')->confirm(str_repeat('The product goes on sale on the day you choose, in the shop you choose. Until then only the staff see it, and its price can still change. ', 5))
+                    ->form(
+                        Select::make('shop')->options(['jakarta' => 'Jakarta', 'bandung' => 'Bandung', 'surabaya' => 'Surabaya'])->required(),
+                        DatePicker::make('day')->required(),
+                    )
+                    ->handle(fn (Model $product, array $input) => $product->update(['released_on' => $input['day']]) ? 'Scheduled.' : null),
                 Action::bulk('deactivate')->handle(fn (Collection $products) => $products->each->update(['active' => false])),
             ])
             ->defaultSort('name')

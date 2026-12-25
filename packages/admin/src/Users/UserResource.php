@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -19,6 +20,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Spatie\Permission\Traits\HasRoles;
 use Sunrice\Admin\Actions\Ai\RevokeAiTokens;
+use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Actions\Users\DeleteUser;
 use Sunrice\Admin\Actions\Users\InviteUser;
 use Sunrice\Admin\Actions\Users\StartImpersonation;
@@ -47,6 +49,7 @@ use Sunrice\Admin\Security\AccountGuard;
 use Sunrice\Admin\Security\SecurityLog;
 use Sunrice\Admin\Support\Card;
 use Sunrice\Admin\Support\Say;
+use WeakMap;
 
 /**
  * The panel's Users screen: the users of the panel's guard, their
@@ -66,6 +69,9 @@ use Sunrice\Admin\Support\Say;
  */
 class UserResource extends Resource
 {
+    /** @var WeakMap<Request, array<string, string>>|null heirs(), by request */
+    private static ?WeakMap $heirs = null;
+
     public static function model(): string
     {
         $model = app(Panel::class)->getUserModel();
@@ -449,14 +455,28 @@ class UserResource extends Resource
     }
 
     /**
-     * Who may receive a deleted user's content: every user, by name.
+     * Who may receive a deleted user's content: the users who may open the
+     * panel, by name. Asked once per request, for the row's and the bulk Delete.
      *
      * @return array<string, string> id => name
      */
     protected static function heirs(): array
     {
+        self::$heirs ??= new WeakMap;
+
+        return self::$heirs[request()] ??= self::findHeirs();
+    }
+
+    /** @return array<string, string> id => name */
+    private static function findHeirs(): array
+    {
+        $access = fn (Builder $permissions) => $permissions->where('name', Panel::ACCESS);
+        $users = static::model()::query()
+            ->where(fn (Builder $user) => $user->whereHas('permissions', $access)
+                ->orWhereHas('roles', fn (Builder $role) => $role->where('name', SyncPermissions::superAdminRole())->orWhereHas('permissions', $access)))
+            ->orderBy('name')->get();
         $heirs = [];
-        foreach (static::model()::query()->orderBy('name')->limit(1000)->get() as $user) {
+        foreach ($users as $user) {
             $key = $user->getKey();
             if (is_scalar($key)) {
                 $heirs[(string) $key] = static::title($user);

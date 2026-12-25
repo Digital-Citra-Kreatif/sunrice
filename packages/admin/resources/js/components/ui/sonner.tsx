@@ -21,6 +21,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
             toastOptions={{ classNames: { toast: 'rounded-xl! border-border/60! shadow-pop! backdrop-blur-md!' } }}
             style={
                 {
+                    fontFamily: 'inherit',
                     '--normal-bg': 'var(--surface-glass)',
                     '--normal-text': 'var(--popover-foreground)',
                     '--normal-border': 'var(--border)',

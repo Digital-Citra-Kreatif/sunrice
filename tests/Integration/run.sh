@@ -31,7 +31,7 @@ if [[ "${SUNRICE_UPGRADE_TEST:-0}" == 1 ]]; then
         $c = json_decode(file_get_contents("composer.json"), true, flags: JSON_THROW_ON_ERROR);
         unset($c["repositories"]);
         foreach (["admin", "cms", "starter-kit"] as $package) {
-            $c["require"]["sunrice/".$package] = "0.8.20";
+            $c["require"]["sunrice/".$package] = "0.8.22";
         }
         $c["require"]["sunrice/commerce"] = "0.6.149";
         file_put_contents("composer.json", json_encode($c, JSON_THROW_ON_ERROR));

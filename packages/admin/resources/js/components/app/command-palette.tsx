@@ -103,7 +103,7 @@ export function CommandPalette() {
     }
 
     return (
-        <CommandDialog open={open} onOpenChange={setCommandPaletteOpen} title={t('Go to')} description={t('Type to find a page or search.')} showCloseButton={false} className="top-[12vh] translate-y-0 sm:top-[15vh]" shouldFilter={false}>
+        <CommandDialog open={open} onOpenChange={setCommandPaletteOpen} title={t('Go to')} description={t('Type to find a page or search.')} showCloseButton={false} className="top-[12vh] max-h-[calc(85dvh-1rem)] translate-y-0 sm:top-[15vh]" shouldFilter={false}>
             <CommandInput placeholder={t('Go to…')} value={query} onValueChange={setQuery} />
             <CommandList>
                 {loading && <CommandLoading><p className="px-3 py-2 text-xs text-muted-foreground">{t('Searching…')}</p></CommandLoading>}

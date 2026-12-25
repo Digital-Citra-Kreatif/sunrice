@@ -72,7 +72,7 @@ app(Impersonation::class)->impersonator();                    // ['id' => '1', '
 
 What a user made shouldn't point at someone who is gone. **Delete…** on the Users screen (in the row's menu, on the edit page and for the selected users) asks what happens to it:
 
-- **Transfer to another user**: their content moves to the user you pick (the users being deleted aren't offered).
+- **Transfer to another user**: their content moves to the user you pick. Offered are the users who may open the panel, through a role or directly, except the ones being deleted. Override `UserResource::heirs()` to offer others.
 - **Keep it, without an owner** (the default): it stays, with no author or uploader.
 - **Delete it**: each kind decides what that means. Uploads stay without an uploader, since other content may use them; the CMS moves their entries and comments to the trash.
 
