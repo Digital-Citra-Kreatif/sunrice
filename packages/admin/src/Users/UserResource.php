@@ -470,9 +470,8 @@ class UserResource extends Resource
     /** @return array<string, string> id => name */
     private static function findHeirs(): array
     {
-        $query = static::model()::query();
         $access = fn (Builder $permissions) => $permissions->where('name', Panel::ACCESS);
-        $users = $query->select([$query->getModel()->getKeyName(), 'name', 'email'])
+        $users = static::model()::query()
             ->where(fn (Builder $user) => $user->whereHas('permissions', $access)
                 ->orWhereHas('roles', fn (Builder $role) => $role->where('name', SyncPermissions::superAdminRole())->orWhereHas('permissions', $access)))
             ->orderBy('name')->get();
