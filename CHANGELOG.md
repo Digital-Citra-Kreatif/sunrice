@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fix: a dialog with more in it than the screen can show was cut off at the top and bottom, with its buttons out of reach on a phone. Every dialog, confirmation and sheet, those of plugins too, now stays within the screen and scrolls inside. So do the command search, and popovers such as the calendar of a date field. A dialog with a height of its own keeps it, and so does a popover with `avoidCollisions={false}`.
+- Fix: after closing a dialog the keyboard started again at the top of the page. The focus now goes back to what opened the dialog: the button, or the button of the menu it was chosen from. When that is gone, such as the row that was deleted, it goes to the page's content. A dialog's own `onCloseAutoFocus` still decides when it calls `preventDefault()`.
+- Fix: `AppUrl::signedRoute()` used the request's host instead of `APP_URL` when another link had been made earlier in the same request. That also goes for the unsubscribe link in emails about replies to a comment. Links already sent keep working.
+- Deleting a user offers their content only to people who may open the panel (a super admin, or someone with the "Access the admin panel" permission), and to all of them: it was the first 1,000 users by name, customers included. The names are asked for once per page. An app that lets people in with a `Gate` of its own overrides `UserResource::heirs()`, and so does one whose `title()` needs more than the name and email address.
+- Toasts use the panel's font, and a card or dialog title of more than one line has a normal line height.
+
 ## 0.8.28 (2026-12-25)
 
 - Fix: after signing out, the browser's Back button still showed the last pages of a panel. That goes for the staff's panel and every named panel, and also after a session had ended, an account was locked, deleted or signed out everywhere, or someone else signed in. The pages are now encrypted in the browser's history, with a key that is thrown away at the first page that isn't the same person's, and a page the browser kept whole shows only once the server says it's still theirs. See [The Back button](packages/admin/docs/security.md#the-back-button).

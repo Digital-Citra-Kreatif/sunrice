@@ -61,6 +61,7 @@ After UI work, sweep every admin page in a real browser (desktop and phone, ligh
 mkdir -p /tmp/pw && (cd /tmp/pw && npm init -y && npm i playwright-core)
 composer serve   # in another terminal
 PLAYWRIGHT_DIR=/tmp/pw CHROMIUM_PATH=/path/to/chrome SMOKE_SCREENSHOTS=/tmp/shots node tests/Browser/smoke.mjs
+PLAYWRIGHT_DIR=/tmp/pw CHROMIUM_PATH=/path/to/chrome node tests/Browser/dialogs.mjs   # dialogs: height, scrolling, focus
 ```
 
 The script's header lists its options (`SUNRICE_URL`, `SMOKE_VIEWPORTS`, `SMOKE_SCHEMES`, `SMOKE_ONLY`, ...). Upload an image to the media library first, so the media details sheet has something to open.

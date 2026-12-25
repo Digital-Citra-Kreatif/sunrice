@@ -194,7 +194,7 @@ Admin and CMS pages inherit a centered shell capped at `max-w-screen-2xl`. Its c
 
 Standard text inputs and select triggers are 40px high. Their text is 16px below the `md` breakpoint and 14px from `md` up at the default root font size. A compact select trigger uses 32px height and 14px text.
 
-Standard form actions use 40px buttons. The page header back action and compact icon buttons use 32px where space is limited. A centered dialog groups a short task with 24px content padding and an 18px title. A sheet opens from an edge for details or editing and uses 16px header and footer padding. Choose the overlay that fits the task and let shared controls keep their own spacing inside it.
+Standard form actions use 40px buttons. The page header back action and compact icon buttons use 32px where space is limited. A centered dialog groups a short task with 24px content padding and an 18px title. A sheet opens from an edge for details or editing and uses 16px header and footer padding. Choose the overlay that fits the task and let shared controls keep their own spacing inside it. Dialogs and sheets never grow taller than the screen (they scroll inside), and give the focus back to what opened them, or to the page's `<main>` when that is gone: neither needs code of yours.
 
 The panel's stylesheet also ships a few plain classes, usable unprefixed from any bundle:
 
