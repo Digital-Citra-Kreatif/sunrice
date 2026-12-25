@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -417,6 +418,34 @@ it('asks what happens to a user\'s content on the edit page and in bulk too', fu
     post('/admin/users/bulk', ['action' => 'delete', 'ids' => [$this->boss->id], 'content' => 'reassign', 'heir' => $this->boss->id])->assertSessionHasErrors('heir');
     post('/admin/users/bulk', ['action' => 'delete', 'ids' => [$this->super->id], 'content' => 'keep'])->assertForbidden();
     expect($this->boss->fresh())->not->toBeNull();
+});
+
+it('offers a deleted user\'s content to everyone who may open the panel, and to nobody else', function () {
+    // More than a thousand customers, all before the staff by name.
+    $customers = array_map(fn (int $i) => ['name' => "A customer {$i}", 'email' => "customer{$i}@example.com", 'password' => 'x'], range(1, 1001));
+    foreach (array_chunk($customers, 250) as $some) {
+        User::query()->insert($some);
+    }
+    $direct = person('Direct')->givePermissionTo(Panel::ACCESS);
+    $elsewhere = person('Elsewhere', Role::findOrCreate('buyer', 'web')->givePermissionTo('reports.export')->name);
+    actingAs($this->super);
+
+    $asked = [];
+    DB::listen(function (QueryExecuted $query) use (&$asked): void {
+        if (str_contains($query->sql, 'role_has_permissions') && str_contains($query->sql, 'exists')) {
+            $asked[] = $query->sql;
+        }
+    });
+    $offered = fn ($actions) => array_column(collect($actions)->firstWhere('key', 'delete')['fields'][1]['options'], 'label', 'value');
+    $staff = collect([$this->boss, $direct, $this->editor, $this->manager, $this->super])->pluck('name', 'id')->all();
+    get('/admin/users')->assertInertia(fn (Assert $page) => $page
+        ->where('bulkActions', fn ($actions) => $offered($actions) === $staff)
+        ->where('rowActions', fn ($actions) => $offered($actions) === $staff));
+    expect($asked)->toHaveCount(1)->and(strstr($asked[0], ' from ', true))->toContain('name')->not->toContain('*')->not->toContain('password');
+
+    post("/admin/users/{$this->editor->id}/actions/delete", ['content' => 'reassign', 'heir' => $elsewhere->id])->assertSessionHasErrors('heir');
+    post("/admin/users/{$this->editor->id}/actions/delete", ['content' => 'reassign', 'heir' => $direct->id])->assertSessionHasNoErrors();
+    expect($this->editor->fresh())->toBeNull();
 });
 
 it('shows on the Security card what the user owns', function () {
