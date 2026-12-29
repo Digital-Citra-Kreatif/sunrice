@@ -65,6 +65,13 @@ it('has a trash of its own for models with SoftDeletes: ?status=trashed, Restore
     post("/admin/desk/notes/{$also->id}/restore")->assertForbidden();
 });
 
+it('tells the edit page that deleting moves the record to the trash', function () {
+    $note = Note::query()->create(['title' => 'Kept']);
+    actingAs(adminUser(Panel::ACCESS, 'desk.notes.view', 'desk.notes.update', 'desk.notes.delete'));
+
+    get("/admin/desk/notes/{$note->id}/edit")->assertInertia(fn (Assert $page) => $page->where('can', ['delete' => true, 'trash' => true]));
+});
+
 it('deletes records in the trash permanently, one or many, and nothing outside it', function () {
     $kept = Note::query()->create(['title' => 'Kept']);
     $gone = Note::query()->create(['title' => 'Gone']);

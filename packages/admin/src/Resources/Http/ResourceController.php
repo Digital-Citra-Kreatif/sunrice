@@ -430,7 +430,7 @@ final class ResourceController
             'sections' => $sections,
             'values' => $values,
             'editVersion' => $record === null ? null : EditVersion::of($resource, $record, $values),
-            'can' => ['delete' => $record !== null && $resource->allows($this->user(), 'delete', $record)],
+            'can' => ['delete' => $record !== null && $resource->allows($this->user(), 'delete', $record), 'trash' => $resource->softDeletes()],
             // A row action keyed "delete" (with its questions) is the edit page's Delete too.
             'deleteAction' => $record === null ? null : $this->deleteAction($resource, $record)?->toArray($record),
             'aside' => $record === null ? [] : array_map(fn (Card $card) => $card->toArray(), $resource->class::aside($record, $this->user())),

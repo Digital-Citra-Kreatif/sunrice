@@ -86,7 +86,7 @@ export function InfoCards({ cards, className }: { cards: InfoCard[]; className?:
     const press = (button: InfoCard['buttons'][number]) =>
         confirm(button.confirm, () => {
             router.post(button.url, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
-        });
+        }, { label: button.label });
 
     return (
         <div className={cn('flex flex-col gap-6', className)}>

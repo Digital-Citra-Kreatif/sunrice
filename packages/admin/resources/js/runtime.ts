@@ -11,6 +11,7 @@ import { CollapsibleCard, CollapsibleCardGroup } from '@/components/app/collapsi
 import { registerCommandSource } from '@/components/app/command-palette';
 import { deferred } from '@/components/app/deferred';
 import { CodeEditor } from '@/components/app/code-editor';
+import { useConfirm } from '@/components/resources/confirm';
 import { DeveloperHelp } from '@/components/app/developer-help';
 import { KeptEditsNotice, useEditLock, ViewingNotice } from '@/components/app/edit-lock';
 import { LanguageTabs } from '@/components/app/language-tabs';
@@ -67,7 +68,7 @@ const ui = {
     FormSections, Input, KeptEditsNotice, Label, LanguageTabs, LinkAttributes, LinkSourcePicker, MediaPickerInput, moveItem, PageHeader, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, registerCommandSource, RichTextEditor, SearchInput,
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Separator, SettingsLayout, SettingsNav, Skeleton, SortableHandle, SortableList, Switch,
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger,
-    Textarea, Tooltip, TooltipContent, TooltipTrigger, toast, TrashBanner, TrashHint, TrashTitle, useBreadcrumbs, useEditLock, useTablePreferences, useUnsavedChanges, ViewingNotice,
+    Textarea, Tooltip, TooltipContent, TooltipTrigger, toast, TrashBanner, TrashHint, TrashTitle, useBreadcrumbs, useConfirm, useEditLock, useTablePreferences, useUnsavedChanges, ViewingNotice,
 };
 
 const modules: Record<SharedModuleName, Record<string, unknown>> = {

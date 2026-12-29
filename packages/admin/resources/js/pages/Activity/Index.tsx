@@ -120,7 +120,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
         };
         confirm(t('Delete old activity log lines?'), (values) => new Promise<boolean>((resolve) => router.post(`${base}/prune`, { days: values.days }, {
             preserveScroll: true, onSuccess: () => resolve(true), onError: () => resolve(false),
-        })), true, [days]);
+        })), { label: t('Prune…'), destructive: true, fields: [days] });
     };
 
     return (

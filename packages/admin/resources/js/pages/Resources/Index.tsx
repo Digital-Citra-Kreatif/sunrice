@@ -116,22 +116,22 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
             // With fields, the dialog stays open until the action is accepted.
             : new Promise<boolean>((resolve) => router.post(`${base}/${row.key}/actions/${action.key}`, values, {
                 preserveScroll: true, onSuccess: () => resolve(true), onError: () => resolve(false),
-            })), action.destructive, forTargets(action.fields, [row.id]));
+            })), { label: action.label, destructive: action.destructive, fields: forTargets(action.fields, [row.id]) });
     // A row action keyed "delete" replaces the built-in Delete in the row's menu.
     const customDelete = rowActions.some((action) => action.key === 'delete');
     const deleteRow = (row: Row) =>
         confirm(can.trash ? t('Move :title to the trash? You can restore it.', { title: row.title }) : t('Delete :title? This can\'t be undone.', { title: row.title }),
-            () => router.delete(`${base}/${row.key}`, { preserveScroll: true }), true);
+            () => router.delete(`${base}/${row.key}`, { preserveScroll: true }), { label: can.trash ? t('Move to trash') : t('Delete'), destructive: true });
     const restoreRow = (row: Row) => router.post(`${base}/${row.key}/restore`, {}, { preserveScroll: true });
     const forceDeleteRow = (row: Row) =>
         confirm(t('Permanently delete :title? This can\'t be undone.', { title: row.title }),
-            () => router.delete(`${base}/${row.key}/force`, { preserveScroll: true }), true, [], t('Permanently delete'));
+            () => router.delete(`${base}/${row.key}/force`, { preserveScroll: true }), { label: t('Permanently delete'), destructive: true });
     const runBulk = (action: ActionInfo) =>
         confirm(action.confirm, (values) => action.fields.length === 0
             ? router.post(`${base}/bulk`, { action: action.key, ids: selected }, { preserveScroll: true })
             : new Promise<boolean>((resolve) => router.post(`${base}/bulk`, { ...values, action: action.key, ids: selected }, {
                 preserveScroll: true, onSuccess: () => resolve(true), onError: () => resolve(false),
-            })), action.destructive, forTargets(action.fields, selected), trashed && action.key === 'force-delete' ? t('Permanently delete') : undefined);
+            })), { label: action.label, destructive: action.destructive, fields: forTargets(action.fields, selected) });
     // In the trash: Restore and Permanently delete, for the selected rows too.
     const shownBulkActions: ActionInfo[] = trashed
         ? [
