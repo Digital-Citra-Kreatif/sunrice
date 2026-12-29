@@ -162,7 +162,33 @@ Table controls (search, filters, Trash, Columns) belong in the toolbar, never in
 - **Cards** hold everything under the header except tabs, notices and the toolbar. A form has one `CollapsibleCard` per subject, with `storageKey`, `hasErrors`, and a `summary` when a folded card should still say what it holds. Wrap them in `CollapsibleCardGroup`.
 - **The side column** holds what is *about* the record: status, dates, where it is used. Fields people fill in every time stay in the main column. A resource adds cards there with [`aside()`](resources.md#cards-beside-the-form).
 - **What sticks:** the shell's header (64px). A page whose list of inputs is much longer than the screen may stick one bar with its Save at `sticky top-16` (`cms:pages/Translations/Edit.tsx`). Nothing else sticks.
-- **On a phone** the header wraps, the side column goes under the main one, fields go to one column, and tables stack ([Lists](#5-lists)). Nothing is left out.
+- **On a phone** the header wraps, the side column goes under the main one, fields go to one column, and tables stack ([Lists](#5-lists)). Nothing is left out: what doesn't fit moves under something, into a menu or behind a button that names it. `hidden` on a small screen is only for what is also shown elsewhere.
+
+### Full-screen tools
+
+An editor or canvas that needs the whole window (a visual editor, a flow builder) may leave the shell. It still belongs to the panel: tokens, words, dialogs, focus and SDK controls stay the same. What it replaces:
+
+| Part | Rule |
+| --- | --- |
+| Bar | One, at the top, 64px like the shell's header, `border-b`, on `bg-background`. Left: Back (`ArrowLeft`, naming where it goes), the name as the page's `h1`, its status, the [saving state](#saving). Middle: what changes the view (device, zoom). Right: the ⋮ menu, outline buttons, one primary button: the entry editor's order. |
+| Panels | At the sides, `bg-card` with a 1px `border`, 18rem, each with a title and its own scrolling. What is chosen on the canvas is edited in the right one. Every panel can be closed. |
+| Controls | 40px in the bar, 32px in panels, never smaller. Only handles on the canvas may be, when a panel or menu does the same. |
+| Dark mode | Bars, panels, menus and dialogs follow it. Only the drawing area may stay light, and only when it shows the website or a document as visitors see it. |
+| Colours on the canvas | Selection and drop marks use `primary` or `ring`, so they follow the brand. The content keeps its own colours. |
+| Keyboard | Everything done by dragging has a button or menu too. Undo and redo with Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z, and as buttons. |
+| Under 1024px | The canvas fills the screen and one panel opens over it at a time. If editing isn't possible there, say so and offer to look; never an empty screen. |
+
+Anything that doesn't need the whole window is an ordinary page.
+
+### Chats
+
+For a conversation inside the panel, such as an assistant or a customer's messages:
+
+- From `lg` the list of chats stands beside the open one. On a phone the list is the page and a chat opens from it, with Back; or a **Chats** button opens the list. Never only the open chat.
+- Messages scroll, the input stays at the bottom. Enter sends, Shift+Enter starts a line, and a button does the same. New messages are announced (`role="log"`).
+- Who said it is written or announced, not only shown by side or colour. The time follows the panel's [dates](#8-showing-data).
+- While an answer is coming, say so in words and offer **Stop**. A failed one stays in its place with **Try again**, and what was typed is kept.
+- A card that asks before doing something follows [Confirming](#confirming): what will happen, to which thing, **Cancel** and the action by name. Once answered, the buttons give way to the result. Say "You can undo this" only when it is true for that action.
 
 ## 4. Choosing a pattern
 
@@ -275,7 +301,8 @@ Never a native `<select>`, `<input type="checkbox">`, `<input type="date">` or `
 - **Save** is in the header, as `primary`, `type="submit"`. While saving it is disabled and shows the spinner; its words don't change. It is not disabled because nothing changed or something is missing.
 - The page stays where it is after saving and the toast says "Saved." Creating opens the new record's edit page.
 - `useUnsavedChanges(form.isDirty, save)` on every form: it asks before leaving, and Ctrl/Cmd+S saves.
-- No saving behind the person's back, except a list's order, dragged and saved at once (with the old order back when it fails).
+- No saving behind the person's back, except a list's order, dragged and saved at once (with the old order back when it fails), and autosave in a [full-screen tool](#full-screen-tools).
+- **Autosave** saves a draft only, never what visitors see: that takes **Publish**. Its state stands beside the title, in muted 14px text and not a badge or a toast, with its space kept so nothing moves (`cms:components/UnsavedNote.tsx`): "Unsaved changes", "Saving…", "Saved". When it fails: "Not saved. Try again." in `text-destructive` with `role="alert"` and a **Try again** button; the work stays on the screen, and leaving asks. Ctrl/Cmd+S saves at once.
 - When the server refuses: the errors are under their fields, the card holding one opens (`hasErrors`), what was typed stays.
 - When someone else saved first: a notice (`rounded-lg border border-destructive p-3 text-sm text-destructive`, `role="alert"`) that keeps this person's edits, with **Load theirs** and **Save mine anyway** where both are possible (`cms:components/VersionConflict.tsx`).
 - Records two people may open at once use `useEditLock`, `ViewingNotice` and `KeptEditsNotice` ([Edit locks](locks.md)).
@@ -323,6 +350,7 @@ Resources and their [actions](resources.md#actions) have this built in. In React
 | Nothing | "—", never blank, "null", "N/A" or "0" for unknown | — |
 | Technical name | Its label: `pending` → "Waiting for payment", `super-admin` → "Super admin". Handles and slugs show only where people set them, in `font-mono`. | |
 | Id | Only when people use it to talk about the record; "#1024" | |
+| For developers | Payloads, keys, code and raw answers have one place. For a field: `DeveloperHelp` under its help. For a record or a page: a `CollapsibleCard` **For developers**, last in the main column, `defaultOpen={false}`, its content in `font-mono` and scrolling in itself. Leave it out for people who can't use it, and never put a secret in it. | |
 | Long text | One line cut with `truncate` in tables, all of it on the record's page. Never cut a number, a status or an error. | |
 | Address, email | A link when it goes somewhere; a new tab only for other sites, with `ExternalLink` and `rel="noopener noreferrer"` | |
 
@@ -761,6 +789,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FND-11 | Do only `shadow-card` and `shadow-pop` appear? | Read: `shadow-` | polish |
 | FND-12 | Does nothing move with reduced motion on, apart from spinners? | Use, with the system setting | inconsistent |
 | FND-13 | Is nothing cut off or scrolling the page sideways at 390px? | Look, 390px | blocks |
+| FND-14 | Can everything on the wide screen be found at 390px too? | Compare 1400px and 390px; read: `hidden`, `max-` | blocks |
 
 ### Pages
 
@@ -818,6 +847,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FORM-13 | Is a read-only form visibly disabled, without Save? | Open without the permission | inconsistent |
 | FORM-14 | Is a stored secret never shown or sent back? | Read the page's props | blocks |
 | FORM-15 | Do fields go to one column on a phone? | Look, 390px | inconsistent |
+| FORM-16 | If it saves by itself, does it say "Saving…", "Saved" or "Not saved", and never change what visitors see? | Use, also offline | blocks |
 
 ### Feedback
 
@@ -842,6 +872,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | DATA-04 | Are numbers grouped and money written with its currency? | Look | inconsistent |
 | DATA-05 | Is long text cut only in tables, and complete on the record's page? | Look | polish |
 | DATA-06 | Do links to other sites open a new tab and show it? | Use | polish |
+| DATA-07 | Is technical data only in its **For developers** place, closed at first? | Look | inconsistent |
 
 ### Words
 
@@ -867,6 +898,28 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | A11Y-06 | Are errors and live results announced? | Read: `role="alert"`, `aria-live` | inconsistent |
 | A11Y-07 | Is anything clickable a button or a link? | Read: `onClick` on `div`, `span`, `tr` | blocks |
 | A11Y-08 | Is each error tied to its input? | Read: `aria-invalid`, `aria-describedby` | inconsistent |
+
+### Full-screen tools
+
+For editors and canvases outside the shell. The list and form questions don't apply to them; all others do.
+
+| Id | Question | How | Severity |
+| --- | --- | --- | --- |
+| TOOL-01 | Is there one bar at the top, with Back, the name, the state and one primary button? | Look | inconsistent |
+| TOOL-02 | Do bars, panels and dialogs follow dark mode and the brand colour, with only the drawing area light? | Look, dark | blocks |
+| TOOL-03 | Are controls 40px in the bar and 32px in panels? | Measure | inconsistent |
+| TOOL-04 | Can what is dragged also be done with a button or the keyboard? | Use | blocks |
+| TOOL-05 | Can the last change be undone, with a button and Ctrl/Cmd+Z? | Use | inconsistent |
+| TOOL-06 | Does it work, or say clearly what doesn't, under 1024px? | Look, 390px | inconsistent |
+
+### Chats
+
+| Id | Question | How | Severity |
+| --- | --- | --- | --- |
+| CHAT-01 | Can every chat be reached on a phone? | Use, 390px | blocks |
+| CHAT-02 | Does a card that asks say what will happen, with the action's name on its button? | Look | inconsistent |
+| CHAT-03 | Is Undo promised only where it exists? | Use | blocks |
+| CHAT-04 | Is a failed message kept, with **Try again**? | Make it fail | blocks |
 
 ### CMS
 
