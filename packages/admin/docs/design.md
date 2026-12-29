@@ -54,7 +54,7 @@ Colours are CSS variables on `:root` and `.dark` (`packages/admin/resources/css/
 
 A state in the middle of something (Awaiting confirmation, Processing, Partially shipped, Quoted) is `warning` only when staff must act now; while someone else must, or time does, it is `secondary`. When staff meant it to end that way (Refunded, Cancelled), it is `secondary` too: `destructive` is for what went wrong.
 
-Outside a badge, a warning note is `border-amber-500/40 bg-amber-500/10`, and amber text is `text-amber-700 dark:text-amber-400` (`cms:components/EntryStatus.tsx`). A good-status dot is `bg-emerald-500`. These have no token; use exactly these classes and nothing else from the palette.
+Outside a badge, a warning note is `border-amber-500/40 bg-amber-500/10`, and amber text is `text-amber-700 dark:text-amber-400` (`cms:components/EntryStatus.tsx`). A good-status dot is `bg-emerald-500`. These have no token; use exactly these classes and nothing else from the palette. On an amber or muted background that text is too pale: use `text-amber-900 dark:text-amber-200` there.
 
 ### Dark mode and branding
 
@@ -191,6 +191,8 @@ Anything that doesn't need the whole window is an ordinary page.
 - Two per row on a phone, four from `lg`, 16px apart. An amount never leaves its card: give a long one the whole row.
 - Up and down always have a sign or an arrow and what it is compared with: "+12% against last month". `text-emerald-700 dark:text-emerald-400` means better and `text-rose-700 dark:text-rose-400` worse, not up and down: more refunds is worse. These are the only place for rose. No change, or nothing to compare with, is muted.
 - A report page: the title, the period as a `Select` in the toolbar and in the address, the figures, then tables as [lists](#5-lists). **Export CSV** is in the menu. Kinds of report are pages of their own or `Tabs`, not both.
+- **A usage bar** always has its numbers in words above or beside it: "8 of 10 GB used". It is `bg-primary` on `bg-muted`, `bg-amber-500` from about 80% of the limit and `bg-destructive` at the limit, where a line says what stops working and what to do. For screen readers it is `role="meter"` with a name, `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, and the same words in `aria-valuetext`. Without a limit there is no bar, only the number.
+- **Plan cards** stand side by side from `lg` and under each other on a phone. One has a filled button: the recommended plan, or the next one up for someone who has a plan. The others' are `outline`. The current plan says "Current plan" in a badge and has no button.
 
 ### Calendars and timelines
 
@@ -204,9 +206,11 @@ Anything that doesn't need the whole window is an ordinary page.
 
 For a conversation inside the panel, such as an assistant or a customer's messages:
 
+- The text is at most `max-w-3xl` wide. A page that also has fields beside the conversation, such as a ticket, has the usual widths of a form page.
 - From `lg` the list of chats stands beside the open one. On a phone the list is the page and a chat opens from it, with Back; or a **Chats** button opens the list. Never only the open chat.
 - Messages scroll, the input stays at the bottom. Enter sends, Shift+Enter starts a line, and a button does the same. New messages are announced (`role="log"`).
 - Who said it is written or announced, not only shown by side or colour. The time follows the panel's [dates](#8-showing-data).
+- An internal note says so in words as well as by colour: an "Internal note" label on the note, `border-amber-500/40 bg-amber-500/10` around it, and the input and its button change with it (**Add note**, not **Send**), so nobody sends a customer what was meant for staff.
 - While an answer is coming, say so in words and offer **Stop**. A failed one stays in its place with **Try again**, and what was typed is kept.
 - A card that asks before doing something follows [Confirming](#confirming): what will happen, to which thing, **Cancel** and the action by name. Once answered, the buttons give way to the result. Say "You can undo this" only when it is true for that action.
 
@@ -292,6 +296,8 @@ Always in this order, top to bottom: **label, input, help, error**.
 | Error | Under the help, `text-sm text-destructive`, `role="alert"`. The input gets `aria-invalid` and `aria-describedby`. |
 | Prefix, unit | In or beside the input ("Rp", "kg"), not in the label. |
 
+**The errors are the panel's, not the browser's.** A form has `noValidate`, the server checks everything, and its answers stand under the fields. New screens don't rely on the browser's bubbles for `required`, `min` or `type="email"`: they look different in every browser, are in the browser's language and show one at a time.
+
 Fields run from what identifies the record (name, title) through what it is, to the rarely changed. Short fields sit side by side from `sm` (`grid gap-5 sm:grid-cols-2`); texts, media and lists take the full width.
 
 ### Which control
@@ -321,8 +327,10 @@ Never a native `<select>`, `<input type="checkbox">`, `<input type="date">` or `
 - **Save** is in the header, as `primary`, `type="submit"`. While saving it is disabled and shows the spinner; its words don't change. It is not disabled because nothing changed or something is missing.
 - The page stays where it is after saving and the toast says "Saved." Creating opens the new record's edit page.
 - `useUnsavedChanges(form.isDirty, save)` on every form: it asks before leaving, and Ctrl/Cmd+S saves.
-- No saving behind the person's back, except a list's order, dragged and saved at once (with the old order back when it fails), and autosave in a [full-screen tool](#full-screen-tools).
+- No saving behind the person's back, except a list's order, dragged and saved at once (with the old order back when it fails), a single choice as below, and autosave in a [full-screen tool](#full-screen-tools).
 - **Autosave** saves a draft only, never what visitors see: that takes **Publish**. Its state stands beside the title, in muted 14px text and not a badge or a toast, with its space kept so nothing moves (`cms:components/UnsavedNote.tsx`): "Unsaved changes", "Saving…", "Saved". When it fails: "Not saved. Try again." in `text-destructive` with `role="alert"` and a **Try again** button; the work stays on the screen, and leaving asks. Ctrl/Cmd+S saves at once.
+- **A single choice that saves at once** is allowed on a detail page when it is easy to change back, such as who handles a ticket or its priority. It says "Saved.", and goes back to the old choice when it fails. Never for something customers are told about: that takes a button that names it.
+- **Sending is not saving.** A message, and anything else that can't be undone, is never sent by Ctrl/Cmd+S. Call `useUnsavedChanges(dirty)` without a function to save: leaving still asks, and the shortcut does nothing of the panel's.
 - When the server refuses: the errors are under their fields, the card holding one opens (`hasErrors`), what was typed stays.
 - When someone else saved first: a notice (`rounded-lg border border-destructive p-3 text-sm text-destructive`, `role="alert"`) that keeps this person's edits, with **Load theirs** and **Save mine anyway** where both are possible (`cms:components/VersionConflict.tsx`).
 - Records two people may open at once use `useEditLock`, `ViewingNotice` and `KeptEditsNotice` ([Edit locks](locks.md)).
@@ -344,6 +352,16 @@ Never a native `<select>`, `<input type="checkbox">`, `<input type="date">` or `
 | A part couldn't load | A sentence in its place and **Try again**; the rest of the page works |
 
 One toast per action. Never a toast for something the person can see happened, such as a filter applied.
+
+**Notices about a technical problem** (a queue that isn't running, a key that is missing) say in plain words what it means for customers, then who can fix it: "Emails to customers are not being sent. Ask your developer to fix this." The command, the setting's name and the error go behind **For developers** ([Showing data](#8-showing-data)), never in the notice itself.
+
+### Dialogs with fields
+
+- The focus starts in the first field. In a plain question it starts on **Cancel** ([Confirming](#confirming)).
+- When something has been typed, Esc or a click outside asks before throwing it away; without anything typed, the dialog just closes. **Cancel** is a choice, so it doesn't ask.
+- After a refused save the dialog stays open, with the errors under their fields and everything typed still there.
+
+In React, `onEscapeKeyDown` and `onInteractOutside` on `DialogContent` get the event: `preventDefault()` it and ask ("Discard what you typed?", **Discard**).
 
 ### Confirming
 
@@ -833,6 +851,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | PAGE-11 | Does the browser tab name the page? | Look | polish |
 | PAGE-12 | Does a page with many actions have one next step as `primary`, and the rest in the menu? | Look, in each state | inconsistent |
 | PAGE-13 | Do a package's own settings pages use `SettingsLayout`, plain titles and one breadcrumb trail? | Look | inconsistent |
+| PAGE-14 | Do plan cards have one filled button, on the recommended or next plan? | Look | inconsistent |
 
 ### Lists
 
@@ -876,6 +895,9 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FORM-15 | Do fields go to one column on a phone? | Look, 390px | inconsistent |
 | FORM-16 | If it saves by itself, does it say "Saving…", "Saved" or "Not saved", and never change what visitors see? | Use, also offline | blocks |
 | FORM-17 | Is a secret the panel made shown once, with **Copy**, and renewed only after asking? | Use; read the page's props | blocks |
+| FORM-18 | Does Ctrl/Cmd+S never send a message or do something that can't be undone, while leaving still asks? | Use | blocks |
+| FORM-19 | Is a choice that saves at once easy to change back, followed by "Saved.", and never something customers are told about? | Use | blocks |
+| FORM-20 | Are errors the panel's own, under the fields, with no browser bubbles? | Save it empty; read: `noValidate` | inconsistent |
 
 ### Feedback
 
@@ -889,6 +911,9 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FEED-06 | Are controls a person can't use left out, and refused by the server? | Sign in with fewer permissions | blocks |
 | FEED-07 | Do slow parts show a skeleton or progress, not a blank? | Use, throttled | inconsistent |
 | FEED-08 | Are notices in the standard box, amber for warnings? | Look | polish |
+| FEED-09 | Does a dialog with typed text ask before Esc or a click outside throws it away? | Type, then press Esc | blocks |
+| FEED-10 | Does the focus start in the first field of a dialog with fields, and on **Cancel** in a plain question? | Use | inconsistent |
+| FEED-11 | Does a notice about a technical problem say what it means for customers, with the command behind **For developers**? | Look | inconsistent |
 
 ### Data shown
 
@@ -904,6 +929,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | DATA-08 | Is there no time zone after times, and one note when they aren't in the person's own? | Look | polish |
 | DATA-09 | Do figures stand two per row on a phone, inside their cards? | Look, 390px | inconsistent |
 | DATA-10 | Does every rise or fall have a sign or word, coloured by better or worse? | Look | inconsistent |
+| DATA-11 | Does a usage bar have its numbers, amber near the limit and red only at it? | Look | inconsistent |
 
 ### Words
 
@@ -960,6 +986,8 @@ For editors and canvases outside the shell. The list and form questions don't ap
 | CHAT-02 | Does a card that asks say what will happen, with the action's name on its button? | Look | inconsistent |
 | CHAT-03 | Is Undo promised only where it exists? | Use | blocks |
 | CHAT-04 | Is a failed message kept, with **Try again**? | Make it fail | blocks |
+| CHAT-05 | Is an internal note marked in words as well as colour, in its input and button too? | Look | blocks |
+| CHAT-06 | Is the text of a conversation at most `max-w-3xl` wide? | Look, 1400px | polish |
 
 ### CMS
 
