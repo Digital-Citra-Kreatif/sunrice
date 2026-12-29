@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminUrl } from '@/lib/admin-url';
 import { copyText } from '@/lib/clipboard';
-import { panelLocale, t } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 import type { SharedProps } from '@/types';
 
 interface Token {
@@ -40,7 +41,6 @@ interface Props {
 }
 
 const NEVER = 'never';
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 /** The user's AI access tokens, and how to connect an AI agent. */
 export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
@@ -143,10 +143,10 @@ export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
                                     <span className="font-medium">{token.name}</span>{' '}
                                     {token.readOnly && <Badge variant="secondary">{t('Read-only')}</Badge>}{' '}
                                     {token.expired && <Badge variant="destructive">{t('Expired')}</Badge>}
-                                    <div className="text-xs text-muted-foreground">{t('Created :date', { date: when(token.createdAt) })}</div>
+                                    <div className="text-xs text-muted-foreground">{t('Created :date', { date: formatDateTime(token.createdAt) })}</div>
                                 </TableCell>
-                                <TableCell className="text-sm">{when(token.lastUsedAt)}{token.lastUsedIp && <div className="text-xs text-muted-foreground">{t('from :ip', { ip: token.lastUsedIp })}</div>}</TableCell>
-                                <TableCell className="text-sm">{token.expiresAt ? when(token.expiresAt) : t('Never')}</TableCell>
+                                <TableCell className="text-sm">{formatDateTime(token.lastUsedAt)}{token.lastUsedIp && <div className="text-xs text-muted-foreground">{t('from :ip', { ip: token.lastUsedIp })}</div>}</TableCell>
+                                <TableCell className="text-sm">{token.expiresAt ? formatDateTime(token.expiresAt) : t('Never')}</TableCell>
                                 <TableCell>
                                     <Button variant="ghost" size="icon" className="text-destructive" aria-label={t('Revoke :name', { name: token.name })}
                                         onClick={() => confirm(t('Revoke ":name"? Agents using it stop working at once.', { name: token.name }), () => router.delete(adminUrl(`ai/tokens/${token.id}`), { preserveScroll: true }), { label: t('Revoke'), destructive: true })}>

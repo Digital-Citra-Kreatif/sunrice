@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminUrl } from '@/lib/admin-url';
 import { showsSourceBadge } from '@/lib/activity';
-import { panelLocale, t } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 import { queryParams } from '@/lib/query-params';
 import { toggleColumn, type TablePreferences } from '@/lib/table-preferences';
 import { useTablePreferences } from '@/lib/use-table-preferences';
@@ -195,7 +196,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                         )}
                         {rows.data.map((row, i) => (
                             <TableRow key={row.id} className="sunrice-row-in" style={{ '--i': i } as React.CSSProperties}>
-                                <TableCell className="align-top whitespace-nowrap text-muted-foreground">{row.at ? new Date(row.at).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : ''}</TableCell>
+                                <TableCell className="align-top whitespace-nowrap text-muted-foreground">{formatDateTime(row.at)}</TableCell>
                                 {show('who') && <TableCell className="align-top">
                                     {row.userId ? (
                                         <button type="button" className="text-left hover:underline" onClick={() => visit({ user: [row.userId as string] })}>{row.user}</button>

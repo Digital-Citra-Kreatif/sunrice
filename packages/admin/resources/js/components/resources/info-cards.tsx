@@ -6,9 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { cn } from '@/lib/utils';
 import { useConfirm } from './confirm';
 import type { InfoBlock, InfoCard } from './types';
-import { panelLocale, t } from '@/lib/i18n';
-
-export const formatDateTime = (iso: string | null): string => (iso ? new Date(iso).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 
 const tones: Record<string, string> = {
     info: 'border-border bg-muted/40',

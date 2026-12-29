@@ -29,7 +29,7 @@
 }
 
 /*
- * Design tokens. Warm neutrals with one accent used sparingly; the CMS and
+ * Design tokens. Neutral greys with one accent used sparingly; the CMS and
  * plugin stylesheets read these variables, so a change here reaches every
  * page (see packages/admin/docs/frontend.md, "Design language").
  */

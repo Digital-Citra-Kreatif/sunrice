@@ -92,7 +92,7 @@ it('provides Indonesian picker feedback and the retry action to the panel', func
 
     get('/admin')->assertOk()
         ->assertSee('"Loading entries…":"Memuat entri…"', false)
-        ->assertSee('"Entries could not be loaded.":"Entri tidak dapat dimuat."', false)
+        ->assertSee('"Entries could not be loaded.":"Entri tidak bisa dimuat."', false)
         ->assertSee('"Try again":"Coba lagi"', false);
 });
 

@@ -15,7 +15,8 @@ import { copyText } from '@/lib/clipboard';
 import { fetchJson } from '@/lib/fetch-json';
 import { formatBytes, mediaKind } from './format';
 import type { MediaItem, MediaUsageInfo } from './types';
-import { panelLocale, t } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 
 interface Props {
     item: MediaItem | null;
@@ -110,7 +111,7 @@ function Details({ item, can, accept, locales = [], mainLocale = null, onClose }
                     <dt className="text-muted-foreground">{t('Type')}</dt><dd className="truncate">{item.mimeType}</dd>
                     <dt className="text-muted-foreground">{t('Size')}</dt><dd>{formatBytes(item.size)}</dd>
                     {item.width && item.height && (<><dt className="text-muted-foreground">{t('Dimensions')}</dt><dd>{item.width} × {item.height}</dd></>)}
-                    {item.createdAt && (<><dt className="text-muted-foreground">{t('Uploaded')}</dt><dd>{new Date(item.createdAt).toLocaleString(panelLocale())}</dd></>)}
+                    {item.createdAt && (<><dt className="text-muted-foreground">{t('Uploaded')}</dt><dd>{formatDateTime(item.createdAt)}</dd></>)}
                 </dl>
 
                 {usages.length > 0 && (

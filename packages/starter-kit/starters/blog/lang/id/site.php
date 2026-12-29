@@ -26,7 +26,7 @@ return [
         'not_found' => 'Halaman tidak ditemukan',
         'not_found_text' => 'Halaman yang Anda cari tidak ada di sini. Mungkin sudah dipindahkan, atau alamatnya salah ketik.',
         'failed' => 'Terjadi kesalahan',
-        'failed_text' => 'Maaf, halaman tidak dapat ditampilkan. Silakan coba lagi sebentar lagi.',
+        'failed_text' => 'Maaf, halaman tidak bisa ditampilkan. Silakan coba lagi sebentar lagi.',
         'home' => 'Ke beranda',
     ],
 ];

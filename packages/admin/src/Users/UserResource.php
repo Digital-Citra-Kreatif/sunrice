@@ -632,10 +632,10 @@ class UserResource extends Resource
         return array_values(array_filter($models->map(fn (Model $m) => $m->getAttribute('name'))->all(), 'is_string'));
     }
 
-    /** A date and time in the panel's language: "Oct 23, 2026 7:06 AM", "23 Okt 2026 07.06". */
+    /** A date and time in the panel's language: "23 Oct 2026, 07:06", "23 Okt 2026, 07.06". */
     private static function when(CarbonInterface $at): string
     {
-        return $at->locale(app()->getLocale())->isoFormat('lll');
+        return $at->locale(app()->getLocale())->isoFormat(app()->getLocale() === 'id' ? 'D MMM YYYY, HH.mm' : 'D MMM YYYY, HH:mm');
     }
 
     /**

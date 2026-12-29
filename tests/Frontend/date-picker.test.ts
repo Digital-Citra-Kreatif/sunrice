@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ComponentType } from 'react';
-import { dateLabel, formatDateValue, parseDateValue, parseTimeInput } from '../../packages/admin/resources/js/lib/date-value.ts';
 import { enGB } from 'date-fns/locale/en-GB';
 import { enUS } from 'date-fns/locale/en-US';
 import { firstDayOfWeek, monthWeeks, moveFocus, tabbableDay, weekdays } from '../../packages/admin/resources/js/lib/calendar-grid.ts';
 import { loadAdminModule, render } from './support/render.ts';
+
+const { dateLabel, formatDateValue, parseDateValue, parseTimeInput } = await loadAdminModule<typeof import('../../packages/admin/resources/js/lib/date-value.ts')>('lib/date-value.ts');
 
 test('reads the strings native date inputs give, as local dates', () => {
     assert.deepEqual(parseDateValue('2026-10-19'), { date: new Date(2026, 9, 19), time: '' });

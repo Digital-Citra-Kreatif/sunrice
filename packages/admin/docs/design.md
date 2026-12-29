@@ -401,7 +401,7 @@ return <div>{confirmDialog}…</div>;
 | Long text | One line cut with `truncate` in tables, all of it on the record's page. Never cut a number, a status or an error. | |
 | Address, email | A link when it goes somewhere; a new tab only for other sites, with `ExternalLink` and `rel="noopener noreferrer"` | |
 
-In English, format with `en-GB`, so the day comes first everywhere: `date.toLocaleString(lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })`, with `lang` from `document.documentElement.lang`. In a resource, `->date()` gives the date.
+`formatDate(iso)` and `formatDateTime(iso)` from the SDK write both, and "—" for nothing. In a resource, `->date()` gives the date.
 
 ## 9. Words
 
@@ -533,7 +533,7 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.4.0 | `LinkAttributes`, `LinkSourcePicker` |
 | 0.7.0 | `CollapsibleCardGroup`, `cardSummary` |
 | 0.8.11 | `SearchInput` |
-| 0.8.31 | `useConfirm` |
+| 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime` |
 
 ## 13. Do and don't
 
