@@ -85,7 +85,7 @@ function SettingsForm({ section, sections, form: schema, values, secrets, cards 
                 <PageHeader
                     title={section.label}
                     description={section.description}
-                    actions={editable && (
+                    primary={editable && (
                         <Button type="submit" disabled={form.processing}>
                             {form.processing && <LoaderCircle className="animate-spin" />}
                             {t('Save')}

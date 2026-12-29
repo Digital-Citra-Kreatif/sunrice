@@ -47,7 +47,7 @@ Each of these is recorded as a security event in the [activity log](guide:panel/
 
 ## Deleting a user
 
-**Delete…** (in the row's menu, the bin button on their page, or for several ticked users at once) asks what happens to what they made (their entries, comments and uploads):
+**Delete…** (in the row's menu, the **⋮** menu on their page, or for several ticked users at once) asks what happens to what they made (their entries, comments and uploads):
 
 - **Transfer to another user**, chosen in **Transfer to** (only people who may use the panel, and not the users you're deleting).
 - **Keep it, without an owner** (the default).

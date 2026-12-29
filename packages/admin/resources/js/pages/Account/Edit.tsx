@@ -64,12 +64,12 @@ export default function AccountEdit({ values, passwordRules = null }: Props) {
     useUnsavedChanges(form.isDirty, save);
 
     return (
-        <form onSubmit={(event) => { event.preventDefault(); save(); }} className="flex max-w-3xl min-w-0 flex-col gap-6">
+        <form onSubmit={(event) => { event.preventDefault(); save(); }} className="flex max-w-5xl min-w-0 flex-col gap-6">
             <Head title={t('Your account')} />
             <PageHeader
                 title={t('Your account')}
                 description={t('Your name, email address and password. Your roles are changed by a site manager.')}
-                actions={(
+                primary={(
                     <Button type="submit" disabled={form.processing}>
                         {form.processing && <LoaderCircle className="animate-spin" />}
                         {t('Save')}

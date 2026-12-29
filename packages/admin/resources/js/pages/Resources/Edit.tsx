@@ -97,18 +97,12 @@ function ResourceForm({ resource, record, sections, values, editVersion, can, de
             <PageHeader
                 title={title}
                 back={{ href: base, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) }}
-                actions={
-                    <>
-                        {(can.delete || deleteAction) && (
-                            <Button type="button" variant="outline" size="icon" className="text-destructive" aria-label={t('Delete :title', { title })} onClick={remove}>
-                                <Trash2 />
-                            </Button>
-                        )}
-                        <Button type="submit" disabled={form.processing}>
-                            {form.processing && <LoaderCircle className="animate-spin" />}
-                            {record ? t('Save') : t('Create :resource', { resource: resource.singularLabel.toLowerCase() })}
-                        </Button>
-                    </>
+                menu={can.delete || deleteAction ? [{ label: deleteAction?.label ?? (can.trash ? t('Move to trash') : t('Delete')), icon: <Trash2 />, destructive: true, onSelect: remove }] : []}
+                primary={
+                    <Button type="submit" disabled={form.processing}>
+                        {form.processing && <LoaderCircle className="animate-spin" />}
+                        {record ? t('Save') : t('Create :resource', { resource: resource.singularLabel.toLowerCase() })}
+                    </Button>
                 }
             />
 

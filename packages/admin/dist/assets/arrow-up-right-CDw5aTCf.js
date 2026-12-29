@@ -1,0 +1,1 @@
+import{a as o}from"./index-D9bJj-8f.js";const a={name:"arrow-up-right",size:24,node:[["path",{d:"M7 7h10v10",key:"1tivn9"}],["path",{d:"M7 17 17 7",key:"1vkiza"}]]};a.node;const e=o(a);export{e as A};
