@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Sunrice\Admin\Actions\Permissions\SeedRoles;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Actions\Forms\SubmitForm;
 use Sunrice\Cms\CmsPlugin;
@@ -102,7 +103,8 @@ it('guards the shared editor and previews only synthetic data without recipient 
     Mail::fake();
     config(['inertia.testing.ensure_pages_exist' => false]);
     $url = '/admin/email-notifications';
-    actingAs(adminUser(Panel::ACCESS));
+    app(SeedRoles::class)->handle();
+    actingAs(adminUser(Panel::ACCESS)->assignRole('administrator'));
     get($url)->assertForbidden();
     actingAs(adminUser(Panel::ACCESS, 'notifications.manage'));
     get($url)->assertOk();
@@ -177,4 +179,15 @@ it('does not send a second message when the receipt address is already on the te
     Mail::assertSent(SubmissionReceived::class, 1);
     Mail::assertNotSent(Letter::class);
     expect(DB::table('sn_deliveries')->count())->toBe(1);
+});
+
+it('blocks form notification edits while impersonating an authorized editor', function () {
+    app(SeedRoles::class)->handle();
+    $editor = adminUser(Panel::ACCESS, 'notifications.manage');
+    $rule = app(Registry::class)->get('cms.receipt')->defaults();
+    $rule['enabled'] = false;
+    actingAs(adminUser()->assignRole('super-admin'));
+    $this->post("/admin/users/{$editor->id}/actions/impersonate")->assertRedirect('/admin');
+    postJson('/admin/email-notifications', ['action' => 'save', 'key' => 'system:cms.receipt', 'rule' => $rule])->assertForbidden();
+    expect(app(Store::class)->rules()['system:cms.receipt']['enabled'])->toBeTrue();
 });

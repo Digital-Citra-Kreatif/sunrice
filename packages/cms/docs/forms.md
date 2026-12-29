@@ -149,12 +149,12 @@ Each submission keeps the sender's IP address, user agent (their browser) and re
 
 ## Email notifications
 
-The CMS requires `sunrice/notifications` ^0.1.0. Its Laravel provider supplies the registry, views and migrations. The CMS registers its definitions when the registry is resolved, including in console commands and workers. Admin alone has no dependency on Notifications.
+The CMS requires `sunrice/notifications` ^0.1.1. Its Laravel provider supplies the registry, views and migrations. The CMS registers its definitions when the registry is resolved, including in console commands and workers. Admin alone has no dependency on Notifications.
 
 ### Upgrading
 
 1. Pause writes and workers during the upgrade. Keep the existing application key, configure a trusted `APP_URL`, install dependencies and run `php artisan migrate`. This adds `sn_rules`, `sn_deliveries` and a nullable `receipt_field` on forms. Existing forms continue to notify their staff only.
-2. Add `->plugin(\Sunrice\Notifications\NotificationsPlugin::make())` once to your staff panel provider alongside `CmsPlugin`. If Commerce or another integration already uses that editor, keep the existing registration. Delivery works without the editor. Run `php artisan sunrice:assets`, refresh cached routes and run `php artisan sunrice:sync-permissions`.
+2. Add `->plugin(\Sunrice\Notifications\NotificationsPlugin::make())` once to your staff panel provider alongside `CmsPlugin`. If Commerce or another integration already uses that editor, keep the existing registration. Delivery works without the editor. Run `php artisan sunrice:assets`, rebuild cached routes with `php artisan route:cache` if you use them, and run `php artisan sunrice:sync-permissions`.
 3. Restart workers with `php artisan queue:restart` before resuming traffic. Keep the old queue. Previously queued SubmissionReceived mailables still render their original details and destinations. They bypass the new rules and history. Do not replay submissions or add a second mail listener. Review published overrides of the CMS submission mail view for the new optional `$intro`.
 
 ### Per-form routing and copy
@@ -169,6 +169,8 @@ In **Settings → Email notifications**, duplicate the submission or receipt rul
 | --- | --- |
 | `cms.submission` | Form addresses and current members of selected roles |
 | `cms.receipt` | Explicitly mapped visitor address |
+
+Notifications 0.1.1 excludes these permissions from the default administrator role. Existing grants remain, so review roles and direct user permissions before reopening the editor. During impersonation the editor is read-only, including preview and test actions.
 
 Grant `notifications.manage` only to trusted editors. Add `notifications.test` for self-tests, `notifications.history` for recent status and `notifications.retry` with history for pending or failed preparations. Even `notifications.route` cannot add destinations to CMS rules. The CMS uses the submission language, with English fallback for editable copy.
 

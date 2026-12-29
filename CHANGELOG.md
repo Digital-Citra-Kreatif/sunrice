@@ -2,7 +2,7 @@
 
 ## 0.8.30 (2026-12-29)
 
-- CMS form mail now uses `sunrice/notifications` ^0.1.0. Forms can send a separate receipt through a validated email field, off by default. Run `php artisan migrate`, register the shared editor once, publish with `php artisan sunrice:assets` and restart queue workers. See [upgrading and per-form rules](packages/cms/docs/forms.md#email-notifications).
+- CMS form mail now uses `sunrice/notifications` ^0.1.1. Forms can send a separate receipt through a validated email field, off by default. Run `php artisan migrate`, register the shared editor once, publish with `php artisan sunrice:assets` and restart queue workers. See [upgrading and per-form rules](packages/cms/docs/forms.md#email-notifications).
 
 ## 0.8.29 (2026-12-25)
 
