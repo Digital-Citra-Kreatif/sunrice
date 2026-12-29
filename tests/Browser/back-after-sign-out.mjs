@@ -70,7 +70,7 @@ const checks = {
         await users.getByRole('button', { name: 'Actions for Eddie Editor' }).click();
         await users.getByRole('menuitem', { name: 'Sign out everywhere' }).click();
         const done = users.waitForResponse((response) => response.request().method() === 'POST');
-        await users.getByRole('button', { name: 'Continue' }).click();
+        await users.getByRole('button', { name: 'Sign out everywhere' }).click();
         await done;
         await staff.close();
         await page.locator('a[href$="/members"]').first().click();
@@ -105,7 +105,7 @@ const checks = {
         await follow(page, '/admin/users');
         await page.getByRole('button', { name: 'Actions for Eddie Editor' }).click();
         await page.getByRole('menuitem', { name: 'Impersonate' }).click();
-        await page.getByRole('button', { name: 'Continue' }).click();
+        await page.getByRole('button', { name: 'Impersonate' }).click();
         const goBack = page.getByRole('button', { name: 'Return to Admin' });
         await goBack.waitFor();
         shows(await back(page), 'Return to Admin');
