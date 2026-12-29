@@ -170,6 +170,8 @@ A bundle without dynamic imports is one file, `dist/admin.js`, as before. Publis
 
 ## Design language
 
+The tokens and components are below; when to use which, and how a screen is put together, is in the [Design standard](design.md).
+
 The panel is calm and warm: neutral surfaces with a hint of warmth, one accent used sparingly, soft radii, two-layer shadows, and motion that is quick, eased out and purposeful. Plugin pages get the same look by reading the panel's tokens, which are CSS variables on `:root` (and `.dark`):
 
 | Token | Use |

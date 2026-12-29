@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: a [design standard](packages/admin/docs/design.md) for every panel screen, in the panel, the CMS and plugins: colours, sizes, page layout, lists, forms, messages, wording in English and Indonesian, accessibility, two complete example pages built with the SDK, and an audit checklist with numbered questions. It is on **Help → Developer docs → Design standard**. Nothing on the screens changes.
+
 ## 0.8.30 (2026-12-29)
 
 - CMS form mail now uses `sunrice/notifications` ^0.1.1. Forms can send a separate receipt through a validated email field, off by default. Run `php artisan migrate`, register the shared editor once, publish with `php artisan sunrice:assets` and restart queue workers. See [upgrading and per-form rules](packages/cms/docs/forms.md#email-notifications).
