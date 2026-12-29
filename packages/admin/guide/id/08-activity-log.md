@@ -47,7 +47,7 @@ Setiap email menjelaskan apa yang terjadi dan apa yang perlu dilakukan, dengan t
 
 ## Memangkas log
 
-Log menyimpan riwayat satu tahun dan merapikan dirinya setiap hari. Jika peran Anda mengizinkan, **Pangkas…** menghapus baris yang lebih lama secara manual: ketik berapa hari yang disimpan, lalu konfirmasi. Pemangkasan tidak bisa dibatalkan, dan dicatat serta diemailkan sebagai peringatan keamanan, karena menghapus riwayat bisa menutupi jejak seseorang.
+Log menyimpan riwayat satu tahun dan merapikan dirinya setiap hari. Jika peran Anda mengizinkan, **Pangkas…** di menu **⋮** menghapus baris yang lebih lama secara manual: ketik berapa hari yang disimpan, lalu konfirmasi. Pemangkasan tidak bisa dibatalkan, dan dicatat serta diemailkan sebagai peringatan keamanan, karena menghapus riwayat bisa menutupi jejak seseorang.
 
 > [!TECHNICAL]
 > Lama penyimpanan log diatur dengan `activity.keep_days` di `config/sunrice-admin.php`; penerima peringatan dengan `security.alerts`. Lihat [Activity log](docs:panel/activity) dan [Security](docs:panel/security).

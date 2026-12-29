@@ -1,18 +1,21 @@
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    ChevronLeft, ChevronRight, CircleAlert, Folder, FolderOpen, FolderPlus, Images, LoaderCircle, MoreHorizontal, RotateCcw, Trash2, Upload as UploadIcon, X,
+    ChevronRight, CircleAlert, Folder, FolderOpen, FolderPlus, Images, LoaderCircle, MoreHorizontal, RotateCcw, Trash2, Upload as UploadIcon, X,
 } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
+import { ListFooter, NothingMatches } from '@/components/app/list-parts';
 import { PageHeader } from '@/components/app/page-header';
 import { InputError } from '@/components/app/input-error';
 import { SearchInput } from '@/components/app/search-input';
+import { TrashBanner, TrashTitle } from '@/components/app/trash-view';
 import { formatBytes } from '@/components/media/format';
 import { FileIcon, MediaDetails } from '@/components/media/media-details';
 import type { FolderInfo, MediaItem, MediaQuery, TreeFolder } from '@/components/media/types';
 import { useUploads } from '@/components/media/use-uploads';
 import { useConfirm } from '@/components/resources/confirm';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -30,7 +33,7 @@ interface Props {
     path: FolderInfo[];
     folders: FolderInfo[];
     tree: TreeFolder[];
-    media: { data: MediaItem[]; total: number; currentPage: number; lastPage: number; prevUrl: string | null; nextUrl: string | null };
+    media: { data: MediaItem[]; total: number; from: number | null; to: number | null; currentPage: number; lastPage: number; prevUrl: string | null; nextUrl: string | null };
     can: { upload: boolean; update: boolean; delete: boolean };
     upload: { maxKb: number; accept: string };
     /** The public disk's storage link is missing (php artisan storage:link). */
@@ -137,7 +140,7 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
             {confirmDialog}
 
             <PageHeader
-                title={query.trash ? t('Trash') : (folder?.name ?? t('Media'))}
+                title={query.trash ? <TrashTitle>{t('Media')}</TrashTitle> : (folder?.name ?? t('Media'))}
                 primary={canUpload && (
                     <>
                         <input ref={fileInput} type="file" multiple accept={upload.accept} className="hidden" aria-label={t('Files to upload')}
@@ -147,6 +150,8 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                 )}
                 menu={can.update && !query.trash && !query.search ? [{ label: t('New folder'), icon: <FolderPlus />, onSelect: () => setFolderDialog({ folder: null }) }] : []}
             />
+
+            {query.trash && <TrashBanner items={t('files')} onBack={() => visit({ trash: false, folder: null })} />}
 
             {storageLinkMissing && (
                 <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
@@ -165,10 +170,8 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                         {types().map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
                     </SelectContent>
                 </Select>
-                {can.delete && (
-                    <Button variant={query.trash ? 'secondary' : 'ghost'} onClick={() => visit({ trash: !query.trash, folder: null })}>
-                        <Trash2 />{query.trash ? t('Back to the list') : t('Trash')}
-                    </Button>
+                {can.delete && !query.trash && (
+                    <Button variant="ghost" className="ml-auto" onClick={() => visit({ trash: true, folder: null })}><Trash2 />{t('Trash')}</Button>
                 )}
             </div>
 
@@ -264,9 +267,10 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
             )}
 
             {media.data.length === 0 ? (
-                <div className="rounded-xl border border-dashed px-6 py-16 text-center text-sm text-muted-foreground">
-                    {query.trash ? t('The trash is empty.') : query.search || query.type ? t('Nothing matches.') : canUpload ? t('No files here yet. Drop files on this page or use Upload.') : t('No files here yet.')}
-                </div>
+                <Card className="items-center px-6 py-16 text-center text-sm text-muted-foreground">
+                    {query.search || query.type ? <NothingMatches onClear={() => visit({ search: '', type: null })} />
+                        : query.trash ? t('The trash is empty.') : canUpload ? t('No files here yet. Drop files on this page or use Upload.') : t('No files here yet.')}
+                </Card>
             ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                     {media.data.map((item, i) => {
@@ -306,16 +310,8 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                 </div>
             )}
 
-            {media.lastPage > 1 && (
-                <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-                    <span>{t('Page :page of :pages · :count files', { page: media.currentPage, pages: media.lastPage, count: media.total })}</span>
-                    <Button variant="outline" size="icon" className="size-8" disabled={!media.prevUrl} asChild={!!media.prevUrl} aria-label={t('Previous page')}>
-                        {media.prevUrl ? <Link href={media.prevUrl} preserveScroll><ChevronLeft /></Link> : <ChevronLeft />}
-                    </Button>
-                    <Button variant="outline" size="icon" className="size-8" disabled={!media.nextUrl} asChild={!!media.nextUrl} aria-label={t('Next page')}>
-                        {media.nextUrl ? <Link href={media.nextUrl} preserveScroll><ChevronRight /></Link> : <ChevronRight />}
-                    </Button>
-                </div>
+            {media.total > 0 && (
+                <ListFooter className="border-t-0 px-0" from={media.from} to={media.to} total={media.total} page={media.currentPage} pages={media.lastPage} prevUrl={media.prevUrl} nextUrl={media.nextUrl} />
             )}
 
             {dragging && (
