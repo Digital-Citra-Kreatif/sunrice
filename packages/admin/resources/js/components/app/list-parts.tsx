@@ -29,7 +29,7 @@ export function ListFooter({ from, to, total, page, pages, prevUrl, nextUrl, per
     return (
         <div className={cn('flex flex-wrap items-center justify-between gap-4 border-t px-6 py-3 text-sm text-muted-foreground', className)}>
             <div className="flex items-center gap-4">
-                <span>{total === 0 ? (empty ?? t('No rows')) : t(':from–:to of :total', { from, to, total })}</span>
+                <span>{from === null ? (empty ?? t('No rows')) : t(':from–:to of :total', { from, to, total })}</span>
                 {perPage && total > (perPage.options[0] ?? 0) && (
                     <Select value={String(perPage.value)} onValueChange={(value) => perPage.onChange(Number(value))}>
                         <SelectTrigger className="h-8 w-auto" aria-label={t('Rows per page')}><SelectValue /></SelectTrigger>
@@ -39,7 +39,8 @@ export function ListFooter({ from, to, total, page, pages, prevUrl, nextUrl, per
                     </Select>
                 )}
             </div>
-            {pages > 1 && (
+            {/* Also on a page emptied by deleting its last row: the way back. */}
+            {(pages > 1 || prevUrl) && (
                 <div className="flex items-center gap-2">
                     <span>{t('Page :page of :pages', { page, pages })}</span>
                     <PageLink url={prevUrl} label={t('Previous page')}><ChevronLeft className="rtl:-scale-x-100" /></PageLink>

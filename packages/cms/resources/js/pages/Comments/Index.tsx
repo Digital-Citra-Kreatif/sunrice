@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Head, router } from '@inertiajs/react';
-import { Check, ExternalLink, MessageSquare, MessageSquareReply, Pencil, RotateCcw, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { Check, ChevronLeft, ExternalLink, MessageSquare, MessageSquareReply, Pencil, RotateCcw, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, formatDateTime, ListFooter, NothingMatches, PageHeader, SearchInput, Select,
@@ -123,6 +123,7 @@ export default function CommentsIndex({ tab, counts, filters, collections, comme
                         ? <NothingMatches onClear={() => visit({ search: '', collection: null })} />
                         : <p>{tab === 'trashed' ? t('The trash is empty.') : t('No comments here.')}</p>}
                     {tab !== 'trashed' && <TrashHint count={counts.trashed ?? 0} onShow={() => visit({ status: 'trashed' })} />}
+                    {comments.prev_page_url && <Button variant="outline" size="sm" asChild><Link href={comments.prev_page_url}><ChevronLeft className="cms:rtl:-scale-x-100" /> {t('Previous page')}</Link></Button>}
                 </Card>
             ) : (
                 <Card className="cms:gap-0 cms:overflow-hidden cms:p-0">

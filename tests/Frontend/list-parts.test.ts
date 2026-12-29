@@ -35,6 +35,13 @@ test('one page has no page buttons, and an empty list says so in its own words',
     assert.match(footer({ ...none, empty: 'No entries' }), /No entries/);
 });
 
+test('a page emptied by deleting its last row keeps the way back', () => {
+    const emptied = footer({ from: null, to: null, total: 25, page: 2, pages: 1, prevUrl: '/list?page=1', nextUrl: null });
+    assert.match(emptied, /<a[^>]*href="\/list\?page=1"/);
+    assert.match(emptied, /No rows/);
+    assert.match(readFileSync(root + 'cms/resources/js/pages/Comments/Index.tsx', 'utf8'), /comments\.prev_page_url && <Button/);
+});
+
 test('the page size shows only where a list can be longer than its smallest one', () => {
     const perPage = { value: 25, options: [25, 50], onChange: () => {} };
     assert.match(footer({ perPage }), /aria-label="Rows per page"/);
