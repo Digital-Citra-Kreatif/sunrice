@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Settings → Email notifications** names the CMS's two events, their recipients and the `form` field in the panel's language, where it showed English and Indonesian side by side. A condition on the form is chosen from your forms by title. The list says that a matching custom notification replaces the built-in one. Saved notifications keep their names and conditions. This needs `sunrice/notifications` ^0.1.2: run `php artisan sunrice:assets` after you update.
+
 ## 0.8.30 (2026-12-29)
 
 - CMS form mail now uses `sunrice/notifications` ^0.1.1. Forms can send a separate receipt through a validated email field, off by default. Run `php artisan migrate`, register the shared editor once, publish with `php artisan sunrice:assets` and restart queue workers. See [upgrading and per-form rules](packages/cms/docs/forms.md#email-notifications).
