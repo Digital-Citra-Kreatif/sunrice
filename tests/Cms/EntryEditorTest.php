@@ -248,7 +248,7 @@ it('publishes on a date, and unpublishes', function () {
     $translation = draft();
     editor('view', 'publish');
 
-    post("/admin/cms/entries/{$translation->entry_id}/publish", ['published_at' => '2026-10-25 20:00'])->assertSessionHas('success', 'Scheduled for Oct 25, 2026, 20:00.');
+    post("/admin/cms/entries/{$translation->entry_id}/publish", ['published_at' => '2026-10-25 20:00'])->assertSessionHas('success', 'Scheduled for 25 Oct 2026, 20:00.');
     expect($translation->fresh()?->isPublished())->toBeTrue()->and($translation->fresh()?->isLive())->toBeFalse();
 
     post("/admin/cms/entries/{$translation->entry_id}/publish", ['published_at' => 'whenever'])->assertSessionHasErrors('published_at');
