@@ -202,7 +202,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                             visit({ filters: next });
                         }}
                     >
-                        <SelectTrigger className="w-40" aria-label={filter.label}><SelectValue placeholder={filter.label} /></SelectTrigger>
+                        <SelectTrigger className="w-auto max-w-full min-w-40" aria-label={filter.label}><SelectValue placeholder={filter.label} /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value={ALL}>{t(':filter: all', { filter: filter.label })}</SelectItem>
                             {filter.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
