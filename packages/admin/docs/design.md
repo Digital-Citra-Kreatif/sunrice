@@ -401,7 +401,7 @@ return <div>{confirmDialog}…</div>;
 | Long text | One line cut with `truncate` in tables, all of it on the record's page. Never cut a number, a status or an error. | |
 | Address, email | A link when it goes somewhere; a new tab only for other sites, with `ExternalLink` and `rel="noopener noreferrer"` | |
 
-`formatDate(iso)` and `formatDateTime(iso)` from the SDK write both, and "—" for nothing. In a resource, `->date()` gives the date.
+`formatDate(iso)` and `formatDateTime(iso)` from the SDK write both, `formatTime(iso)` only the time where the day is clear, and all give "—" for nothing. In a resource, `->date()` gives the date. Use these, not a format of your own. The panel has no function for money, since it doesn't know a currency: a plugin writes it in one place and uses that everywhere.
 
 ## 9. Words
 
@@ -533,7 +533,7 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.4.0 | `LinkAttributes`, `LinkSourcePicker` |
 | 0.7.0 | `CollapsibleCardGroup`, `cardSummary` |
 | 0.8.11 | `SearchInput` |
-| 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime`, `ListFooter`, `NothingMatches` |
+| 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime`, `formatTime`, `ListFooter`, `NothingMatches` |
 
 ## 13. Do and don't
 

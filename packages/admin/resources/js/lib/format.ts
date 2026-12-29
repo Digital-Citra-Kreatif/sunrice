@@ -26,7 +26,7 @@ export function formatDateTime(value: string | Date | null | undefined, locale?:
     return show(value, { ...DAY, ...TIME }, locale);
 }
 
-/** "14:30", "14.30" in Indonesian; "—" without a date. */
+/** "14:30", "14.30" in Indonesian; "—" without a date. Shared with plugins in @imajiner/admin-sdk/ui. */
 export function formatTime(value: string | Date | null | undefined, locale?: string): string {
     return show(value, TIME, locale);
 }
