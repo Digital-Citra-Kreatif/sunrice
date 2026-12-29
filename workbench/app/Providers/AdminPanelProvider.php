@@ -7,6 +7,7 @@ namespace Workbench\App\Providers;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\PanelProvider;
 use Sunrice\Cms\CmsPlugin;
+use Sunrice\Notifications\NotificationsPlugin;
 use Workbench\App\Admin\ProductResource;
 use Workbench\App\Admin\StoreSettings;
 
@@ -19,6 +20,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->brand('Sunrice')
             ->plugin(CmsPlugin::make())
+            ->plugin(NotificationsPlugin::make())
             ->resources(ProductResource::class)
             ->settings(StoreSettings::class);
     }

@@ -28,7 +28,7 @@
         {"handle": "contact", "title": "Contact", "blueprint": "contact", "values": {"en": {"email": "hello@example.com"}}}
     ],
     "forms": [
-        {"handle": "enquiry", "title": "Enquiry", "blueprint": "contact", "notify": ["team@example.com"], "notify_roles": ["editor"], "message": "Thanks!", "redirect_url": "/thanks", "per_minute": 3, "captcha": false}
+        {"handle": "enquiry", "title": "Enquiry", "blueprint": "contact", "notify": ["team@example.com"], "notify_roles": ["editor"], "receipt_field": "email", "message": "Thanks!", "redirect_url": "/thanks", "per_minute": 3, "captcha": false}
     ],
     "menus": [
         {"handle": "main", "title": "Main", "items": [

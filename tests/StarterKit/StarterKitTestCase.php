@@ -9,6 +9,7 @@ use Spatie\Honeypot\HoneypotServiceProvider;
 use Spatie\ResponseCache\ResponseCacheServiceProvider;
 use Sunrice\Admin\AdminServiceProvider;
 use Sunrice\Cms\CmsServiceProvider;
+use Sunrice\Notifications\NotificationsServiceProvider;
 use Sunrice\StarterKit\StarterKitServiceProvider;
 use Sunrice\Tests\WorkerDatabase;
 use Sunrice\Tests\WorkerSkeleton;
@@ -25,7 +26,7 @@ abstract class StarterKitTestCase extends TestCase
 
     protected function getPackageProviders($app): array
     {
-        return [AdminServiceProvider::class, CmsServiceProvider::class, HoneypotServiceProvider::class, ResponseCacheServiceProvider::class, StarterKitServiceProvider::class];
+        return [AdminServiceProvider::class, NotificationsServiceProvider::class, CmsServiceProvider::class, HoneypotServiceProvider::class, ResponseCacheServiceProvider::class, StarterKitServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void

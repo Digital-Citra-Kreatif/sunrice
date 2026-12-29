@@ -61,9 +61,9 @@ it('keeps what visitors send and emails the form\'s addresses', function () {
     expect($submission->data)->toEqual(['name' => 'Ana', 'email' => 'ana@example.com', 'topic' => 'help', 'message' => "Hello\nthere", 'newsletter' => true])
         ->and($submission->locale)->toBe('en');
     // One email each: the addresses aren't shown to each other.
-    Mail::assertQueued(SubmissionReceived::class, 2);
-    Mail::assertQueued(SubmissionReceived::class, fn (SubmissionReceived $mail) => $mail->hasTo('team@example.com') && ! $mail->hasTo('boss@example.com') && $mail->hasReplyTo('ana@example.com'));
-    Mail::assertQueued(SubmissionReceived::class, fn (SubmissionReceived $mail) => $mail->hasTo('boss@example.com') && ! $mail->hasTo('team@example.com'));
+    Mail::assertSent(SubmissionReceived::class, 2);
+    Mail::assertSent(SubmissionReceived::class, fn (SubmissionReceived $mail) => $mail->hasTo('team@example.com') && ! $mail->hasTo('boss@example.com') && $mail->hasReplyTo('ana@example.com'));
+    Mail::assertSent(SubmissionReceived::class, fn (SubmissionReceived $mail) => $mail->hasTo('boss@example.com') && ! $mail->hasTo('team@example.com'));
 });
 
 it('renders the notification escaped, with labels', function () {
@@ -306,9 +306,11 @@ it('exports submissions as CSV safe for spreadsheets, with the export permission
 it('manages forms in Structure → Forms', function () {
     actingAs(adminUser(Panel::ACCESS, 'cms.forms.view', 'cms.forms.create', 'cms.forms.update'));
 
-    post('/admin/cms/forms', ['title' => 'Quote', 'handle' => 'quote', 'blueprint' => 'contact', 'notify' => "a@example.com\nb@example.com"])->assertSessionHasNoErrors();
+    post('/admin/cms/forms', ['title' => 'Quote', 'handle' => 'quote', 'blueprint' => 'contact', 'receipt_field' => 'email', 'notify' => "a@example.com\nb@example.com"])->assertSessionHasNoErrors();
     expect(Form::query()->where('handle', 'quote')->sole()->notify)->toBe(['a@example.com', 'b@example.com']);
 
+    expect(Form::query()->where('handle', 'quote')->sole()->receipt_field)->toBe('email');
+    post('/admin/cms/forms', ['title' => 'Test', 'handle' => 'test', 'blueprint' => 'contact', 'receipt_field' => 'name'])->assertSessionHasErrors('receipt_field');
     post('/admin/cms/forms', ['title' => 'Bad', 'handle' => 'bad', 'blueprint' => 'contact', 'notify' => 'not-an-email'])->assertSessionHasErrors('notify');
 });
 
@@ -384,8 +386,8 @@ it('emails the members of the form\'s roles too, once each', function () {
     app(SubmitForm::class)->handle($this->form, contactInput());
 
     // team@example.com is an address and a member: one email.
-    Mail::assertQueued(SubmissionReceived::class, 2);
-    Mail::assertQueued(SubmissionReceived::class, fn (SubmissionReceived $mail) => $mail->hasTo('seller@example.com'));
+    Mail::assertSent(SubmissionReceived::class, 2);
+    Mail::assertSent(SubmissionReceived::class, fn (SubmissionReceived $mail) => $mail->hasTo('seller@example.com'));
 
     actingAs(adminUser(Panel::ACCESS, 'cms.forms.view', 'cms.forms.create', 'cms.forms.update'));
     post('/admin/cms/forms', ['title' => 'Quote', 'handle' => 'quote', 'blueprint' => 'contact', 'notify_roles' => ['sales']])->assertSessionHasNoErrors();
