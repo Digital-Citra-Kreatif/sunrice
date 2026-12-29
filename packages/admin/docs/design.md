@@ -48,9 +48,11 @@ Colours are CSS variables on `:root` and `.dark` (`packages/admin/resources/css/
 | --- | --- | --- |
 | Good, live, done | `success` | Live, Approved, Paid |
 | Needs someone's attention | `warning` | Changes pending, Pending, Waiting for payment |
-| Neutral, off, not started, set for later | `secondary` | Draft, Scheduled, Cancelled |
+| Neutral, off, not started, set for later, ended | `secondary` | Draft, Scheduled, Cancelled, Refunded, Expired |
 | Harmful or in the trash | `destructive` | Trash, Failed |
 | A label, not a status | `outline` | A language, a type |
+
+A state in the middle of something (Awaiting confirmation, Processing, Partially shipped, Quoted) is `warning` only when staff must act now; while someone else must, or time does, it is `secondary`. When staff meant it to end that way (Refunded, Cancelled), it is `secondary` too: `destructive` is for what went wrong.
 
 Outside a badge, a warning note is `border-amber-500/40 bg-amber-500/10`, and amber text is `text-amber-700 dark:text-amber-400` (`cms:components/EntryStatus.tsx`). A good-status dot is `bg-emerald-500`. These have no token; use exactly these classes and nothing else from the palette.
 
@@ -158,7 +160,10 @@ The page's root is `<div className="flex flex-col gap-6">` (a `<form>` on an edi
 
 Table controls (search, filters, Trash, Columns) belong in the toolbar, never in the header.
 
+**A page with many actions**, such as an order: `primary` is the one next step for its state (**Confirm payment**, then **Create shipment**) and changes with it; when there is none, there is no filled button. One or two daily ones stand beside it, the rest are in the menu, grouped. What acts on one part (one payment, one shipment) is an outline `size="sm"` button in that part's card.
+
 - **Settings pages** use `SettingsLayout` with the panel's items, so the Settings menu stays beside them (`cms:pages/Seo/Edit.tsx`, [a settings page of your own](settings.md#a-settings-page-of-your-own)).
+- **A package with many settings pages** may keep them in its own navigation group when they are daily work there; otherwise they go in Settings. Every one of them then uses `SettingsLayout` with the package's own pages as `items`, has a plain title ("Tax", not "Store settings: Tax") and the same trail: group, settings, page. On a phone that menu is the same scrolling row as in Settings; don't build another.
 - **Cards** hold everything under the header except tabs, notices and the toolbar. A form has one `CollapsibleCard` per subject, with `storageKey`, `hasErrors`, and a `summary` when a folded card should still say what it holds. Wrap them in `CollapsibleCardGroup`.
 - **The side column** holds what is *about* the record: status, dates, where it is used. Fields people fill in every time stay in the main column. A resource adds cards there with [`aside()`](resources.md#cards-beside-the-form).
 - **What sticks:** the shell's header (64px). A page whose list of inputs is much longer than the screen may stick one bar with its Save at `sticky top-16` (`cms:pages/Translations/Edit.tsx`). Nothing else sticks.
@@ -179,6 +184,21 @@ An editor or canvas that needs the whole window (a visual editor, a flow builder
 | Under 1024px | The canvas fills the screen and one panel opens over it at a time. If editing isn't possible there, say so and offer to look; never an empty screen. |
 
 Anything that doesn't need the whole window is an ordinary page.
+
+### Figures and reports
+
+- A figure card has the name, the number (`text-3xl font-semibold tracking-tight tabular-nums`, `text-2xl` for long amounts), and one muted `text-xs` line: the period or the comparison, as the dashboard's (`admin:pages/Dashboard.tsx`). A card has 20px inside and no chart; the list behind it is a link in its header.
+- Two per row on a phone, four from `lg`, 16px apart. An amount never leaves its card: give a long one the whole row.
+- Up and down always have a sign or an arrow and what it is compared with: "+12% against last month". `text-emerald-700 dark:text-emerald-400` means better and `text-rose-700 dark:text-rose-400` worse, not up and down: more refunds is worse. These are the only place for rose. No change, or nothing to compare with, is muted.
+- A report page: the title, the period as a `Select` in the toolbar and in the address, the figures, then tables as [lists](#5-lists). **Export CSV** is in the menu. Kinds of report are pages of their own or `Tabs`, not both.
+
+### Calendars and timelines
+
+- It opens on today. The toolbar has previous, **Today**, next, then the range (week, month) as a `Select` or tabs, then the filters. The range and the date are in the address.
+- Today is semibold with a `primary` dot under it and `aria-current="date"`, and the chosen day is filled `primary`, as in `DatePicker`; days that can't be used are muted, with the reason. Bookings use the [status colours](#colour) and always hold a word.
+- Columns get narrower to fit the range, down to what a word needs; past that the grid scrolls inside its card with the first column fixed, never the page.
+- Under 1024px it is a list per day or per unit, not a smaller grid, with the same actions.
+- With the keyboard: the arrows move by day, Page Up and Page Down by range, Enter opens. Each day and booking has a full name ("12 October, Room 2, booked by Sari"). Anything dragged can also be done in a dialog.
 
 ### Chats
 
@@ -306,6 +326,7 @@ Never a native `<select>`, `<input type="checkbox">`, `<input type="date">` or `
 - When the server refuses: the errors are under their fields, the card holding one opens (`hasErrors`), what was typed stays.
 - When someone else saved first: a notice (`rounded-lg border border-destructive p-3 text-sm text-destructive`, `role="alert"`) that keeps this person's edits, with **Load theirs** and **Save mine anyway** where both are possible (`cms:components/VersionConflict.tsx`).
 - Records two people may open at once use `useEditLock`, `ViewingNotice` and `KeptEditsNotice` ([Edit locks](locks.md)).
+- **A secret the panel makes** (a token, a signing key) is shown once, right after it is made: a card with a `border-primary`, the value in a read-only `font-mono` input with **Copy**, and "Copy it now: it won't be shown again." (`admin:pages/Ai/Index.tsx`). Afterwards show its name, when it was made and last used, and at most its last four characters. **Renew** asks first and says what stops working. The server never sends it again.
 - **Read-only** is the same page in a `<fieldset disabled>`, without Save, and with a line saying why when it isn't obvious.
 
 ## 7. Feedback
@@ -344,6 +365,7 @@ Resources and their [actions](resources.md#actions) have this built in. In React
 | --- | --- | --- |
 | Date | Day, short month, year, in the panel's language | 19 Oct 2026 · 19 Okt 2026 |
 | Date and time | The same, with the 24-hour clock | 19 Oct 2026, 14:30 · 19 Okt 2026, 14.30 |
+| Time zone | None after a time. When a screen's times aren't in the person's own zone, say it once, under the title or the toolbar: "Times are in Jakarta time (WIB)." | |
 | Recent moments, in feeds only | Relative, with the full date in `title` | 5 minutes ago |
 | Number | Grouped in the panel's language | 1,250 · 1.250 |
 | Money | Currency, amount, grouped as the currency's country does; right-aligned in tables | Rp 532.000 |
@@ -459,7 +481,9 @@ A plugin's field type registers an input that takes the same props as the built-
 
 ## 12. Plugins
 
-**Navigation.** One group for a plugin, named after what it does for staff, with at most about seven items. An icon from the list, not one a neighbour uses. Settings go in Settings, never in the group. Every item has the permission its page checks ([Navigation](panel.md#navigation)).
+**Navigation.** One group for a plugin, named after what it does for staff, with at most about seven items. An icon from the list, not one a neighbour uses. Settings go in Settings, except as in [Page anatomy](#3-page-anatomy) for a package with many. Every item has the permission its page checks ([Navigation](panel.md#navigation)).
+
+An add-on to another plugin has no group of its own: its screens stand in that plugin's group, beside the screen they extend (stock per location after Inventory), and its settings among that plugin's settings.
 
 **Addresses.** Lists `shop/orders`, new `shop/orders/create`, one `shop/orders/{order}/edit`. Nothing important exists only as a dialog's state.
 
@@ -790,6 +814,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FND-12 | Does nothing move with reduced motion on, apart from spinners? | Use, with the system setting | inconsistent |
 | FND-13 | Is nothing cut off or scrolling the page sideways at 390px? | Look, 390px | blocks |
 | FND-14 | Can everything on the wide screen be found at 390px too? | Compare 1400px and 390px; read: `hidden`, `max-` | blocks |
+| FND-15 | Is a state in progress amber only when staff must act, and red only when something failed? | Look | inconsistent |
 
 ### Pages
 
@@ -806,6 +831,8 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | PAGE-09 | Is the pattern (page, dialog, popover, tabs) the one in section 4? | Look | inconsistent |
 | PAGE-10 | Do reload, Back and a copied link show the same thing, filters and tab included? | Use | inconsistent |
 | PAGE-11 | Does the browser tab name the page? | Look | polish |
+| PAGE-12 | Does a page with many actions have one next step as `primary`, and the rest in the menu? | Look, in each state | inconsistent |
+| PAGE-13 | Do a package's own settings pages use `SettingsLayout`, plain titles and one breadcrumb trail? | Look | inconsistent |
 
 ### Lists
 
@@ -848,6 +875,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FORM-14 | Is a stored secret never shown or sent back? | Read the page's props | blocks |
 | FORM-15 | Do fields go to one column on a phone? | Look, 390px | inconsistent |
 | FORM-16 | If it saves by itself, does it say "Saving…", "Saved" or "Not saved", and never change what visitors see? | Use, also offline | blocks |
+| FORM-17 | Is a secret the panel made shown once, with **Copy**, and renewed only after asking? | Use; read the page's props | blocks |
 
 ### Feedback
 
@@ -873,6 +901,9 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | DATA-05 | Is long text cut only in tables, and complete on the record's page? | Look | polish |
 | DATA-06 | Do links to other sites open a new tab and show it? | Use | polish |
 | DATA-07 | Is technical data only in its **For developers** place, closed at first? | Look | inconsistent |
+| DATA-08 | Is there no time zone after times, and one note when they aren't in the person's own? | Look | polish |
+| DATA-09 | Do figures stand two per row on a phone, inside their cards? | Look, 390px | inconsistent |
+| DATA-10 | Does every rise or fall have a sign or word, coloured by better or worse? | Look | inconsistent |
 
 ### Words
 
@@ -912,6 +943,15 @@ For editors and canvases outside the shell. The list and form questions don't ap
 | TOOL-05 | Can the last change be undone, with a button and Ctrl/Cmd+Z? | Use | inconsistent |
 | TOOL-06 | Does it work, or say clearly what doesn't, under 1024px? | Look, 390px | inconsistent |
 
+### Calendars and timelines
+
+| Id | Question | How | Severity |
+| --- | --- | --- | --- |
+| CAL-01 | Does it open on today, with **Today** to come back, and the date in the address? | Use | inconsistent |
+| CAL-02 | Is today marked, and does each colour have a word? | Look | inconsistent |
+| CAL-03 | Is it a list on a phone, with the same actions? | Look, 390px | blocks |
+| CAL-04 | Can days and bookings be reached and opened with the keyboard? | Use | blocks |
+
 ### Chats
 
 | Id | Question | How | Severity |
@@ -943,3 +983,4 @@ For editors and canvases outside the shell. The list and form questions don't ap
 | PLUG-06 | Does every record have its own address? | Use | inconsistent |
 | PLUG-07 | Does `composer.json` require the panel version that has the components used? | Read, with section 12 | blocks |
 | PLUG-08 | Are missing components handled as in section 12? | Read | inconsistent |
+| PLUG-09 | Are an add-on's screens in the parent plugin's group, beside what they extend? | Look | inconsistent |
