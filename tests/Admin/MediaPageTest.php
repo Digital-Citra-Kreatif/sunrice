@@ -63,6 +63,8 @@ it('browses folders, searches everywhere and filters by type', function () {
     get('/admin/media')->assertInertia(fn (Assert $page) => $page
         ->where('folders', [['id' => $trips->id, 'name' => 'Trips']])
         ->where('media.total', 2)
+        ->where('media.from', 1)
+        ->where('media.to', 2)
         ->where('tree', [['id' => $trips->id, 'name' => 'Trips', 'depth' => 0], ['id' => $bali->id, 'name' => 'Bali', 'depth' => 1]]));
 
     get("/admin/media?folder={$bali->id}")->assertInertia(fn (Assert $page) => $page
@@ -72,7 +74,7 @@ it('browses folders, searches everywhere and filters by type', function () {
         ->where('media.data.0.thumbnail', fn ($url) => str_contains($url, '-thumbnail.jpg')));
 
     get('/admin/media?search=BEA')->assertInertia(fn (Assert $page) => $page->where('media.total', 1)->where('folders', []));
-    get('/admin/media?search=%25')->assertInertia(fn (Assert $page) => $page->where('media.total', 0));
+    get('/admin/media?search=%25')->assertInertia(fn (Assert $page) => $page->where('media.total', 0)->where('media.from', null)->where('media.to', null));
     get('/admin/media?type=document')->assertInertia(fn (Assert $page) => $page->where('media.data.0.filename', 'menu.pdf')->where('media.total', 1));
     get('/admin/media?type=image')->assertInertia(fn (Assert $page) => $page->where('media.total', 1));
     get('/admin/media?type=nope')->assertSessionHasErrors('type');
