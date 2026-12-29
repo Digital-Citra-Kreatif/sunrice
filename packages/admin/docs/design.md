@@ -341,7 +341,7 @@ Write English in the code and its Indonesian in the plugin's `lang/id.json` ([Pa
 | Titles | A noun, no full stop | The same |
 | Help | A sentence with a full stop: "Only staff see this." | "Hanya terlihat oleh staf." |
 | Done | Past tense, full stop: "Saved.", "ORD-1024 deleted." | "Disimpan.", "ORD-1024 dihapus." |
-| Errors | What is wrong and what to do; no blame, no codes: "That file could not be loaded. Try again, or choose another." | "File itu tidak dapat dimuat. Coba lagi, atau pilih yang lain." |
+| Errors | What is wrong and what to do; no blame, no codes: "That file could not be loaded. Try again, or choose another." | "File itu tidak bisa dimuat. Coba lagi, atau pilih yang lain." |
 | Can't | "can't", "couldn't" | "tidak bisa" |
 | More follows | "…" (one character), when a button opens a dialog to complete: **Prune…** | The same |
 
