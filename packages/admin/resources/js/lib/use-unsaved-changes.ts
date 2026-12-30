@@ -1,13 +1,15 @@
 import * as React from 'react';
 import { router } from '@inertiajs/react';
+import { guardForm } from '@/lib/history-guard';
 import { askToLeave } from '@/lib/leave-confirm';
 import { createUnloadGuard } from '@/lib/unload-guard';
 
 /**
- * Guards a form with unsaved edits: asks before leaving the page (links and
- * the back button in the panel's own dialog, closing the tab in the
- * browser's) and saves on Ctrl/Cmd+S. Shared with
- * plugins as `useUnsavedChanges` in @imajiner/admin-sdk/ui.
+ * Guards a form with unsaved edits: asks before leaving the page (links,
+ * and the browser's Back and Forward, in the panel's own dialog; closing the
+ * tab, or going back to before the panel was opened, in the browser's) and
+ * saves on Ctrl/Cmd+S. Shared with plugins as `useUnsavedChanges` in
+ * @imajiner/admin-sdk/ui.
  */
 export function useUnsavedChanges(dirty: boolean, onSave?: () => void): void {
     const dirtyRef = React.useRef(dirty);
@@ -48,6 +50,14 @@ export function useUnsavedChanges(dirty: boolean, onSave?: () => void): void {
                 });
             });
         });
+        // Back and Forward aren't visits: app.tsx hears those.
+        const removeForm = guardForm({
+            unsaved: () => dirtyRef.current && !confirmed,
+            leaving: () => {
+                confirmed = true;
+                guard.leave();
+            },
+        });
         // A confirmed visit that didn't leave (cancelled, failed): ask again next time.
         // One that the server redirects (another visit) or answers with a full
         // page load is still leaving: not asked again, in the panel or the browser.
@@ -74,6 +84,7 @@ export function useUnsavedChanges(dirty: boolean, onSave?: () => void): void {
 
         return () => {
             removeBefore();
+            removeForm();
             removeFinish();
             removeHttpException();
             removeNetworkError();

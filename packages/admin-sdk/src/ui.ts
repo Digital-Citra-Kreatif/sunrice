@@ -503,8 +503,9 @@ export const useTablePreferences = m.useTablePreferences as (key: string, initia
 };
 
 /**
- * Guards a form with unsaved edits: asks before leaving the page and saves
- * on Ctrl/Cmd+S. useUnsavedChanges(form.isDirty, () => form.put(url)).
+ * Guards a form with unsaved edits: asks before leaving the page, with a
+ * link or the browser's Back, and saves on Ctrl/Cmd+S.
+ * useUnsavedChanges(form.isDirty, () => form.put(url)).
  */
 export const useUnsavedChanges = m.useUnsavedChanges as (dirty: boolean, onSave?: () => void) => void;
 

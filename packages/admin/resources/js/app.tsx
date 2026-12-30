@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { Direction } from 'radix-ui';
 import { initializeAppearance } from '@/hooks/use-appearance';
 import { pageTitle } from '@/lib/branding';
+import { guardHistory, type GuardedWindow } from '@/lib/history-guard';
+import { askToLeave } from '@/lib/leave-confirm';
 import { trackPanelPath } from '@/lib/admin-url';
 import { pluginPage, type PageComponent } from '@/lib/page-registry';
 import { flushPrefetchAfterWrites } from '@/lib/prefetch-flush';
@@ -65,7 +67,9 @@ createInertiaApp({
     setup({ el, App, props }) {
         trackPanelPath((props.initialPage.props as Partial<SharedProps>).sunrice?.path);
         // Before Inertia listens to the browser (it starts with the first render).
-        void keepHistoryPrivate(window, router, props.initialPage).then(() => createRoot(el).render(<App {...props} />));
+        const readable = keepHistoryPrivate(window, router, props.initialPage);
+        guardHistory(window as unknown as GuardedWindow, askToLeave); // after it: somebody else's page is never asked about
+        void readable.then(() => createRoot(el).render(<App {...props} />));
     },
     progress: { color: '#71717a' },
 });

@@ -326,7 +326,7 @@ Never a native `<select>`, `<input type="checkbox">`, `<input type="date">` or `
 
 - **Save** is in the header, as `primary`, `type="submit"`. While saving it is disabled and shows the spinner; its words don't change. It is not disabled because nothing changed or something is missing.
 - The page stays where it is after saving and the toast says "Saved." Creating opens the new record's edit page.
-- `useUnsavedChanges(form.isDirty, save)` on every form: it asks before leaving, and Ctrl/Cmd+S saves.
+- `useUnsavedChanges(form.isDirty, save)` on every form: it asks before leaving, with a link or with the browser's Back, and Ctrl/Cmd+S saves.
 - No saving behind the person's back, except a list's order, dragged and saved at once (with the old order back when it fails), a single choice as below, and autosave in a [full-screen tool](#full-screen-tools).
 - **Autosave** saves a draft only, never what visitors see: that takes **Publish**. Its state stands beside the title, in muted 14px text and not a badge or a toast, with its space kept so nothing moves (`cms:components/UnsavedNote.tsx`): "Unsaved changes", "Saving…", "Saved". When it fails: "Not saved. Try again." in `text-destructive` with `role="alert"` and a **Try again** button; the work stays on the screen, and leaving asks. Ctrl/Cmd+S saves at once.
 - **A single choice that saves at once** is allowed on a detail page when it is easy to change back, such as who handles a ticket or its priority. It says "Saved.", and goes back to the old choice when it fails. Never for something customers are told about: that takes a button that names it.
@@ -848,7 +848,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FORM-05 | Is each control the one the table names for its kind of value? | Look | inconsistent |
 | FORM-06 | Is Save in the header, with a spinner while it saves? | Use | inconsistent |
 | FORM-07 | After a refused save, are the errors under their fields, visible, and nothing typed lost? | Save it empty | blocks |
-| FORM-08 | Does leaving with unsaved changes ask, and does Ctrl/Cmd+S save? | Use | blocks |
+| FORM-08 | Does leaving with unsaved changes ask, with a link and with the browser's Back, and does Ctrl/Cmd+S save? | Use | blocks |
 | FORM-09 | Does saving keep the place and say "Saved."? | Use | inconsistent |
 | FORM-10 | Do conditional fields appear directly under what brings them? | Use | polish |
 | FORM-11 | Does content per language use `LanguageTabs`? | Look | inconsistent |
