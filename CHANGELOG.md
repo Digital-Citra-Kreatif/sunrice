@@ -18,6 +18,7 @@ After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
 - New for plugins: `formatDate()`, `formatDateTime()` and `formatTime()` in `@imajiner/admin-sdk/ui`, for dates as the panel writes them. They need `sunrice/admin` ^0.8.31.
 - New for plugins: `useConfirm()` in `@imajiner/admin-sdk/ui`, the panel's own confirm dialog. The CMS uses it too. A plugin that uses it needs `sunrice/admin` ^0.8.31. See [UI components](packages/admin/docs/frontend.md#ui-components).
 - **Settings → Email notifications** names the CMS's two events, their recipients and the `form` field in the panel's language, where it showed English and Indonesian side by side. A condition on the form is chosen from your forms by title. The list says that a matching custom notification replaces the built-in one. Saved notifications keep their names and conditions. This needs `sunrice/notifications` ^0.1.2: run `php artisan sunrice:assets` after you update.
+- Fix: on PostgreSQL the links to a page's other languages, in the sitemap and in the page's head, could change order after an edit. They are listed in the order the languages were made.
 
 ## 0.8.30 (2026-12-29)
 
