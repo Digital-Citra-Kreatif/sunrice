@@ -314,9 +314,10 @@ Fields run from what identifies the record (name, title) through what it is, to 
 | A file or image | `MediaPickerInput` |
 | Formatted text | `RichTextEditor` |
 | Code | `CodeEditor` |
+| A colour | `ColorInput`; its placeholder is the colour used when it's empty |
 | A secret | A resource or settings `Secret`: never sent back to the page, "Saved. Leave empty to keep it." |
 
-Never a native `<select>`, `<input type="checkbox">`, `<input type="date">` or `<input type="file">` in a page.
+Never a native `<select>`, `<input type="checkbox">`, `<input type="date">`, `<input type="color">` or `<input type="file">` in a page.
 
 **Conditional fields** appear directly under the choice that brings them, and disappear with it; what was typed is kept until saving. A switch that is unavailable stays, disabled, with the reason under it.
 
@@ -548,7 +549,7 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.7.0 | `CollapsibleCardGroup`, `cardSummary` |
 | 0.8.11 | `SearchInput` |
 | 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime`, `formatTime`, `ListFooter`, `NothingMatches` |
-| 0.8.32 | `DialogClose`, `dirty` on `Dialog` |
+| 0.8.32 | `ColorInput`, `DialogClose`, `dirty` on `Dialog` |
 
 ## 13. Do and don't
 
@@ -859,7 +860,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FORM-01 | Does every input have a visible label tied to it? | Click the label | blocks |
 | FORM-02 | Is the order label, input, help, error? | Look | inconsistent |
 | FORM-03 | Are required fields marked with a red `*`? | Look | inconsistent |
-| FORM-04 | Are selects, checkboxes, dates and files the SDK's, with no native ones? | Read: `<select`, `type="checkbox"`, `type="date"`, `type="file"` | inconsistent |
+| FORM-04 | Are selects, checkboxes, dates, colours and files the SDK's, with no native ones? | Read: `<select`, `type="checkbox"`, `type="date"`, `type="color"`, `type="file"` | inconsistent |
 | FORM-05 | Is each control the one the table names for its kind of value? | Look | inconsistent |
 | FORM-06 | Is Save in the header, with a spinner while it saves? | Use | inconsistent |
 | FORM-07 | After a refused save, are the errors under their fields, visible, and nothing typed lost? | Save it empty | blocks |

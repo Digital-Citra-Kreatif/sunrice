@@ -80,6 +80,24 @@ export const CollapsibleCard = m.CollapsibleCard as ComponentType<{
     children: ReactNode;
 }>;
 
+/**
+ * A colour as "#1e66f5": a picker, the code to type or paste, and a sample
+ * of text on it. Empty means none. While someone types, `onChange` gives
+ * what they typed so far: check it on the server. Its label is a
+ * <Label htmlFor={id}>, its error your own text under it, with `invalid`.
+ */
+export const ColorInput = m.ColorInput as ComponentType<{
+    id?: string;
+    value: string | null;
+    onChange: (value: string) => void;
+    disabled?: boolean;
+    invalid?: boolean;
+    required?: boolean;
+    placeholder?: string;
+    'aria-describedby'?: string;
+    className?: string;
+}>;
+
 /** The panel's command list (a filterable list of items with a search box), for comboboxes and pickers. */
 export const Command = m.Command as AnyComponent;
 export const CommandEmpty = m.CommandEmpty as AnyComponent;
