@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.31 (2026-12-30)
+
+After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
 
 - New: a [design standard](packages/admin/docs/design.md) for every panel screen, in the panel, the CMS and plugins: colours, sizes, page layout, lists, forms, messages, wording in English and Indonesian, accessibility, two complete example pages built with the SDK, and an audit checklist with numbered questions. It is on **Help → Developer docs → Design standard**. Nothing on the screens changes.
 - Every confirmation names what its button does: **Delete**, **Move to trash**, **Permanently delete**, **Revoke**, **Prune**, or a resource action's own label, instead of "Continue" (panel) or "Delete" for everything (CMS, in English in an Indonesian panel too). The button is red only for what deletes or replaces something, so no longer for **Make this the homepage**. The edit page of a resource with a trash says that deleting moves the record there.
@@ -15,6 +17,7 @@
 - New for plugins: `ListFooter` and `NothingMatches` in `@imajiner/admin-sdk/ui`, the foot of a list and what it says without a result. They need `sunrice/admin` ^0.8.31.
 - New for plugins: `formatDate()`, `formatDateTime()` and `formatTime()` in `@imajiner/admin-sdk/ui`, for dates as the panel writes them. They need `sunrice/admin` ^0.8.31.
 - New for plugins: `useConfirm()` in `@imajiner/admin-sdk/ui`, the panel's own confirm dialog. The CMS uses it too. A plugin that uses it needs `sunrice/admin` ^0.8.31. See [UI components](packages/admin/docs/frontend.md#ui-components).
+- **Settings → Email notifications** names the CMS's two events, their recipients and the `form` field in the panel's language, where it showed English and Indonesian side by side. A condition on the form is chosen from your forms by title. The list says that a matching custom notification replaces the built-in one. Saved notifications keep their names and conditions. This needs `sunrice/notifications` ^0.1.2: run `php artisan sunrice:assets` after you update.
 
 ## 0.8.30 (2026-12-29)
 

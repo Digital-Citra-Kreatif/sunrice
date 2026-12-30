@@ -191,3 +191,46 @@ it('blocks form notification edits while impersonating an authorized editor', fu
     postJson('/admin/email-notifications', ['action' => 'save', 'key' => 'system:cms.receipt', 'rule' => $rule])->assertForbidden();
     expect(app(Store::class)->rules()['system:cms.receipt']['enabled'])->toBeTrue();
 });
+
+it('names the form events in the language of the panel and offers the forms by title', function () {
+    Form::query()->create(['handle' => 'quote-2', 'blueprint' => 'query', 'title' => 'Quote']);
+    Form::query()->create(['handle' => 'jobs', 'blueprint' => 'query', 'title' => 'Jobs']);
+    $gone = Form::query()->create(['handle' => 'gone', 'blueprint' => 'query', 'title' => 'Gone']);
+    $rule = app(Registry::class)->get('cms.submission')->defaults();
+    $rule['conditions'][] = ['field' => 'form', 'op' => '=', 'value' => 'gone'];
+    $rule['name'] = 'Our own name';
+    $key = app(Store::class)->save(null, $rule);
+    $gone->delete();
+
+    $english = app(Registry::class)->get('cms.submission')->editor();
+    expect($english['label'])->toBe('CMS · New submission')
+        ->and($english['labels'])->toBe(['fields' => ['form' => 'Form'], 'recipients' => ['team' => 'The email addresses and roles set on the form'], 'attachments' => []])
+        ->and($english['choices'])->toBe(['form' => [
+            ['value' => 'jobs', 'label' => 'Jobs'],
+            ['value' => 'quote', 'label' => 'Quote (quote)'],
+            ['value' => 'quote-2', 'label' => 'Quote (quote-2)'],
+        ]])
+        ->and($english['overlap'])->toContain('replaces the built-in one');
+    app()->setLocale('id');
+    $receipt = app(Registry::class)->get('cms.receipt')->editor();
+    expect($receipt['label'])->toBe('CMS · Pesan diterima')
+        ->and($receipt['labels'])->toBe(['fields' => ['form' => 'Formulir'], 'recipients' => ['submitter' => 'Pengunjung yang mengirim formulir'], 'attachments' => []])
+        ->and($receipt['overlap'])->toContain('menggantikan notifikasi bawaan');
+
+    // A condition for a form that is gone stays as it was, and can still be saved.
+    config(['inertia.testing.ensure_pages_exist' => false]);
+    actingAs(adminUser(Panel::ACCESS, 'notifications.manage'));
+    get("/admin/email-notifications/{$key}/edit")->assertOk();
+    postJson('/admin/email-notifications', ['action' => 'save', 'key' => $key, 'rule' => app(Store::class)->rules()[$key]])->assertOk();
+    expect(app(Store::class)->rules()[$key])->toMatchArray(['name' => 'Our own name', 'conditions' => [['field' => 'form', 'op' => '=', 'value' => 'gone']]]);
+});
+
+it('asks for the forms once per event, however many there are', function () {
+    foreach (range(1, 60) as $number) {
+        Form::query()->create(['handle' => "form-{$number}", 'blueprint' => 'query', 'title' => "Form {$number}"]);
+    }
+    $event = app(Registry::class)->get('cms.submission');
+    DB::enableQueryLog();
+    expect($event->editor()['choices']['form'])->toHaveCount(61)
+        ->and(DB::getQueryLog())->toHaveCount(1);
+});
