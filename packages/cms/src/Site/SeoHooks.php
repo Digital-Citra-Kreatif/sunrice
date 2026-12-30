@@ -7,6 +7,7 @@ namespace Sunrice\Cms\Site;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Models\TermTranslation;
 use Sunrice\Cms\Support\Seo;
 
 /**
@@ -32,6 +33,9 @@ final class SeoHooks
 
     /** @var list<Closure(Builder<EntryTranslation>): mixed> */
     private array $entries = [];
+
+    /** @var list<Closure(Builder<TermTranslation>): mixed> */
+    private array $terms = [];
 
     /** @var list<Closure(): iterable<mixed>> */
     private array $urls = [];
@@ -69,6 +73,27 @@ final class SeoHooks
     public function entries(Builder $query): Builder
     {
         foreach ($this->entries as $hook) {
+            $hook($query);
+        }
+
+        return $query;
+    }
+
+    /** @param Closure(Builder<TermTranslation>): mixed $hook  narrows the query of the terms listed */
+    public function termsUsing(Closure $hook): void
+    {
+        $this->terms[] = $hook;
+    }
+
+    /**
+     * The sitemap's terms, narrowed by each hook.
+     *
+     * @param  Builder<TermTranslation>  $query
+     * @return Builder<TermTranslation>
+     */
+    public function terms(Builder $query): Builder
+    {
+        foreach ($this->terms as $hook) {
             $hook($query);
         }
 

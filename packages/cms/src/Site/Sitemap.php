@@ -203,7 +203,7 @@ final class Sitemap
         $links = [];
         // Addresses listed so far of pages a plugin may claim (Cms::taxonomyUrlUsing()): each once.
         $seen = [];
-        foreach (self::chunks($terms) as $term) {
+        foreach (self::chunks(app(SeoHooks::class)->terms($terms)) as $term) {
             if (self::noindex($term) || ($url = $term->url()) === null
                 || ! self::isCanonical($url, $term->getAttribute(self::CANONICAL)) || self::listed($seen, $url)) {
                 continue;
@@ -365,7 +365,7 @@ final class Sitemap
             ->whereHas('term', fn ($q) => $q->withoutTrashed())
             ->when($locale !== null, fn ($q) => $q->where('locale', $locale))->with('term.taxonomy');
         $seen = [];
-        foreach (self::chunks($terms) as $term) {
+        foreach (self::chunks(app(SeoHooks::class)->terms($terms)) as $term) {
             if (! self::noindex($term) && ($url = $term->url()) !== null && ! self::listed($seen, $url)) {
                 yield ['url' => AppUrl::url($url), 'collection' => null, 'type' => self::TERM];
             }
@@ -417,7 +417,7 @@ final class Sitemap
                         ->whereHas('term', fn ($q) => $q->withoutTrashed()->whereHas('entries', fn ($q) => $q
                             ->whereHas('translations', fn ($q) => $q->whereIn('id', self::shown($id, $code)))))
                         ->with(['term.taxonomy', 'term.translations' => fn (HasMany $q) => self::lean($q->getQuery(), self::TERM_COLUMNS)]);
-                    foreach (self::chunks($terms) as $term) {
+                    foreach (self::chunks(app(SeoHooks::class)->terms($terms)) as $term) {
                         yield [$collection, $term];
                     }
                 }
