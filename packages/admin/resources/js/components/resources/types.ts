@@ -11,6 +11,9 @@ export interface ResourceInfo {
 
 export type CellValue = string | number | boolean | null;
 
+/** The colours Column::badge() can give a value. */
+export type BadgeVariant = 'success' | 'warning' | 'secondary' | 'destructive' | 'outline';
+
 export interface ColumnInfo {
     name: string;
     label: string;
@@ -48,6 +51,8 @@ export interface Row {
     url?: string | null;
     title: string;
     cells: Record<string, CellValue>;
+    /** The colours of its badges, by column; one not named is `secondary`. */
+    badges?: Record<string, BadgeVariant>;
     can: { update: boolean; delete: boolean };
     actions: string[];
     /** The addresses of the row's url actions, by key. */

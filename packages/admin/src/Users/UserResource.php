@@ -165,7 +165,7 @@ class UserResource extends Resource
             ->columns([
                 Column::make('name')->searchable()->sortable(),
                 Column::make('email')->searchable()->sortable(),
-                Column::make('roles.name')->label('Roles')->badge()
+                Column::make('roles.name')->label('Roles')->badge('outline')
                     ->state(fn (Model $user) => implode(', ', array_map(fn (Model $role) => RoleResource::displayName(static::name($role)), [...static::rolesOf($user)]))),
                 Column::make('locked')->state(fn (Model $user) => app(AccountGuard::class)->isLocked($user))->boolean(),
                 Column::make('created_at')->label('Created')->date()->sortable(),

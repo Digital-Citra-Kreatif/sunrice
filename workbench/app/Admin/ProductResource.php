@@ -65,7 +65,7 @@ class ProductResource extends Resource
                 Column::make('name')->searchable()->sortable(),
                 Column::make('sku')->label('SKU')->searchable(),
                 Column::make('price')->sortable(),
-                Column::make('status')->badge(),
+                Column::make('status')->badge(['live' => 'success']),
                 Column::make('active')->boolean(),
                 Column::make('released_on')->date(),
             ])

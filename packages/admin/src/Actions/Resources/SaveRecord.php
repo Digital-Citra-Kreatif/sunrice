@@ -13,6 +13,7 @@ use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Toggle;
 use Sunrice\Admin\Resources\NamedPanelRules;
 use Sunrice\Admin\Resources\RegisteredResource;
+use Sunrice\Admin\Support\RuleMessages;
 use Sunrice\Admin\Support\Say;
 
 /**
@@ -82,7 +83,7 @@ final class SaveRecord
             }
         }
         /** @var array<string, mixed> $validated */
-        $validated = NamedPanelRules::input(Validator::make($input, $rules, [], $attributes))->validate();
+        $validated = NamedPanelRules::input(Validator::make($input, $rules, RuleMessages::all(), $attributes))->validate();
         $resource->class::validateRecord($record, $input, $operation);
         foreach ($fields as $field) {
             if (array_key_exists($field->name, $validated)) {

@@ -5,12 +5,16 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Sunrice\Admin\Actions\Settings\UpdateSettings;
 use Sunrice\Admin\Events\SettingsSaved;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Forms\Password;
+use Sunrice\Admin\Resources\Forms\TextInput;
+use Sunrice\Admin\Resources\Forms\Toggle;
 use Sunrice\Admin\Security\SecuritySettings;
 use Sunrice\Admin\Settings\Settings;
 use Sunrice\Admin\Settings\SettingsStore;
@@ -234,3 +238,18 @@ it('answers a save with the saved values, which the form starts again from', fun
     get('/admin/settings/security')->assertInertia(fn (Assert $page) => $page->where('values.twoFactor', false));
     expect(app(SecuritySettings::class)->twoFactor)->toBeFalse();
 });
+
+it('says naturally that a switch makes a field required', function (string $locale, bool $on, string $rule, string $message) {
+    app()->setLocale($locale);
+    $fields = [
+        Toggle::make('notice')->label('Show a notice'),
+        TextInput::make('text')->label('Message')->rules([$rule]),
+    ];
+
+    expect(fn () => UpdateSettings::values(app(MailSettings::class), $fields, ['notice' => $on, 'text' => '']))
+        ->toThrow(ValidationException::class, $message);
+})->with([
+    ['en', true, 'required_if_accepted:notice', 'The Message field is required when "Show a notice" is on.'],
+    ['en', false, 'required_if_declined:notice', 'The Message field is required when "Show a notice" is off.'],
+    ['id', true, 'required_if_accepted:notice', 'Message wajib diisi jika "Show a notice" diaktifkan.'],
+]);

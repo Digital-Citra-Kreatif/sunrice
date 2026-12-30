@@ -18,7 +18,7 @@ function Dialog({
   dirty = false,
   onOpenChange,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root> & { dirty?: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Root> & { dirty?: boolean | 'choice' }) {
   return <DialogPrimitive.Root data-slot="dialog" onOpenChange={askBeforeClosing(dirty, onOpenChange)} {...props} />
 }
 

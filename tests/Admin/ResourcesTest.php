@@ -14,6 +14,7 @@ use Sunrice\Admin\Resources\Forms\RichText;
 use Sunrice\Admin\Resources\Forms\Select;
 use Sunrice\Admin\Resources\Forms\TextInput;
 use Sunrice\Admin\Resources\Tables\Action;
+use Sunrice\Admin\Resources\Tables\Column;
 use Sunrice\Admin\Resources\Tables\Filter;
 use Sunrice\Tests\Admin\Fixtures\CatalogResource;
 use Sunrice\Tests\Admin\Fixtures\Category;
@@ -94,6 +95,8 @@ it('lists records with search, filters, sorting and pages', function () {
         ->where('rows.data.1.cells', fn ($cells) => $cells['category.name'] === 'Tools')
         ->where('rows.data.1.cells.released_on', '02/01/2026')
         ->where('rows.data.1.cells.active', true)
+        ->where('rows.data.1.badges', ['status' => 'success']) // Column::badge()'s colours
+        ->missing('rows.data.0.badges')
         ->where('rows.data.1.can.update', true)
         ->where('rows.data.1.can.delete', false)
         ->where('rows.data.1.actions', ['publish'])
@@ -546,3 +549,19 @@ it('puts the resource\'s links in the list\'s menu, addresses under the panel ma
         ['label' => 'Shop on the site', 'url' => 'https://shop.example.com', 'group' => null, 'external' => true],
     ]));
 });
+
+it('gives a badge a colour per value, by the value before format()', function () {
+    $column = Column::make('status')->badge(['live' => 'success', 'late' => 'destructive'])->format(fn ($value) => ucfirst((string) $value));
+
+    expect($column->cell(new Product(['status' => 'live'])))->toBe(['Live', 'success'])
+        ->and($column->cell(new Product(['status' => 'late'])))->toBe(['Late', 'destructive'])
+        ->and($column->cell(new Product(['status' => 'draft'])))->toBe(['Draft', null])
+        ->and($column->value(new Product(['status' => 'live'])))->toBe('Live')
+        ->and(Column::make('status')->badge()->cell(new Product(['status' => 'live'])))->toBe(['live', null])
+        ->and(Column::make('status')->badge('warning')->cell(new Product(['status' => 'live'])))->toBe(['live', 'warning'])
+        ->and(Column::make('active')->state(fn () => true)->badge([1 => 'success'])->cell(new Product))->toBe([true, 'success']);
+});
+
+it('refuses a badge colour the Badge component does not have', function () {
+    Column::make('status')->badge(['late' => 'red']);
+})->throws(InvalidArgumentException::class, 'not "red"');

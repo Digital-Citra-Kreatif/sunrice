@@ -2,6 +2,9 @@ import * as React from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ImageStyle } from '@/lib/image-presets';
 
+/** A button of the toolbar that `hideTools` can leave out (images have `images`). */
+export type RichTextTool = 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'h2' | 'h3' | 'bulletList' | 'orderedList' | 'quote' | 'divider' | 'link';
+
 export interface RichTextEditorProps {
     id: string;
     /** The HTML. */
@@ -17,6 +20,11 @@ export interface RichTextEditorProps {
     images?: boolean;
     /** The image styles editors may turn on (config sunrice-admin.rich_text.image_classes, the fields' `imageStyles`); none: no Style buttons. */
     imageStyles?: ImageStyle[];
+    /**
+     * Buttons to leave out of the toolbar, for a text whose server doesn't keep what they make. Only the
+     * buttons: what the text holds already, or someone pastes, is the server's to clean.
+     */
+    hideTools?: RichTextTool[];
     /** Enable audience tools when the panel supplies roles. */
     audienceControls?: boolean;
     disabled?: boolean;

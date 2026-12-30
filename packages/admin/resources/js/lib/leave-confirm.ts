@@ -6,8 +6,8 @@
  * leave() to go on, or stay() to keep editing.
  */
 
-/** What is left: the page, or a dialog on it. */
-export type LeaveQuestion = 'page' | 'dialog';
+/** What is left: the page, a dialog on it, or files chosen in one. */
+export type LeaveQuestion = 'page' | 'dialog' | 'choice';
 
 let pending: { question: LeaveQuestion; go: () => void } | null = null;
 const listeners = new Set<() => void>();
@@ -19,14 +19,14 @@ export function askToLeave(go: () => void): void {
     notify();
 }
 
-/** A dialog's onOpenChange that asks before it closes while something typed in it (`dirty`) would be lost. */
-export function askBeforeClosing(dirty: boolean, onOpenChange: ((open: boolean) => void) | undefined): (open: boolean) => void {
+/** A dialog's onOpenChange that asks before it closes while something typed in it (`dirty`), or chosen ('choice'), would be lost. */
+export function askBeforeClosing(dirty: boolean | 'choice', onOpenChange: ((open: boolean) => void) | undefined): (open: boolean) => void {
     return (open) => {
         if (open || !dirty) {
             onOpenChange?.(open);
             return;
         }
-        pending = { question: 'dialog', go: () => onOpenChange?.(false) };
+        pending = { question: dirty === 'choice' ? 'choice' : 'dialog', go: () => onOpenChange?.(false) };
         notify();
     };
 }

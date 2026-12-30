@@ -174,7 +174,8 @@ function PickerDialog({ multiple, remaining, types, exclude, onClose, onPick }: 
     const typeAccept = data?.upload.accept;
 
     return (
-        <Dialog open onOpenChange={(value) => !value && onClose()}>
+        // An upload goes on after closing, into the library, but no longer into the field.
+        <Dialog open dirty={(selected.length > 0 || uploading) && 'choice'} onOpenChange={(value) => !value && onClose()}>
             <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>{multiple ? t('Choose files') : t('Choose a file')}</DialogTitle>

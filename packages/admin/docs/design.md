@@ -251,7 +251,7 @@ The standard is `admin:pages/Resources/Index.tsx`.
 | Row menu | Last column: ghost 32px `MoreHorizontal`, `aria-label` "Actions for :title". Open, Edit, other actions, separator, delete (`variant="destructive"`). Words only, or an icon on every item. |
 | Row buttons | Only in the trash (**Restore**, **Permanently delete**) and in queues where each row needs a decision. |
 | Bulk actions | A checkbox column with "Select all rows" and "Select :title". Buttons are outline, destructive ones `destructive`. They say what they do to the selection and ask first when they delete. |
-| Status | A `Badge` ([status colours](#colour)). |
+| Status | A `Badge` ([status colours](#colour)); in a resource `->badge(['paid' => 'success'])` ([Columns](resources.md#lists)). |
 | Yes/no | A check mark or a dash, with a word for screen readers. |
 | Pagination | `ListFooter`, last in the card: ":from–:to of :total" and the page size at the left; "Page :page of :pages" and two arrows at the right, only with more than one page. Never "Newer" and "Older". |
 | Loading | `Skeleton` rows after 150ms, so a quick answer never flashes. |
@@ -310,9 +310,9 @@ Fields run from what identifies the record (name, title) through what it is, to 
 | One of many, or records | A searchable picker: `BelongsToSelect` in a resource, `Popover` + `Command` in React |
 | Several of many | Chips with an × each and **Add…** (`cms:components/TermsPicker.tsx`) |
 | Several, in an order that matters | `SortableList` rows with `SortableHandle` |
-| A date, a date and time | `DatePicker`, `withTime` |
+| A date, a date and time | `DatePicker`, `withTime`; its error and help tied to it with `aria-describedby` |
 | A file or image | `MediaPickerInput` |
-| Formatted text | `RichTextEditor` |
+| Formatted text | `RichTextEditor`; buttons for what the server doesn't keep left out with `hideTools` |
 | Code | `CodeEditor` |
 | A colour | `ColorInput`; its placeholder is the colour used when it's empty |
 | A secret | A resource or settings `Secret`: never sent back to the page, "Saved. Leave empty to keep it." |
@@ -359,7 +359,8 @@ One toast per action. Never a toast for something the person can see happened, s
 ### Dialogs with fields
 
 - The focus starts in the first field. In a plain question it starts on **Cancel** ([Confirming](#confirming)).
-- When something has been typed or changed, Esc, a click outside, the × and **Cancel** ask before throwing it away: "Discard what you typed?", with **Keep editing** and **Discard**. Without anything typed, the dialog just closes. A search, or choosing a file from the library, isn't typed work.
+- When something has been typed or changed, Esc, a click outside, the × and **Cancel** ask before throwing it away: "Discard what you typed?", with **Keep editing** and **Discard**. Without anything typed, the dialog just closes. A search isn't typed work.
+- Files chosen in the media library, or still uploading, count too: "Discard your choice?", with **Keep choosing** and **Discard**. `MediaPickerInput` asks this by itself.
 - After a refused save the dialog stays open, with the errors under their fields and everything typed still there.
 
 Resource [actions with fields](resources.md#actions) have this built in. In React, tell the `Dialog` with `dirty` and put **Cancel** in a `DialogClose`; the panel asks (since 0.8.32):
@@ -550,6 +551,7 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.8.11 | `SearchInput` |
 | 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime`, `formatTime`, `ListFooter`, `NothingMatches` |
 | 0.8.32 | `ColorInput`, `DialogClose`, `dirty` on `Dialog` |
+| 0.8.33 | `aria-describedby` on `DatePicker`, `hideTools` on `RichTextEditor` |
 
 ## 13. Do and don't
 
@@ -754,7 +756,7 @@ export default function OrderEdit({ order, can }: Props) {
                         </Select>
                     </Field>
                     <Field id="due_on" label={t('Pay before')} help={t('Unpaid orders are cancelled after this day.')} error={errors.due_on}>
-                        <DatePicker id="due_on" value={data.due_on} invalid={!!errors.due_on} onChange={(value: string | null) => setData('due_on', value)} />
+                        <DatePicker id="due_on" value={data.due_on} invalid={!!errors.due_on} aria-describedby={errors.due_on ? 'due_on-help due_on-error' : 'due_on-help'} onChange={(value: string | null) => setData('due_on', value)} />
                     </Field>
                 </CollapsibleCard>
                 <CollapsibleCard title={t('For the team')} titleClassName="shop:text-base" storageKey="shop:order:team" hasErrors={!!errors.note} contentClassName="shop:flex shop:flex-col shop:gap-5">
