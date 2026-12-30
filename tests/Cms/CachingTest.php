@@ -456,6 +456,12 @@ it('starts new kept pages when the front end is built again', function () {
         get('/blog/hello')->assertHeader('X-Cache-Status', 'MISS');
         get('/blog/hello')->assertHeader('X-Cache-Status', 'HIT');
         file_put_contents($manifest, '{"app.css":{"file":"assets/app-B.css"}}');
+        // Laravel 13.50 keeps the hash as long as the process lives: this is the next one.
+        (function (): void {
+            if (property_exists(self::class, 'manifestHashes')) {
+                self::$manifestHashes = [];
+            }
+        })->bindTo(null, Illuminate\Foundation\Vite::class)();
         get('/blog/hello')->assertHeader('X-Cache-Status', 'MISS');
     } finally {
         @unlink($manifest);
