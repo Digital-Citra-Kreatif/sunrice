@@ -47,7 +47,7 @@ import { LinkSourcePicker } from '@/components/app/link-source-picker';
 import { adminUrl } from '@/lib/admin-url';
 import { moveItem } from '@/lib/move-item';
 import { cardSummary } from '@/lib/card-summary';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, formatTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { registerPage, registerPageLoader } from '@/lib/page-registry';
 import { useTablePreferences } from '@/lib/use-table-preferences';
@@ -67,7 +67,7 @@ const ui = {
     Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, DatePicker, DeveloperHelp,
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
     DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-    formatDate, formatDateTime, FormSections, Input, KeptEditsNotice, Label, LanguageTabs, LinkAttributes, LinkSourcePicker, ListFooter, MediaPickerInput, moveItem, NothingMatches, PageHeader, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, registerCommandSource, RichTextEditor, SearchInput,
+    formatDate, formatDateTime, FormSections, formatTime, Input, KeptEditsNotice, Label, LanguageTabs, LinkAttributes, LinkSourcePicker, ListFooter, MediaPickerInput, moveItem, NothingMatches, PageHeader, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, registerCommandSource, RichTextEditor, SearchInput,
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Separator, SettingsLayout, SettingsNav, Skeleton, SortableHandle, SortableList, Switch,
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger,
     Textarea, Tooltip, TooltipContent, TooltipTrigger, toast, TrashBanner, TrashHint, TrashTitle, useBreadcrumbs, useConfirm, useEditLock, useTablePreferences, useUnsavedChanges, ViewingNotice,

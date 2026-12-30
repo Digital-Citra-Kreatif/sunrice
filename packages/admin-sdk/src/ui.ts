@@ -457,6 +457,8 @@ export const TooltipTrigger = m.TooltipTrigger as AnyComponent;
 export const formatDate = m.formatDate as (value: string | Date | null | undefined) => string;
 /** The same with the time on the 24-hour clock: "19 Oct 2026, 14:30", "19 Okt 2026, 14.30". */
 export const formatDateTime = m.formatDateTime as (value: string | Date | null | undefined) => string;
+/** Only the time, where the day is clear, such as beside a message: "14:30", "14.30". */
+export const formatTime = m.formatTime as (value: string | Date | null | undefined) => string;
 
 /** Toasts: toast.success('Saved'), toast.error('…'). */
 export const toast = m.toast as { success(message: string): void; error(message: string): void; (message: string): void };

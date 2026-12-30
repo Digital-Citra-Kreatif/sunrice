@@ -11,8 +11,9 @@
 - Forms look and work alike: **Delete** on the page of a record, a blueprint or a fieldset is in the ⋮ menu, with its name, instead of a red bin beside **Save**; it asks the same and is there for the same people. The required title and handle in the CMS's forms have the red `*` of other required fields, the help on the SEO settings is as large as elsewhere, the term editor has its title and slug in a card as the entry editor does, and **Your account** is as wide as other forms.
 - The names of tabs that aren't selected are a little darker in light mode: their contrast was 4.2:1 and is now 5.1:1, above the 4.5:1 that text needs. That goes for every tab of the panel, the CMS and plugins that use the SDK's `Tabs` or `LanguageTabs`.
 - **Live**, **Changes pending** and the other green and amber badges have a darker text in light mode: on the page's background and in a hovered or ticked row it was as low as 4.2:1. The fields under a row of language tabs show it when they have the keyboard's focus as a whole. A list's closed filter is as wide as what it says, so "Email verified: all" is no longer cut off, on a phone or a computer.
+- New navigation icons for plugins: `boxes`, `calendar-check`, `calendar-days`, `calendar-x`, `coins`, `shirt` and `warehouse`. [Every name](packages/admin/docs/panel.md#navigation) is in the docs now; another name still shows a dot.
 - New for plugins: `ListFooter` and `NothingMatches` in `@imajiner/admin-sdk/ui`, the foot of a list and what it says without a result. They need `sunrice/admin` ^0.8.31.
-- New for plugins: `formatDate()` and `formatDateTime()` in `@imajiner/admin-sdk/ui`, for dates as the panel writes them. They need `sunrice/admin` ^0.8.31.
+- New for plugins: `formatDate()`, `formatDateTime()` and `formatTime()` in `@imajiner/admin-sdk/ui`, for dates as the panel writes them. They need `sunrice/admin` ^0.8.31.
 - New for plugins: `useConfirm()` in `@imajiner/admin-sdk/ui`, the panel's own confirm dialog. The CMS uses it too. A plugin that uses it needs `sunrice/admin` ^0.8.31. See [UI components](packages/admin/docs/frontend.md#ui-components).
 
 ## 0.8.30 (2026-12-29)
