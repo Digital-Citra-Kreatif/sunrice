@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
+
+- Fix: the browser's Back and Forward buttons left a form with unsaved changes without asking. They now ask in the panel's *Leave without saving?* dialog, as a link does, also for several steps at once. **Stay** keeps the page, its address and everything typed; **Leave without saving** goes where you wanted. It goes for every form with `useUnsavedChanges`, those of plugins too, without a change in them. It needs a browser with the Navigation API: Chrome or Edge 102, Safari 26.2, Firefox 147, or newer.
+- Fix: on a plugin's page without the panel's frame (`Component.bare = true`), a link did nothing while the form had unsaved changes: the question had nowhere to show. It shows there too.
+
 ## 0.8.31 (2026-12-30)
 
 After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
