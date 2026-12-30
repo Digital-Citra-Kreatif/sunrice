@@ -62,7 +62,8 @@ test('Cancel in a dialog goes through the dialog, which asks', () => {
     const root = fileURLToPath(new URL('../../packages/', import.meta.url));
     for (const file of globSync('{admin,cms}/resources/js/**/*.tsx', { cwd: root })) {
         const code = readFileSync(root + file, 'utf8');
-        if (!code.includes('<DialogContent')) continue;
+        // Not the edit lock: it has no fields and can't be closed, and its Cancel goes a step back.
+        if (!code.includes('<DialogContent') || file.endsWith('edit-lock.tsx')) continue;
         assert.doesNotMatch(code, /<Button[^\n]*onClick[^\n]*>\{t\('Cancel'\)\}/, `${file}: put it in a DialogClose`);
     }
 });
