@@ -19,9 +19,18 @@ export type ConfirmRun = (values: Record<string, FieldValue>) => void | Promise<
 
 interface Prompt {
     question: string;
+    label: string;
     destructive: boolean;
     fields: FieldInfo[];
-    label: string | null;
+}
+
+export interface ConfirmOptions {
+    /** The confirm button's words: what it does ("Delete", "Move to trash"), never "Yes" or "Continue". The "…" of the button that asked is left out. */
+    label: string;
+    /** A red button, for what destroys something. */
+    destructive?: boolean;
+    /** Fields the dialog asks for; their values go to `run`. */
+    fields?: FieldInfo[];
 }
 
 interface Request {
@@ -44,13 +53,13 @@ export function forTargets(fields: FieldInfo[], keys: (string | number)[]): Fiel
 }
 
 /**
- * A confirm() that looks like the admin: `const [confirm, dialog] = useConfirm()`.
+ * A confirm() that looks like the admin: `const [confirm, dialog] = useConfirm()`,
+ * then confirm(question, run, { label, destructive }) and render `dialog`.
  * With fields, the dialog asks for them and gives their values to `run`;
  * it stays open while `run` resolves to false, showing the page's errors.
- * The confirm button says "Continue" unless given a label that names what
- * it does ("Permanently delete" in the trash).
+ * Shared with plugins as `useConfirm` in @imajiner/admin-sdk/ui, without the fields.
  */
-export function useConfirm(): [(question: string | null, run: ConfirmRun, destructive?: boolean, fields?: FieldInfo[], label?: string) => void, React.ReactNode] {
+export function useConfirm(): [(question: string | null, run: ConfirmRun, options: ConfirmOptions) => void, React.ReactNode] {
     const [prompt, setPrompt] = React.useState<Prompt | null>(null);
     const [open, setOpen] = React.useState(false);
     const [values, setValues] = React.useState<Record<string, FieldValue>>({});
@@ -58,11 +67,11 @@ export function useConfirm(): [(question: string | null, run: ConfirmRun, destru
     const active = React.useRef<Request | null>(null);
     const errors = (usePage().props as { errors?: Record<string, string> }).errors ?? {};
 
-    const confirm = React.useCallback((question: string | null, run: ConfirmRun, destructive = false, fields: FieldInfo[] = [], label?: string) => {
+    const confirm = React.useCallback((question: string | null, run: ConfirmRun, { label, destructive = false, fields = [] }: ConfirmOptions) => {
         if (question === null && fields.length === 0) {
             void run({});
         } else {
-            const next = { question: question ?? t('Are you sure?'), destructive, fields, label: label ?? null };
+            const next = { question: question ?? '', label: label.replace(/…$/, ''), destructive, fields };
             active.current = { prompt: next, run, busy: false };
             setPrompt(next);
             setValues(Object.fromEntries(fields.map((field) => [field.name, (field.default as FieldValue | undefined) ?? null])));
@@ -106,7 +115,7 @@ export function useConfirm(): [(question: string | null, run: ConfirmRun, destru
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{t('Are you sure?')}</AlertDialogTitle>
-                    <AlertDialogDescription>{prompt?.question}</AlertDialogDescription>
+                    <AlertDialogDescription className={prompt?.question ? undefined : 'sr-only'}>{prompt?.question || prompt?.label}</AlertDialogDescription>
                 </AlertDialogHeader>
                 {prompt && prompt.fields.length > 0 && (
                     <div className="grid gap-4">
@@ -129,7 +138,7 @@ export function useConfirm(): [(question: string | null, run: ConfirmRun, destru
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={busy}>{t('Cancel')}</AlertDialogCancel>
                     <Button type="button" variant={prompt?.destructive ? 'destructive' : 'default'} disabled={busy} onClick={() => void submit()}>
-                        {prompt?.label ?? t('Continue')}
+                        {prompt?.label}
                     </Button>
                 </AlertDialogFooter>
             </AlertDialogContent>

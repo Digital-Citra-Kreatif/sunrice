@@ -90,7 +90,7 @@ async function check(page, { width, height, touch, shot }) {
         }
         await page.waitForFunction(() => { const node = document.querySelector('[role=alertdialog]'); return node.scrollTop + node.clientHeight >= node.scrollHeight - 1; }, null, { timeout: 3000 });
     }
-    await onScreen(dialog.getByRole('button', { name: 'Continue' }), 'The dialog\'s button');
+    await onScreen(dialog.getByRole('button', { name: 'Schedule' }), 'The dialog\'s button');
     await press(dialog.getByRole('combobox').first());
     await onScreen(page.getByRole('listbox'), 'The select\'s list');
     await shot('dialog-select');

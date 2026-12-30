@@ -222,7 +222,7 @@ For a conversation inside the panel, such as an assistant or a customer's messag
 | Create or edit a record | A page with its own address | A dialog or sheet |
 | Change options of the plugin | A settings section | A page of its own in the sidebar |
 | Ask one question, or for one to three values | Dialog | A page |
-| Confirm something | [Confirm dialog](#confirming) | The browser's `confirm()` |
+| Confirm something | [`useConfirm`](#confirming) | The browser's `confirm()` |
 | Look at something small and read-only without leaving the list | Dialog (`cms:pages/Submissions/Index.tsx`) | A page nobody would bookmark |
 | Edit details beside what they belong to | The panel's own side sheet does this in Media. It isn't in the SDK: plugins use a page or dialog | A sheet of your own |
 | Offer a few choices or help next to a button | `Popover` | A dialog |
@@ -372,10 +372,17 @@ Ask before deleting, before anything that can't be undone, before what visitors 
 | Title | "Are you sure?" |
 | Text | The question with the thing's name, then the consequence: "Delete ORD-1024? This can't be undone." For the trash: "Move Blog to the trash? You can restore it." |
 | Buttons | **Cancel**, then the action by its name: **Delete**, **Move to trash**, **Publish**. Never "Yes", "OK" or "Continue". |
-| Colour | `destructive` only when it destroys; otherwise the default button. |
+| Colour | `destructive` for deleting, moving to the trash and replacing someone's work; otherwise the default button. |
 | Focus | On **Cancel**. Esc cancels. |
 
-Resources and their [actions](resources.md#actions) have this built in. In React, build it from `Dialog` as in the [edit page example](#deletedialogtsx).
+Resources and their [actions](resources.md#actions) have this built in. In React, `useConfirm` is that dialog:
+
+```tsx
+const [confirm, confirmDialog] = useConfirm();
+const remove = () => confirm(t('Delete :title? This can\'t be undone.', { title }), () => router.delete(url), { label: t('Delete'), destructive: true });
+
+return <div>{confirmDialog}…</div>;
+```
 
 ## 8. Showing data
 
@@ -513,7 +520,6 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 
 | Not in the SDK | Do this |
 | --- | --- |
-| Confirm dialog | `Dialog`, as in [`DeleteDialog`](#deletedialogtsx) |
 | Error text under a field | The `Field` in the [edit example](#editing) |
 | Searchable or multiple select | `Popover` + `Command` |
 | Side sheet | A page or a dialog |
@@ -527,13 +533,14 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.4.0 | `LinkAttributes`, `LinkSourcePicker` |
 | 0.7.0 | `CollapsibleCardGroup`, `cardSummary` |
 | 0.8.11 | `SearchInput` |
+| 0.8.31 | `useConfirm` |
 
 ## 13. Do and don't
 
 | Don't | Do |
 | --- | --- |
 | `<select>…</select>` | `<Select>` with `<SelectTrigger aria-label={t('Status')}>` |
-| `if (confirm('Delete?')) …` | A dialog that names the thing and what happens |
+| `if (window.confirm('Delete?')) …` | `useConfirm()`, naming the thing and what happens |
 | `<Button>Yes</Button>` | `<Button variant="destructive">{t('Delete')}</Button>` |
 | `<h1 className="shop:text-3xl">Orders</h1>` | `<PageHeader title={t('Orders')} />` |
 | `<Button><Trash2 /></Button>` | `<Button size="icon" aria-label={t('Delete :title', { title })}><Trash2 /></Button>` |
@@ -561,9 +568,8 @@ import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, X } from 'lucide-react
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Badge, Button, Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, PageHeader, SearchInput,
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs,
+    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs, useConfirm,
 } from '@imajiner/admin-sdk/ui';
-import { DeleteDialog } from './DeleteDialog';
 
 type Status = 'pending' | 'paid' | 'cancelled';
 interface Order { id: number; number: string; customer: string | null; status: Status; total: string; url: string }
@@ -584,8 +590,10 @@ const statuses = (): Record<Status, { label: string; variant: 'success' | 'warni
 export default function OrdersIndex({ orders, query, can }: Props) {
     useBreadcrumbs([{ label: t('Orders') }]);
     const base = adminUrl('shop/orders');
-    const [deleting, setDeleting] = React.useState<Order | null>(null);
+    const [confirm, confirmDialog] = useConfirm();
     const filtered = query.search !== '' || query.status !== '';
+    const remove = (order: Order) => confirm(t('Delete :title? This can\'t be undone.', { title: order.number }),
+        () => router.delete(order.url, { preserveScroll: true }), { label: t('Delete'), destructive: true });
     const visit = (changes: Partial<Props['query']>) => {
         const next = Object.entries({ ...query, ...changes }).filter(([, value]) => value !== '');
         router.get(base, Object.fromEntries(next), { preserveState: true, preserveScroll: true, replace: true });
@@ -594,7 +602,7 @@ export default function OrdersIndex({ orders, query, can }: Props) {
     return (
         <div className="shop:flex shop:flex-col shop:gap-6">
             <Head title={t('Orders')} />
-            <DeleteDialog order={deleting} onClose={() => setDeleting(null)} />
+            {confirmDialog}
             <PageHeader title={t('Orders')} primary={can.create && <Button asChild><Link href={`${base}/create`}><Plus /> {t('New order')}</Link></Button>} />
 
             <div className="shop:flex shop:flex-wrap shop:items-center shop:gap-2">
@@ -637,7 +645,7 @@ export default function OrdersIndex({ orders, query, can }: Props) {
                                             <DropdownMenuContent align="end">
                                                 {can.update && <DropdownMenuItem asChild><Link href={`${order.url}/edit`}>{t('Edit')}</Link></DropdownMenuItem>}
                                                 {can.update && can.delete && <DropdownMenuSeparator />}
-                                                {can.delete && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(order)}>{t('Delete')}</DropdownMenuItem>}
+                                                {can.delete && <DropdownMenuItem variant="destructive" onSelect={() => remove(order)}>{t('Delete')}</DropdownMenuItem>}
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     )}
@@ -685,14 +693,13 @@ One page creates (`order` is `null`) and edits.
 ```tsx
 // resources/js/pages/Orders/Edit.tsx
 import * as React from 'react';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { LoaderCircle, Trash2 } from 'lucide-react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Button, CollapsibleCard, CollapsibleCardGroup, DatePicker, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-    Switch, Textarea, useBreadcrumbs, useUnsavedChanges,
+    Switch, Textarea, useBreadcrumbs, useConfirm, useUnsavedChanges,
 } from '@imajiner/admin-sdk/ui';
-import { DeleteDialog } from './DeleteDialog';
 
 interface OrderForm { customer: string; status: string; due_on: string | null; notify: boolean; note: string }
 interface Props { order: (OrderForm & { number: string; url: string }) | null; can: { delete: boolean } }
@@ -701,7 +708,7 @@ export default function OrderEdit({ order, can }: Props) {
     const base = adminUrl('shop/orders');
     const title = order?.number ?? t('New order');
     useBreadcrumbs([{ label: t('Orders'), href: base }, { label: title }]);
-    const [deleting, setDeleting] = React.useState(false);
+    const [confirm, confirmDialog] = useConfirm();
     const form = useForm<OrderForm>({
         customer: order?.customer ?? '', status: order?.status ?? 'pending', due_on: order?.due_on ?? null, notify: order?.notify ?? false, note: order?.note ?? '',
     });
@@ -714,15 +721,16 @@ export default function OrderEdit({ order, can }: Props) {
         else form.post(base, options);
     };
     useUnsavedChanges(form.isDirty, save);
+    const remove = () => order && confirm(t('Delete :title? This can\'t be undone.', { title: order.number }), () => router.delete(order.url), { label: t('Delete'), destructive: true });
 
     return (
         <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }} className="shop:flex shop:max-w-5xl shop:flex-col shop:gap-6">
             <Head title={title} />
-            <DeleteDialog order={deleting ? order : null} onClose={() => setDeleting(false)} />
+            {confirmDialog}
             <PageHeader
                 title={title}
                 back={{ href: base, label: t('Back to :resource', { resource: t('Orders').toLowerCase() }) }}
-                menu={order && can.delete ? [{ label: t('Delete'), icon: <Trash2 />, destructive: true, onSelect: () => setDeleting(true) }] : []}
+                menu={order && can.delete ? [{ label: t('Delete'), icon: <Trash2 />, destructive: true, onSelect: remove }] : []}
                 primary={
                     <Button type="submit" disabled={processing}>
                         {processing && <LoaderCircle className="shop:animate-spin" />} {order ? t('Save') : t('Create :resource', { resource: t('Order').toLowerCase() })}
@@ -775,33 +783,6 @@ function Field({ id, label, required = false, help, error, children }: { id: str
             {help && <p id={`${id}-help`} className="shop:-mt-1 shop:text-[0.8125rem] shop:text-muted-foreground">{help}</p>}
             {error && <p id={`${id}-error`} role="alert" className="shop:-mt-1 shop:text-sm shop:text-destructive">{error}</p>}
         </div>
-    );
-}
-```
-
-### DeleteDialog.tsx
-
-```tsx
-// resources/js/pages/Orders/DeleteDialog.tsx
-import { router } from '@inertiajs/react';
-import { t } from '@imajiner/admin-sdk';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@imajiner/admin-sdk/ui';
-
-/** Asks before deleting: says what goes, that it can't be undone, and names the button by what it does. */
-export function DeleteDialog({ order, onClose }: { order: { number: string; url: string } | null; onClose: () => void }) {
-    return (
-        <Dialog open={order !== null} onOpenChange={(open: boolean) => { if (!open) onClose(); }}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{t('Are you sure?')}</DialogTitle>
-                    <DialogDescription>{t('Delete :title? This can\'t be undone.', { title: order?.number ?? '' })}</DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
-                    <Button variant="destructive" onClick={() => order && router.delete(order.url, { preserveScroll: true, onFinish: onClose })}>{t('Delete')}</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
     );
 }
 ```

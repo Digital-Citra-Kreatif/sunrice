@@ -439,6 +439,22 @@ export const toast = m.toast as { success(message: string): void; error(message:
 /** The header's breadcrumb trail for this page: useBreadcrumbs([{ label: 'Orders', href: adminUrl('shop/orders') }, { label: '#1042' }]). */
 export const useBreadcrumbs = m.useBreadcrumbs as (crumbs: { label: string; href?: string }[]) => void;
 
+/**
+ * Asks before something that can't be taken back, in the panel's dialog:
+ *
+ *     const [confirm, confirmDialog] = useConfirm();
+ *     confirm(t('Delete :title? This can\'t be undone.', { title }), () => router.delete(url), { label: t('Delete'), destructive: true });
+ *     return <div>{confirmDialog}…</div>;
+ *
+ * `label` is the confirm button: name what it does, never "Yes" or "Continue".
+ * `destructive` makes it red. When `run` returns a promise, the dialog waits
+ * for it and stays open if it resolves to false.
+ */
+export const useConfirm = m.useConfirm as () => [
+    confirm: (question: string, run: () => void | Promise<boolean>, options: { label: string; destructive?: boolean }) => void,
+    dialog: ReactNode,
+];
+
 /** A table's saved choices: the visible columns' keys in order, and rows per page; null where not chosen. */
 export interface TablePreferences {
     columns: string[] | null;

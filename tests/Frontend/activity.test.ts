@@ -15,7 +15,7 @@ test('closing a confirmation releases the action and keeps the prompt rendered f
     const confirm = await readFile(new URL('../../packages/admin/resources/js/components/resources/confirm.tsx', import.meta.url), 'utf8');
     assert.match(confirm, /<AlertDialog open=\{open\}/);
     assert.match(confirm, /const close = \(\) => \{[^}]*active\.current = null;\s*setOpen\(false\);\s*\}/);
-    assert.match(confirm, /<AlertDialogDescription>\{prompt\?\.question\}/);
+    assert.match(confirm, /\{prompt\?\.question \|\| prompt\?\.label\}<\/AlertDialogDescription>/);
     assert.match(confirm, /prompt\.fields\.map/);
     assert.match(confirm, /variant=\{prompt\?\.destructive \? 'destructive' : 'default'\}/);
 });

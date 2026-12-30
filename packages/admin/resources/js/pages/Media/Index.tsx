@@ -225,7 +225,7 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                     {query.trash ? (
                         <>
                             <Button size="sm" variant="outline" onClick={() => bulk('restore')}><RotateCcw />{t('Restore')}</Button>
-                            <Button size="sm" variant="destructive" onClick={() => confirm(selected.length === 1 ? t('Permanently delete 1 file?') : t('Permanently delete :count files?', { count: selected.length }), () => bulk('delete'), true, [], t('Permanently delete'))}><Trash2 />{t('Permanently delete')}</Button>
+                            <Button size="sm" variant="destructive" onClick={() => confirm(selected.length === 1 ? t('Permanently delete 1 file?') : t('Permanently delete :count files?', { count: selected.length }), () => bulk('delete'), { label: t('Permanently delete'), destructive: true })}><Trash2 />{t('Permanently delete')}</Button>
                         </>
                     ) : (
                         <>
@@ -252,7 +252,7 @@ export default function MediaIndex({ query, folder, path, folders, tree, media, 
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuItem onSelect={() => setFolderDialog({ folder: f })}>{t('Rename')}</DropdownMenuItem>
-                                        <DropdownMenuItem variant="destructive" onSelect={() => confirm(t('Delete the folder ":name"? What\'s in it moves up here.', { name: f.name }), () => router.delete(`${base}/folders/${f.id}`, { preserveScroll: true }), true)}>
+                                        <DropdownMenuItem variant="destructive" onSelect={() => confirm(t('Delete the folder ":name"? What\'s in it moves up here.', { name: f.name }), () => router.delete(`${base}/folders/${f.id}`, { preserveScroll: true }), { label: t('Delete'), destructive: true })}>
                                             {t('Delete')}
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>

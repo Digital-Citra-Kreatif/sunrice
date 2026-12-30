@@ -149,7 +149,7 @@ export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
                                 <TableCell className="text-sm">{token.expiresAt ? when(token.expiresAt) : t('Never')}</TableCell>
                                 <TableCell>
                                     <Button variant="ghost" size="icon" className="text-destructive" aria-label={t('Revoke :name', { name: token.name })}
-                                        onClick={() => confirm(t('Revoke ":name"? Agents using it stop working at once.', { name: token.name }), () => router.delete(adminUrl(`ai/tokens/${token.id}`), { preserveScroll: true }), true)}>
+                                        onClick={() => confirm(t('Revoke ":name"? Agents using it stop working at once.', { name: token.name }), () => router.delete(adminUrl(`ai/tokens/${token.id}`), { preserveScroll: true }), { label: t('Revoke'), destructive: true })}>
                                         <Trash2 />
                                     </Button>
                                 </TableCell>

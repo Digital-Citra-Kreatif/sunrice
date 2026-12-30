@@ -39,7 +39,7 @@ export const SHARED_MODULES = {
         'FormSections', 'Input', 'KeptEditsNotice', 'Label', 'LanguageTabs', 'LinkAttributes', 'LinkSourcePicker', 'MediaPickerInput', 'moveItem', 'PageHeader', 'Popover', 'PopoverAnchor', 'PopoverContent', 'PopoverTrigger', 'registerCommandSource', 'RichTextEditor', 'SearchInput',
         'Select', 'SelectContent', 'SelectItem', 'SelectTrigger', 'SelectValue', 'Separator', 'SettingsLayout', 'SettingsNav', 'Skeleton', 'SortableHandle', 'SortableList', 'Switch',
         'Table', 'TableBody', 'TableCell', 'TableHead', 'TableHeader', 'TableRow', 'Tabs', 'TabsContent', 'TabsList', 'TabsTrigger',
-        'Textarea', 'Tooltip', 'TooltipContent', 'TooltipTrigger', 'toast', 'TrashBanner', 'TrashHint', 'TrashTitle', 'useBreadcrumbs', 'useEditLock', 'useTablePreferences', 'useUnsavedChanges', 'ViewingNotice',
+        'Textarea', 'Tooltip', 'TooltipContent', 'TooltipTrigger', 'toast', 'TrashBanner', 'TrashHint', 'TrashTitle', 'useBreadcrumbs', 'useConfirm', 'useEditLock', 'useTablePreferences', 'useUnsavedChanges', 'ViewingNotice',
     ],
 } as const satisfies Record<string, readonly string[]>;
 
