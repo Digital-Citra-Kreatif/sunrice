@@ -305,8 +305,8 @@ export interface PageHeaderMenuItem {
  * an optional description, a back button, children beside the title (a
  * badge, a switcher, "Unsaved changes"), and its actions: `primary`, the
  * one prominent button ("New entry"), and `menu`, the secondary actions and
- * links in a "⋮" menu after it (Export CSV, settings, the blueprint…).
- * `actions` puts other buttons before them. Table controls (Columns,
+ * links in a "⋮" menu before it (Export CSV, settings, the blueprint…).
+ * `actions` puts other buttons between the two. Table controls (Columns,
  * filters) belong in the table's toolbar, not here.
  */
 export const PageHeader = m.PageHeader as ComponentType<{
@@ -432,6 +432,11 @@ export const PopoverTrigger = m.PopoverTrigger as AnyComponent;
 export const Tooltip = m.Tooltip as AnyComponent;
 export const TooltipContent = m.TooltipContent as AnyComponent;
 export const TooltipTrigger = m.TooltipTrigger as AnyComponent;
+
+/** A date as the panel writes it: "19 Oct 2026", "19 Okt 2026" in Indonesian, "—" without one. Give it an ISO string or a Date. */
+export const formatDate = m.formatDate as (value: string | Date | null | undefined) => string;
+/** The same with the time on the 24-hour clock: "19 Oct 2026, 14:30", "19 Okt 2026, 14.30". */
+export const formatDateTime = m.formatDateTime as (value: string | Date | null | undefined) => string;
 
 /** Toasts: toast.success('Saved'), toast.error('…'). */
 export const toast = m.toast as { success(message: string): void; error(message: string): void; (message: string): void };

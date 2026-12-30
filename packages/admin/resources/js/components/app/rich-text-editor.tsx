@@ -690,7 +690,7 @@ function MenuInput({ label, value, placeholder, warning = null, onChange, onEnte
                 onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }} />
             </div>
             {warning !== null && (
-                <span id={`${id}-warning`} className={cn('flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300', wide && 'basis-full pl-[calc(3.5rem+0.375rem)]')}>
+                <span id={`${id}-warning`} className={cn('flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400', wide && 'basis-full pl-[calc(3.5rem+0.375rem)]')}>
                     <TriangleAlert className="size-3.5" aria-hidden /> {warning}
                 </span>
             )}

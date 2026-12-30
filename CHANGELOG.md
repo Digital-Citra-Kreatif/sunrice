@@ -4,6 +4,10 @@
 
 - New: a [design standard](packages/admin/docs/design.md) for every panel screen, in the panel, the CMS and plugins: colours, sizes, page layout, lists, forms, messages, wording in English and Indonesian, accessibility, two complete example pages built with the SDK, and an audit checklist with numbered questions. It is on **Help → Developer docs → Design standard**. Nothing on the screens changes.
 - Every confirmation names what its button does: **Delete**, **Move to trash**, **Permanently delete**, **Revoke**, **Prune**, or a resource action's own label, instead of "Continue" (panel) or "Delete" for everything (CMS, in English in an Indonesian panel too). The button is red only for what deletes or replaces something, so no longer for **Make this the homepage**. The edit page of a resource with a trash says that deleting moves the record there.
+- Dates read the same on every screen, with the day first and the 24-hour clock: "19 Oct 2026, 14:30" in English, "19 Okt 2026, 14.30" in Indonesian. The panel wrote them in five ways. The number read back under a CMS number field is grouped in the panel's language.
+- Indonesian: the button for a new record says "Produk baru" instead of "Tambah produk", as the CMS already did, and the panel and its guide keep to "file" and "tidak bisa". A few words were still in English: the "Page settings" card of a new entry, "too many" under a text over its limit, and unnamed menu links.
+- The entries list uses the panel's words: **Move to trash**, **Clear filters**, "Nothing matches.". Scheduled entries are grey on the dashboard, as in the list, and amber text is the same amber everywhere.
+- New for plugins: `formatDate()` and `formatDateTime()` in `@imajiner/admin-sdk/ui`, for dates as the panel writes them. They need `sunrice/admin` ^0.8.31.
 - New for plugins: `useConfirm()` in `@imajiner/admin-sdk/ui`, the panel's own confirm dialog. The CMS uses it too. A plugin that uses it needs `sunrice/admin` ^0.8.31. See [UI components](packages/admin/docs/frontend.md#ui-components).
 
 ## 0.8.30 (2026-12-29)

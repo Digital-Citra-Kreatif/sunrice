@@ -25,7 +25,7 @@ Dan dari panel sendiri:
 
 | Kotak | Isi |
 | --- | --- |
-| **Media** | Jumlah berkas di pustaka media, dan berapa yang ditambahkan minggu ini. |
+| **Media** | Jumlah file di pustaka media, dan berapa yang ditambahkan minggu ini. |
 | **Aktivitas terbaru** | Perubahan terakhir di panel: siapa mengubah apa, dan kapan. Proses masuk dan kejadian keamanan lain tidak ditampilkan di sini. **Buka log** menampilkan semuanya. |
 
 Banyak kotak punya tautan **Lihat semua** ke daftar lengkapnya. Kotak yang gagal memuat informasinya akan memberi tahu, dan bagian dashboard lainnya tetap berfungsi: coba lagi nanti, atau beri tahu developer Anda jika terus begitu.

@@ -45,7 +45,7 @@ Jika dimatikan, kata sandi mengikuti aturan yang ditetapkan developer Anda untuk
 
 **Kirim email uji** langsung mengirim pesan ke alamat email Anda sendiri dan memberi tahu apakah berhasil, atau pesan galat dari server email jika gagal. Gunakan setelah developer mengubah pengaturan email, dan sebelum menyalakan verifikasi dua langkah. Anda bisa mengirim tiga kali per menit.
 
-Jika kartu ini memperingatkan bahwa email tidak benar-benar terkirim (misalnya mailer *log*), pesan hanya masuk ke berkas log: beri tahu developer Anda. Kartu ini juga memperingatkan selama email dikirim dari alamat contoh seperti *hello@example.com*: balasan tidak sampai ke mana pun dan filter spam bisa membuang emailnya, jadi minta developer memasang alamat Anda sendiri.
+Jika kartu ini memperingatkan bahwa email tidak benar-benar terkirim (misalnya mailer *log*), pesan hanya masuk ke file log: beri tahu developer Anda. Kartu ini juga memperingatkan selama email dikirim dari alamat contoh seperti *hello@example.com*: balasan tidak sampai ke mana pun dan filter spam bisa membuang emailnya, jadi minta developer memasang alamat Anda sendiri.
 
 Panel mengirim tautan atur ulang kata sandi, kode masuk, peringatan keamanan, dan email uji coba; situs web menambahkan pemberitahuan formulir dan komentar.
 

@@ -89,7 +89,7 @@ Nama dan alamat email Anda ada di bagian bawah bilah samping. Klik untuk:
 - **Term** mengelompokkan entri berdasarkan topik, misalnya *Berita* dalam **taksonomi** bernama *Kategori*.
 - **Global** adalah nilai yang dipakai bersama di seluruh situs, misalnya informasi kontak.
 - **Menu** adalah navigasi situs.
-- **Media** adalah berkas yang Anda unggah: gambar, dokumen, video.
+- **Media** adalah file yang Anda unggah: gambar, dokumen, video.
 
 ## Isi panduan ini
 
