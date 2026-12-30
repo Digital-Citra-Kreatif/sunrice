@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -461,7 +462,7 @@ it('starts new kept pages when the front end is built again', function () {
             if (property_exists(self::class, 'manifestHashes')) {
                 self::$manifestHashes = [];
             }
-        })->bindTo(null, Illuminate\Foundation\Vite::class)();
+        })->bindTo(null, Vite::class)();
         get('/blog/hello')->assertHeader('X-Cache-Status', 'MISS');
     } finally {
         @unlink($manifest);
