@@ -9,7 +9,6 @@ After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
 - Fix: a dialog with fields threw away what you had typed on Esc, on a click outside, on the × and on **Cancel**. It now asks first: "Discard what you typed?", with **Keep editing** and **Discard**. With nothing typed or changed it closes at once, and a confirmation without fields is as it was. It goes for resource actions with fields, new folders, AI access tokens, a file's details, a rich text's image and audience, and the CMS's menu links, publish dates, comments, reviews and **Move to position…**.
 - New for plugins: `dirty` on the SDK's `Dialog`, and `DialogClose` for its **Cancel**, give a plugin's own dialog the same question. They need `sunrice/admin` ^0.8.32. See [Dialogs with fields](packages/admin/docs/design.md#dialogs-with-fields).
 - New for plugins: `ColorInput` in `@imajiner/admin-sdk/ui`, the colour field of **Settings → Branding**: a picker, the code and a sample of text on it. It needs `sunrice/admin` ^0.8.32.
-- Fix: on PostgreSQL the language links in a page's head could change order between requests. They now keep one order.
 
 ## 0.8.31 (2026-12-30)
 
