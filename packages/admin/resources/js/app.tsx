@@ -56,9 +56,11 @@ createInertiaApp({
         await frame;
         const AppLayout = !component.bare && component.layout === undefined ? await layout : undefined;
         if (!directionalPages.has(component)) {
+            // A plugin's page without the panel's frame asks before leaving too.
+            const LeaveDialog = !core && !AppLayout ? (await import('@/components/app/leave-dialog')).LeaveDialog : undefined;
             const renderLayout = component.layout ?? ((child: ReactNode) => AppLayout ? <AppLayout>{child}</AppLayout> : child);
             // The layout is inside Inertia's page context, including on bare auth pages.
-            component.layout = (child: ReactNode) => <PanelDirection>{renderLayout(child)}</PanelDirection>;
+            component.layout = (child: ReactNode) => <PanelDirection>{renderLayout(child)}{LeaveDialog && <LeaveDialog />}</PanelDirection>;
             directionalPages.add(component);
         }
 
