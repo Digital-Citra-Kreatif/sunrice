@@ -8,6 +8,7 @@ import { SDK_VERSION, type SharedModuleName } from '@imajiner/admin-sdk/shared';
 import type { SunriceRuntime } from '@imajiner/admin-sdk';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { CollapsibleCard, CollapsibleCardGroup } from '@/components/app/collapsible-card';
+import { ColorInput } from '@/components/app/color-input';
 import { registerCommandSource } from '@/components/app/command-palette';
 import { deferred } from '@/components/app/deferred';
 import { CodeEditor } from '@/components/app/code-editor';
@@ -63,7 +64,7 @@ const FormSections = deferred(() => import('@/components/resources/form-sections
 
 /** What `@imajiner/admin-sdk/ui` gives plugins. Keep in step with SHARED_MODULES (a test checks). */
 const ui = {
-    Badge, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Checkbox, cardSummary, CodeEditor, CollapsibleCard, CollapsibleCardGroup,
+    Badge, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Checkbox, cardSummary, CodeEditor, CollapsibleCard, CollapsibleCardGroup, ColorInput,
     Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, DatePicker, DeveloperHelp,
     Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
     DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,

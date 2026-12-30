@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Globe, Mail, Plus, X } from 'lucide-react';
 import { BrandDisplayInput, type BrandDisplayOption } from '@/components/app/brand-display-input';
 import { CodeEditor } from '@/components/app/code-editor';
+import { ColorInput } from '@/components/app/color-input';
 import { DatePicker } from '@/components/app/date-picker';
 import { RichTextEditor } from '@/components/app/rich-text';
 import { MediaPickerInput } from '@/components/media/media-picker';
@@ -15,7 +16,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { isHexColor, normalizeHex, readableOn } from '@/lib/branding';
 import { codeLanguage } from '@/lib/code-editor';
 import { imageStylesOf } from '@/lib/image-presets';
 import { fixedValues, formatPairs, keysTaken, parsePairs, type Pair, sameKey, suggestionsFor, withFixedValue } from '@/lib/pairs';
@@ -136,7 +136,8 @@ export function FieldInput({ field, value, onChange, invalid, data, errorId }: F
                 placeholder={field.placeholder ?? undefined} value={value === null ? null : String(value)} onChange={onChange} />;
         default:
             if (field.inputType === 'color') {
-                return <ColorInput common={common} value={typeof value === 'string' ? value : ''} onChange={onChange} />;
+                return <ColorInput id={id} disabled={disabled} invalid={invalid} aria-describedby={description} required={field.required} placeholder={field.placeholder ?? undefined}
+                    value={typeof value === 'string' ? value : ''} onChange={onChange} />;
             }
             if (typeof field.slugFrom === 'string') {
                 return <Input {...common} type="text" className="font-mono" maxLength={Number(field.maxLength) || undefined} spellCheck={false} autoCapitalize="off"
@@ -301,32 +302,6 @@ function CheckboxList({ id, options, value, disabled, onChange }: {
                     </div>
                 </fieldset>
             ))}
-        </div>
-    );
-}
-
-/** A #rrggbb colour: a picker and the code, with a sample of the text that goes on it. Empty means none. */
-function ColorInput({ common, value, onChange }: {
-    common: { id: string; disabled: boolean; 'aria-invalid': boolean; 'aria-describedby'?: string; required?: boolean; placeholder?: string };
-    value: string;
-    onChange: (value: string) => void;
-}) {
-    const valid = isHexColor(value);
-
-    return (
-        <div className="flex items-center gap-2">
-            {/* The swatch is ours (the native one shows black when empty); the picker sits invisibly on top. */}
-            <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border border-input bg-card shadow-xs transition-[border-color,box-shadow] duration-150 ease-out-quart focus-within:border-ring/70 focus-within:ring-4 focus-within:ring-ring-glow hover:border-ring/45"
-                style={{ background: valid ? value : 'linear-gradient(to top right, transparent calc(50% - 0.75px), var(--border) 50%, transparent calc(50% + 0.75px)), var(--card)' }}>
-                <input type="color" aria-label={t('Pick a colour')} disabled={common.disabled} value={valid ? value.toLowerCase() : '#000000'}
-                    onChange={(e) => onChange(e.target.value)}
-                    className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
-            </span>
-            {/* Not cut to 7 characters: what's typed stays, and the server says what's wrong. Six hex digits get their #. */}
-            <Input {...common} type="text" maxLength={20} spellCheck={false} className="font-mono" value={value} onChange={(e) => onChange(normalizeHex(e.target.value))} />
-            {valid && (
-                <span aria-hidden="true" className="flex h-10 shrink-0 items-center rounded-lg px-3 text-sm font-medium shadow-xs" style={{ background: value, color: readableOn(value) }}>Aa</span>
-            )}
         </div>
     );
 }
