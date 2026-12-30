@@ -257,3 +257,10 @@ it('gives pages whose address takes another entry\'s slug their fields', functio
         ->toContain('<loc>'.url('/id/units/tower-id/unit-4').'</loc>')
         ->toContain('hreflang="id" href="'.url('/id/units/tower-id/unit-4').'"');
 });
+
+it('lists the languages of a page in the order they were made, however the database returns them', function () {
+    $hello = mapPost('Hello', ['id' => true, 'zh' => true])->load('entry.translations');
+    $hello->entry->setRelation('translations', $hello->entry->translations->sortByDesc('id')->values());
+
+    expect(array_keys(Seo::alternates($hello)))->toBe(['en', 'id', 'zh', 'x-default']);
+});
