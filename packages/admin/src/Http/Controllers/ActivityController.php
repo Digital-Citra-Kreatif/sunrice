@@ -186,6 +186,8 @@ final class ActivityController
             'rows' => [
                 'data' => array_map(fn (Activity $activity) => $this->describe($activity), $page->items()),
                 'total' => $page->total(),
+                'from' => $page->firstItem(),
+                'to' => $page->lastItem(),
                 'currentPage' => $page->currentPage(),
                 'lastPage' => $page->lastPage(),
                 'prevUrl' => $page->previousPageUrl(),

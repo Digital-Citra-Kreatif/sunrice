@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, MoreHorizontal, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
+import { ListFooter, NothingMatches } from '@/components/app/list-parts';
 import { PageHeader } from '@/components/app/page-header';
 import { TrashHint } from '@/components/app/trash-hint';
 import { TrashBanner, TrashTitle } from '@/components/app/trash-view';
@@ -17,7 +18,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -348,7 +348,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                             <TableRow role="row">
                                 <TableCell role="cell" data-col="empty" colSpan={columns.length + (trashed ? 3 : 2)} className="h-24 text-center text-muted-foreground">
                                     <span className="flex flex-col items-center gap-1">
-                                        {query.search || Object.keys(query.filters).length ? t('Nothing matches.') : trashed ? t('The trash is empty.') : t('No :resource yet.', { resource: resource.label.toLowerCase() })}
+                                        {query.search || Object.keys(query.filters).length ? <NothingMatches onClear={() => visit({ search: '', filters: {} })} /> : trashed ? t('The trash is empty.') : t('No :resource yet.', { resource: resource.label.toLowerCase() })}
                                         <TrashHint count={trashedCount} onShow={() => visit({ status: 'trashed' })} />
                                     </span>
                                 </TableCell>
@@ -357,26 +357,8 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                     </TableBody>
                 </Table>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t px-6 py-3 text-sm text-muted-foreground">
-                    <div className="flex items-center gap-4">
-                        <span>{rows.total === 0 ? t('No rows') : t(':from–:to of :total', { from: rows.from, to: rows.to, total: rows.total })}</span>
-                        {rows.total > perPageOptions[0]! && (
-                            <Select value={String(rows.perPage)} onValueChange={(value) => { void setPerPage(Number(value)); visit({ per_page: Number(value) }); }}>
-                                <SelectTrigger className="h-8 w-auto" aria-label={t('Rows per page')}><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {perPageOptions.map((option) => <SelectItem key={option} value={String(option)}>{t(':count per page', { count: option })}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        )}
-                    </div>
-                    {rows.lastPage > 1 && (
-                        <div className="flex items-center gap-2">
-                            <span>{t('Page :page of :pages', { page: rows.currentPage, pages: rows.lastPage })}</span>
-                            <PageLink url={rows.prevUrl} label={t('Previous page')}><ChevronLeft /></PageLink>
-                            <PageLink url={rows.nextUrl} label={t('Next page')}><ChevronRight /></PageLink>
-                        </div>
-                    )}
-                </div>
+                <ListFooter from={rows.from} to={rows.to} total={rows.total} page={rows.currentPage} pages={rows.lastPage} prevUrl={rows.prevUrl} nextUrl={rows.nextUrl}
+                    perPage={{ value: rows.perPage, options: perPageOptions, onChange: (value) => { void setPerPage(value); visit({ per_page: value }); } }} />
             </Card>
         </div>
     );
@@ -405,14 +387,4 @@ function useListLoading(base: string): boolean {
     }, [base]);
 
     return loading;
-}
-
-function PageLink({ url, label, children }: { url: string | null; label: string; children: React.ReactNode }) {
-    return url ? (
-        <Button variant="outline" size="icon" className="size-8" asChild>
-            <Link href={url} preserveScroll aria-label={label}>{children}</Link>
-        </Button>
-    ) : (
-        <Button variant="outline" size="icon" className="size-8" disabled aria-label={label}>{children}</Button>
-    );
 }

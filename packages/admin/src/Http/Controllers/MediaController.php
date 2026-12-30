@@ -80,6 +80,8 @@ final class MediaController
             'media' => [
                 'data' => array_map(fn (Media $item) => self::describe($item), $media->items()),
                 'total' => $media->total(),
+                'from' => $media->firstItem(),
+                'to' => $media->lastItem(),
                 'currentPage' => $media->currentPage(),
                 'lastPage' => $media->lastPage(),
                 'prevUrl' => $media->previousPageUrl(),

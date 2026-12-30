@@ -358,6 +358,26 @@ export const TrashTitle = m.TrashTitle as ComponentType<{ children: ReactNode }>
 /** Above a list showing the trash: its `items` ("blog posts") are deleted and show nowhere until restored, with a button back (`backLabel`, else "Back to the list"). */
 export const TrashBanner = m.TrashBanner as ComponentType<{ items: string; onBack: () => void; backLabel?: string }>;
 
+/**
+ * The foot of a list's card: "1–25 of 340", the page size when `perPage` is given, and previous and
+ * next when there's more than one page. `empty` replaces "No rows".
+ */
+export const ListFooter = m.ListFooter as ComponentType<{
+    from: number | null;
+    to: number | null;
+    total: number;
+    page: number;
+    pages: number;
+    prevUrl: string | null;
+    nextUrl: string | null;
+    perPage?: { value: number; options: number[]; onChange: (perPage: number) => void };
+    empty?: string;
+    className?: string;
+}>;
+
+/** What a list says when its search or filters leave nothing: "Nothing matches." and a **Clear filters** button. */
+export const NothingMatches = m.NothingMatches as ComponentType<{ onClear: () => void }>;
+
 /** A "For developers" disclosure (as under a field's help, Field::developerHelp()): a sentence and code with a copy button. */
 export const DeveloperHelp = m.DeveloperHelp as ComponentType<{ text?: string | null; code?: string | null; className?: string }>;
 

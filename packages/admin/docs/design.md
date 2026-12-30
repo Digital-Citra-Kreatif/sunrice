@@ -253,7 +253,7 @@ The standard is `admin:pages/Resources/Index.tsx`.
 | Bulk actions | A checkbox column with "Select all rows" and "Select :title". Buttons are outline, destructive ones `destructive`. They say what they do to the selection and ask first when they delete. |
 | Status | A `Badge` ([status colours](#colour)). |
 | Yes/no | A check mark or a dash, with a word for screen readers. |
-| Pagination | In the card's foot, `border-t px-6 py-3 text-sm text-muted-foreground`: ":from–:to of :total" and the page size at the left; "Page :page of :pages" and two 32px chevrons at the right, only with more than one page. |
+| Pagination | `ListFooter`, last in the card: ":from–:to of :total" and the page size at the left; "Page :page of :pages" and two arrows at the right, only with more than one page. Never "Newer" and "Older". |
 | Loading | `Skeleton` rows after 150ms, so a quick answer never flashes. |
 | Preferences | Columns and page size are kept per person with `useTablePreferences('table.{plugin}.{list}')` ([Preferences](preferences.md)). |
 
@@ -262,7 +262,7 @@ The standard is `admin:pages/Resources/Index.tsx`.
 | State | Says | Offers |
 | --- | --- | --- |
 | Nothing yet | "No orders yet." | The **New …** button (`size="sm"`), when it isn't clear from the header |
-| Nothing found | "Nothing matches." | **Clear filters** (`variant="outline" size="sm"`) |
+| Nothing found | `NothingMatches`: "Nothing matches." | **Clear filters**, which it has |
 | Empty trash | "The trash is empty." | |
 | Empty, but the trash isn't | The first line, then `TrashHint` | |
 
@@ -273,7 +273,7 @@ The standard is `admin:pages/Resources/Index.tsx`.
 | Part | Attributes |
 | --- | --- |
 | `Table`, `TableHeader` and `TableBody`, `TableRow`, `TableHead`, `TableCell` | `role`: `table`, `rowgroup`, `row`, `columnheader`, `cell` (the layout change would drop them) |
-| Header cells | `data-col="select"` or `"sort"`; the others are hidden |
+| Header cells | `data-col="select"` or `"sort"`; the others are hidden, and so is a header with neither |
 | The name's cell | `data-col="title"` |
 | Other cells | `data-col="field" data-label="Customer"` |
 | Checkbox, menu, trash buttons, empty row | `data-col="select"`, `"actions"`, `"trash-actions"`, `"empty"` |
@@ -533,7 +533,7 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.4.0 | `LinkAttributes`, `LinkSourcePicker` |
 | 0.7.0 | `CollapsibleCardGroup`, `cardSummary` |
 | 0.8.11 | `SearchInput` |
-| 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime` |
+| 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime`, `ListFooter`, `NothingMatches` |
 
 ## 13. Do and don't
 
@@ -564,11 +564,11 @@ Both use only the SDK, and React, Inertia and Lucide. The plugin's prefix is `sh
 // resources/js/pages/Orders/Index.tsx
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, X } from 'lucide-react';
+import { MoreHorizontal, Plus } from 'lucide-react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Badge, Button, Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, PageHeader, SearchInput,
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs, useConfirm,
+    Badge, Button, Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, ListFooter, NothingMatches, PageHeader,
+    SearchInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs, useConfirm,
 } from '@imajiner/admin-sdk/ui';
 
 type Status = 'pending' | 'paid' | 'cancelled';
@@ -655,34 +655,16 @@ export default function OrdersIndex({ orders, query, can }: Props) {
                         {orders.data.length === 0 && (
                             <TableRow role="row">
                                 <TableCell role="cell" data-col="empty" colSpan={5} className="shop:h-24 shop:text-center shop:text-muted-foreground">
-                                    <span className="shop:flex shop:flex-col shop:items-center shop:gap-2">
-                                        {filtered ? t('Nothing matches.') : t('No :resource yet.', { resource: t('Orders').toLowerCase() })}
-                                        {filtered && <Button variant="outline" size="sm" onClick={() => visit({ search: '', status: '' })}><X /> {t('Clear filters')}</Button>}
-                                    </span>
+                                    {filtered ? <NothingMatches onClear={() => visit({ search: '', status: '' })} /> : t('No :resource yet.', { resource: t('Orders').toLowerCase() })}
                                 </TableCell>
                             </TableRow>
                         )}
                     </TableBody>
                 </Table>
-                <div className="shop:flex shop:flex-wrap shop:items-center shop:justify-between shop:gap-4 shop:border-t shop:px-6 shop:py-3 shop:text-sm shop:text-muted-foreground">
-                    <span>{orders.total === 0 ? t('No rows') : t(':from–:to of :total', { from: orders.from ?? 0, to: orders.to ?? 0, total: orders.total })}</span>
-                    {orders.last_page > 1 && (
-                        <div className="shop:flex shop:items-center shop:gap-2">
-                            <span>{t('Page :page of :pages', { page: orders.current_page, pages: orders.last_page })}</span>
-                            <PageButton url={orders.prev_page_url} label={t('Previous page')}><ChevronLeft /></PageButton>
-                            <PageButton url={orders.next_page_url} label={t('Next page')}><ChevronRight /></PageButton>
-                        </div>
-                    )}
-                </div>
+                <ListFooter from={orders.from} to={orders.to} total={orders.total} page={orders.current_page} pages={orders.last_page} prevUrl={orders.prev_page_url} nextUrl={orders.next_page_url} />
             </Card>
         </div>
     );
-}
-
-function PageButton({ url, label, children }: { url: string | null; label: string; children: React.ReactNode }) {
-    return url === null
-        ? <Button variant="outline" size="icon" className="shop:size-8" disabled aria-label={label}>{children}</Button>
-        : <Button variant="outline" size="icon" className="shop:size-8" asChild><Link href={url} preserveScroll aria-label={label}>{children}</Link></Button>;
 }
 ```
 

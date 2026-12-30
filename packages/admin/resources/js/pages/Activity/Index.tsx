@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, Columns3, Trash2, X } from 'lucide-react';
+import { Columns3, Trash2, X } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { DatePicker } from '@/components/app/date-picker';
 import { MultiSelectFilter } from '@/components/app/multi-select-filter';
+import { ListFooter, NothingMatches } from '@/components/app/list-parts';
 import { PageHeader } from '@/components/app/page-header';
 import { SearchInput } from '@/components/app/search-input';
 import { useConfirm } from '@/components/resources/confirm';
@@ -12,8 +13,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminUrl } from '@/lib/admin-url';
 import { showsSourceBadge } from '@/lib/activity';
@@ -22,6 +21,7 @@ import { t } from '@/lib/i18n';
 import { queryParams } from '@/lib/query-params';
 import { toggleColumn, type TablePreferences } from '@/lib/table-preferences';
 import { useTablePreferences } from '@/lib/use-table-preferences';
+import { cn } from '@/lib/utils';
 
 interface Row {
     id: number;
@@ -75,7 +75,7 @@ interface Props {
     defaultPerPage: number;
     /** Set when the user may prune (sunrice.activity.prune): the configured days to keep. */
     prune: { keepDays: number | null } | null;
-    rows: { data: Row[]; total: number; currentPage: number; lastPage: number; prevUrl: string | null; nextUrl: string | null };
+    rows: { data: Row[]; total: number; from: number | null; to: number | null; currentPage: number; lastPage: number; prevUrl: string | null; nextUrl: string | null };
     /** The user's shown columns. */
     preferences?: TablePreferences & { key: string };
 }
@@ -130,7 +130,7 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
             {confirmDialog}
             <PageHeader
                 title={t('Activity log')}
-                actions={prune && <Button variant="outline" onClick={pruneLog}><Trash2 />{t('Prune…')}</Button>}
+                menu={prune ? [{ label: t('Prune…'), icon: <Trash2 />, destructive: true, onSelect: pruneLog }] : []}
             />
 
             <div className="flex flex-wrap items-center gap-2">
@@ -179,35 +179,37 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                 </DropdownMenu>
             </div>
 
-            <Card className="overflow-hidden py-0">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="w-44">{t('When')}</TableHead>
-                            {show('who') && <TableHead className="w-48">{t('Who')}</TableHead>}
-                            {show('what') && <TableHead>{t('What')}</TableHead>}
-                            {show('details') && <TableHead>{t('Details')}</TableHead>}
-                            {show('ip') && <TableHead className="w-36">{t('IP address')}</TableHead>}
+            <Card className="gap-0 overflow-hidden py-0">
+                <Table className="sunrice-resource-table" role="table">
+                    <TableHeader className="bg-muted/60" role="rowgroup">
+                        <TableRow className="hover:bg-transparent" role="row">
+                            <TableHead className="w-44" role="columnheader">{t('When')}</TableHead>
+                            {show('who') && <TableHead className="w-48" role="columnheader">{t('Who')}</TableHead>}
+                            {show('what') && <TableHead role="columnheader">{t('What')}</TableHead>}
+                            {show('details') && <TableHead role="columnheader">{t('Details')}</TableHead>}
+                            {show('ip') && <TableHead className="w-36" role="columnheader">{t('IP address')}</TableHead>}
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody role="rowgroup">
                         {rows.data.length === 0 && (
-                            <TableRow><TableCell colSpan={1 + shown.length} className="py-12 text-center text-muted-foreground">{filtered ? t('Nothing recorded that matches.') : t('Nothing recorded yet.')}</TableCell></TableRow>
+                            <TableRow role="row"><TableCell role="cell" data-col="empty" colSpan={1 + shown.length} className="h-24 text-center text-muted-foreground">
+                                {filtered ? <NothingMatches onClear={() => visit({ search: '', source: [], type: [], action: [], user: [], from: null, to: null, ip: null, subject: null })} /> : t('Nothing recorded yet.')}
+                            </TableCell></TableRow>
                         )}
                         {rows.data.map((row, i) => (
-                            <TableRow key={row.id} className="sunrice-row-in" style={{ '--i': i } as React.CSSProperties}>
-                                <TableCell className="align-top whitespace-nowrap text-muted-foreground">{formatDateTime(row.at)}</TableCell>
-                                {show('who') && <TableCell className="align-top">
+                            <TableRow key={row.id} role="row" className="sunrice-row-in" style={{ '--i': i } as React.CSSProperties}>
+                                <TableCell role="cell" data-col={show('what') ? 'field' : 'title'} data-label={t('When')} className="align-top whitespace-nowrap text-muted-foreground">{formatDateTime(row.at)}</TableCell>
+                                {show('who') && <TableCell role="cell" data-col="field" data-label={t('Who')} className="align-top"><div>
                                     {row.userId ? (
-                                        <button type="button" className="text-left hover:underline" onClick={() => visit({ user: [row.userId as string] })}>{row.user}</button>
+                                        <button type="button" className="text-left underline-offset-4 hover:underline" onClick={() => visit({ user: [row.userId as string] })}>{row.user}</button>
                                     ) : <span>{row.user ?? (row.source === 'system' ? t('System') : t('Someone not signed in'))}</span>}
                                     {row.impersonator !== null && <div className="text-xs text-muted-foreground">{t('Impersonated by :name', { name: row.impersonator })}</div>}
-                                    <div className="mt-0.5 flex flex-wrap gap-1">
+                                    <div className="mt-0.5 flex flex-wrap gap-1 max-lg:justify-end">
                                         {showsSourceBadge(row) && <Badge variant={row.source === 'security' ? 'warning' : 'secondary'}>{sourceLabel(row.source)}{row.via && (row.source === 'ai' || !row.panel) ? ` · ${row.via}` : ''}</Badge>}
                                         {row.panel && <Badge variant="secondary">{row.panel}</Badge>}
                                     </div>
-                                </TableCell>}
-                                {show('what') && <TableCell className="align-top">
+                                </div></TableCell>}
+                                {show('what') && <TableCell role="cell" data-col="title" className="align-top">
                                     <span className="font-medium">{row.actionLabel}</span>{' '}
                                     {!row.self && (
                                         <>
@@ -216,39 +218,24 @@ export default function ActivityIndex({ query, types, actions, people = [], sour
                                         </>
                                     )}
                                 </TableCell>}
-                                {show('details') && <TableCell className="align-top text-sm text-muted-foreground">
+                                {show('details') && <TableCell role="cell" data-col="field" data-label={t('Details')} className={cn('align-top text-sm text-muted-foreground', row.changed.length === 0 && !row.note && 'max-lg:hidden!')}><div>
                                     {row.changed.length > 0 && <span>{row.changed.join(', ')}</span>}
                                     {row.note && <span>{row.changed.length > 0 ? ' · ' : ''}{row.note}</span>}
-                                </TableCell>}
-                                {show('ip') && <TableCell className="align-top font-mono text-xs whitespace-nowrap text-muted-foreground">
+                                </div></TableCell>}
+                                {show('ip') && <TableCell role="cell" data-col="field" data-label={t('IP address')} className="align-top text-xs whitespace-nowrap text-muted-foreground"><div className="font-mono">
                                     {row.ip && (query.ip === row.ip ? <span>{row.ip}</span> : (
                                         <button type="button" className="hover:text-foreground hover:underline" title={t('Show only what came from :ip', { ip: row.ip })}
                                             onClick={() => visit({ ip: row.ip })}>{row.ip}</button>
                                     ))}
-                                </TableCell>}
+                                    {!row.ip && '—'}
+                                </div></TableCell>}
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
+                <ListFooter from={rows.from} to={rows.to} total={rows.total} page={rows.currentPage} pages={rows.lastPage} prevUrl={rows.prevUrl} nextUrl={rows.nextUrl}
+                    perPage={{ value: query.perPage, options: perPageOptions, onChange: (perPage) => visit({ perPage }) }} />
             </Card>
-
-            {rows.total > (perPageOptions[0] ?? 25) && (
-                <div className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted-foreground">
-                    <Select value={String(query.perPage)} onValueChange={(value) => visit({ perPage: Number(value) })}>
-                        <SelectTrigger aria-label={t('Rows per page')} className="h-8 w-auto"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            {perPageOptions.map((n) => <SelectItem key={n} value={String(n)}>{t(':count per page', { count: n })}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                    <span>{t('Page :page of :pages · :count lines', { page: rows.currentPage, pages: rows.lastPage, count: rows.total })}</span>
-                    <Button variant="outline" size="icon" className="size-8" disabled={!rows.prevUrl} asChild={!!rows.prevUrl} aria-label={t('Previous page')}>
-                        {rows.prevUrl ? <Link href={rows.prevUrl} preserveScroll><ChevronLeft /></Link> : <ChevronLeft />}
-                    </Button>
-                    <Button variant="outline" size="icon" className="size-8" disabled={!rows.nextUrl} asChild={!!rows.nextUrl} aria-label={t('Next page')}>
-                        {rows.nextUrl ? <Link href={rows.nextUrl} preserveScroll><ChevronRight /></Link> : <ChevronRight />}
-                    </Button>
-                </div>
-            )}
         </div>
     );
 }

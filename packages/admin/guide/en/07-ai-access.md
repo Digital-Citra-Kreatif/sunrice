@@ -42,7 +42,7 @@ Assistants that run on your computer with a terminal (Claude Code, Cursor) can u
 
 ## Revoking a token
 
-The list shows each token, whether it's read-only, when it was **Last used** and when it **Expires**. Click **Revoke** next to a token to stop it at once; assistants using it stop working. Create a new one if you still need it.
+The list shows each token, whether it's read-only, when it was **Last used** and when it **Expires**. Choose **Revoke** in a token's **⋯** menu to stop it at once; assistants using it stop working. Create a new one if you still need it.
 
 Tokens also stop working when:
 
