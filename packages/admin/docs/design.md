@@ -243,7 +243,7 @@ The standard is `admin:pages/Resources/Index.tsx`.
 | Part | Rule |
 | --- | --- |
 | Search | `SearchInput`, never an `Input` of your own. Say what it searches when that isn't obvious ("Search titles, slugs or #id"). |
-| Filters | `Select` with "Status: all" as its first item, so the closed box still says what it filters. Its trigger has an `aria-label`. More than two besides the status: those in one **Filters** popover (`cms:pages/Entries/Index.tsx`). Changing one goes back to page 1. |
+| Filters | `Select` with "Status: all" as its first item, so the closed box still says what it filters. Its trigger has an `aria-label`, and is as wide as its words (`w-auto min-w-40 max-w-full`), not a fixed width that cuts them off. More than two besides the status: those in one **Filters** popover (`cms:pages/Entries/Index.tsx`). Changing one goes back to page 1. |
 | Table | `Card className="gap-0 overflow-hidden py-0"` around `Table`; header row `bg-muted/60`. |
 | First column | The record's name, linked to its page: `font-medium underline-offset-4 hover:underline`. Always shown. The whole row is not a link. |
 | Other columns | At most six shown at first; the rest off, in **Columns**. Text left; money and quantities right. |
