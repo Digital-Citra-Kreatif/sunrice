@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { globSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { openersOf, returnFocus } from '../../packages/admin/resources/js/lib/return-focus.ts';
 import { loadAdminModule, render } from './support/render.ts';
@@ -41,6 +43,29 @@ test('a popover takes the room there is and scrolls, unless it may leave the scr
     const { PopoverContent } = await loadAdminModule<any>('components/ui/popover.tsx');
     assert.match(contentClasses(PopoverContent, {}, 'popover-content'), /max-h-\(--radix-popover-content-available-height\) overflow-y-auto/);
     assert.doesNotMatch(contentClasses(PopoverContent, { avoidCollisions: false }, 'popover-content'), /max-h-|overflow-y-auto/);
+});
+
+test('a dialog or sheet with something typed in it doesn\'t close by itself: it asks', async () => {
+    for (const [file, name, slot] of [['dialog', 'Dialog', 'dialog'], ['alert-dialog', 'AlertDialog', 'alert-dialog'], ['sheet', 'Sheet', 'sheet']] as const) {
+        const component = (await loadAdminModule<any>(`components/ui/${file}.tsx`))[name];
+        const closed: string[] = [];
+        for (const dirty of [undefined, true]) {
+            const root = contentProps(component, { open: true, dirty, onOpenChange: () => closed.push(String(dirty)) }, slot);
+            assert.equal('dirty' in root, false);
+            root.onOpenChange(false);
+        }
+        assert.deepEqual(closed, ['undefined'], name);
+    }
+});
+
+test('Cancel in a dialog goes through the dialog, which asks', () => {
+    const root = fileURLToPath(new URL('../../packages/', import.meta.url));
+    for (const file of globSync('{admin,cms}/resources/js/**/*.tsx', { cwd: root })) {
+        const code = readFileSync(root + file, 'utf8');
+        // Not the edit lock: it has no fields and can't be closed, and its Cancel goes a step back.
+        if (!code.includes('<DialogContent') || file.endsWith('edit-lock.tsx')) continue;
+        assert.doesNotMatch(code, /<Button[^\n]*onClick[^\n]*>\{t\('Cancel'\)\}/, `${file}: put it in a DialogClose`);
+    }
 });
 
 /* A page of plain objects: just what return-focus asks of the DOM. */

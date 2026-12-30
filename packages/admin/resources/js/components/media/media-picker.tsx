@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Check, ChevronLeft, Folder, ImagePlus, LoaderCircle, Search, Upload as UploadIcon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { adminUrl } from '@/lib/admin-url';
 import { fetchJson, RequestError, withQuery } from '@/lib/fetch-json';
@@ -258,7 +258,7 @@ function PickerDialog({ multiple, remaining, types, exclude, onClose, onPick }: 
                 </div>
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
+                    <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
                     <Button type="button" disabled={selected.length === 0} onClick={() => onPick(selected)}>
                         {multiple && selected.length > 1 ? t('Choose :count', { count: selected.length }) : t('Choose')}
                     </Button>

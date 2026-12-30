@@ -17,7 +17,7 @@ import { useConfirm } from '@/components/resources/confirm';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -352,7 +352,7 @@ function FolderDialog({ state, parentId, onClose }: { state: { folder: FolderInf
     };
 
     return (
-        <Dialog open={state !== null} onOpenChange={(open) => !open && onClose()}>
+        <Dialog open={state !== null} dirty={name !== (state?.folder?.name ?? '') && !processing} onOpenChange={(open) => !open && onClose()}>
             <DialogContent>
                 <form onSubmit={submit} className="grid gap-4">
                     <DialogHeader><DialogTitle>{state?.folder ? t('Rename folder') : t('New folder')}</DialogTitle></DialogHeader>
@@ -362,7 +362,7 @@ function FolderDialog({ state, parentId, onClose }: { state: { folder: FolderInf
                         <InputError message={error} />
                     </div>
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
+                        <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
                         <Button type="submit" disabled={processing}>{state?.folder ? t('Rename') : t('Create')}</Button>
                     </DialogFooter>
                 </form>
@@ -374,8 +374,9 @@ function FolderDialog({ state, parentId, onClose }: { state: { folder: FolderInf
 /** Pick the folder to move the selected files to. */
 function MoveDialog({ open, tree, onClose, onMove }: { open: boolean; tree: TreeFolder[]; onClose: () => void; onMove: (folderId: number | null) => void }) {
     const [target, setTarget] = React.useState(TOP);
+    React.useEffect(() => { if (open) setTarget(TOP); }, [open]);
     return (
-        <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
+        <Dialog open={open} dirty={target !== TOP} onOpenChange={(value) => !value && onClose()}>
             <DialogContent>
                 <DialogHeader><DialogTitle>{t('Move to folder')}</DialogTitle></DialogHeader>
                 <Select value={target} onValueChange={setTarget}>
@@ -386,7 +387,7 @@ function MoveDialog({ open, tree, onClose, onMove }: { open: boolean; tree: Tree
                     </SelectContent>
                 </Select>
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
+                    <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
                     <Button type="button" onClick={() => onMove(target === TOP ? null : Number(target))}>{t('Move')}</Button>
                 </DialogFooter>
             </DialogContent>
