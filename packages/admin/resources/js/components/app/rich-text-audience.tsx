@@ -5,7 +5,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { Lock, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { t } from '@/lib/i18n';
@@ -243,6 +243,7 @@ export function AudienceDialog({ editor, roles: offered, open, onClose }: {
     // The tokens that choose roles need at least one; the others save none.
     const invalid = needsRoles && chosen.length === 0;
     const applied = needsRoles ? chosen : [];
+    const dirty = target.mode !== 'blocked' && (audience !== (target.mode === 'edit' ? target.audience : 'members') || [...chosen].sort().join('\n') !== [...held].sort().join('\n'));
 
     const apply = () => {
         if (target.mode === 'blocked' || !validAudience(audience, applied)) return;
@@ -262,7 +263,7 @@ export function AudienceDialog({ editor, roles: offered, open, onClose }: {
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next: boolean) => !next && onClose()}>
+        <Dialog open={open} dirty={dirty} onOpenChange={(next: boolean) => !next && onClose()}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('Audience')}</DialogTitle>
@@ -310,7 +311,7 @@ export function AudienceDialog({ editor, roles: offered, open, onClose }: {
                 )}
                 <DialogFooter>
                     {target.mode === 'edit' && <Button type="button" variant="outline" onClick={remove}>{t('Remove audience')}</Button>}
-                    <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
+                    <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
                     {target.mode !== 'blocked' && (
                         <Button type="button" disabled={invalid} onClick={apply}>{target.mode === 'edit' ? t('Apply') : t('Wrap')}</Button>
                     )}

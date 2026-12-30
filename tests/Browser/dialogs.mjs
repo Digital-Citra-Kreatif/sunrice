@@ -2,7 +2,8 @@
 /*
  * Checks the shared dialogs of the workbench app in a real Chromium: none is
  * taller than the screen, everything in it can be reached by touch, wheel and
- * keyboard, and the focus goes back to what opened it. Run by hand like
+ * keyboard, the focus goes back to what opened it, and what was filled in
+ * isn't thrown away without asking. Run by hand like
  * smoke.mjs, with the same variables (SMOKE_SCREENSHOTS for screenshots).
  */
 import assert from 'node:assert/strict';
@@ -102,10 +103,21 @@ async function check(page, { width, height, touch, shot }) {
     await onScreen(calendar, 'The calendar');
     await shot('dialog-date');
     await press(calendar.locator('button:not([disabled])', { hasText: /^15$/ }).first());
-    await page.keyboard.press('Escape'); // the calendar, if choosing a day left it open
+    await page.waitForTimeout(400);
+    if (await calendar.isVisible()) await page.keyboard.press('Escape');
+    await calendar.waitFor({ state: 'detached' });
     if (await dialog.isVisible()) {
         await shot('dialog-end');
+        // With something filled in, nothing is thrown away without asking.
+        const question = page.getByRole('alertdialog', { name: 'Discard what you typed?' });
+        await page.keyboard.press('Escape');
+        await onScreen(question, 'The question');
+        await shot('dialog-discard');
+        await press(question.getByRole('button', { name: 'Keep editing' }));
+        await question.waitFor({ state: 'detached' });
+        assert.match(await dialog.getByRole('combobox').first().innerText(), /Bandung/);
         await press(dialog.getByRole('button', { name: 'Cancel' }));
+        await press(question.getByRole('button', { name: 'Discard' }));
     }
     await dialog.waitFor({ state: 'detached' });
     await focused(rowMenu, 'The row\'s menu button, after touch');

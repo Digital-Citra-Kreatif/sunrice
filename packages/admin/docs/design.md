@@ -358,10 +358,24 @@ One toast per action. Never a toast for something the person can see happened, s
 ### Dialogs with fields
 
 - The focus starts in the first field. In a plain question it starts on **Cancel** ([Confirming](#confirming)).
-- When something has been typed, Esc or a click outside asks before throwing it away; without anything typed, the dialog just closes. **Cancel** is a choice, so it doesn't ask.
+- When something has been typed or changed, Esc, a click outside, the × and **Cancel** ask before throwing it away: "Discard what you typed?", with **Keep editing** and **Discard**. Without anything typed, the dialog just closes. A search, or choosing a file from the library, isn't typed work.
 - After a refused save the dialog stays open, with the errors under their fields and everything typed still there.
 
-In React, `onEscapeKeyDown` and `onInteractOutside` on `DialogContent` get the event: `preventDefault()` it and ask ("Discard what you typed?", **Discard**).
+Resource [actions with fields](resources.md#actions) have this built in. In React, tell the `Dialog` with `dirty` and put **Cancel** in a `DialogClose`; the panel asks (since 0.8.32):
+
+```tsx
+<Dialog open={open} onOpenChange={setOpen} dirty={note !== ''}>
+    <DialogContent>
+        …
+        <DialogFooter>
+            <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
+            <Button type="submit">{t('Send')}</Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>
+```
+
+Closing it yourself, such as after saving, doesn't ask. Empty the fields when it closes, so it opens empty the next time.
 
 ### Confirming
 
@@ -534,6 +548,7 @@ An add-on to another plugin has no group of its own: its screens stand in that p
 | 0.7.0 | `CollapsibleCardGroup`, `cardSummary` |
 | 0.8.11 | `SearchInput` |
 | 0.8.31 | `useConfirm`, `formatDate`, `formatDateTime`, `formatTime`, `ListFooter`, `NothingMatches` |
+| 0.8.32 | `DialogClose`, `dirty` on `Dialog` |
 
 ## 13. Do and don't
 
@@ -874,7 +889,7 @@ Severity: **blocks** = someone can't do their work, or loses it; **inconsistent*
 | FEED-06 | Are controls a person can't use left out, and refused by the server? | Sign in with fewer permissions | blocks |
 | FEED-07 | Do slow parts show a skeleton or progress, not a blank? | Use, throttled | inconsistent |
 | FEED-08 | Are notices in the standard box, amber for warnings? | Look | polish |
-| FEED-09 | Does a dialog with typed text ask before Esc or a click outside throws it away? | Type, then press Esc | blocks |
+| FEED-09 | Does a dialog with typed text ask before Esc, a click outside or **Cancel** throws it away? | Type, then press Esc | blocks |
 | FEED-10 | Does the focus start in the first field of a dialog with fields, and on **Cancel** in a plain question? | Use | inconsistent |
 | FEED-11 | Does a notice about a technical problem say what it means for customers, with the command behind **For developers**? | Look | inconsistent |
 

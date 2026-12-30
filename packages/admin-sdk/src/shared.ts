@@ -34,7 +34,7 @@ export const SHARED_MODULES = {
     '@imajiner/admin-sdk/ui': [
         'Badge', 'Button', 'Card', 'CardContent', 'CardDescription', 'CardFooter', 'CardHeader', 'CardTitle', 'cardSummary', 'Checkbox', 'CodeEditor', 'CollapsibleCard', 'CollapsibleCardGroup',
         'Command', 'CommandEmpty', 'CommandGroup', 'CommandInput', 'CommandItem', 'CommandList', 'CommandSeparator', 'DatePicker', 'DeveloperHelp',
-        'Dialog', 'DialogContent', 'DialogDescription', 'DialogFooter', 'DialogHeader', 'DialogTitle', 'DialogTrigger',
+        'Dialog', 'DialogClose', 'DialogContent', 'DialogDescription', 'DialogFooter', 'DialogHeader', 'DialogTitle', 'DialogTrigger',
         'DropdownMenu', 'DropdownMenuCheckboxItem', 'DropdownMenuContent', 'DropdownMenuItem', 'DropdownMenuLabel', 'DropdownMenuSeparator', 'DropdownMenuTrigger',
         'formatDate', 'formatDateTime', 'FormSections', 'formatTime', 'Input', 'KeptEditsNotice', 'Label', 'LanguageTabs', 'LinkAttributes', 'LinkSourcePicker', 'ListFooter', 'MediaPickerInput', 'moveItem', 'NothingMatches', 'PageHeader', 'Popover', 'PopoverAnchor', 'PopoverContent', 'PopoverTrigger', 'registerCommandSource', 'RichTextEditor', 'SearchInput',
         'Select', 'SelectContent', 'SelectItem', 'SelectTrigger', 'SelectValue', 'Separator', 'SettingsLayout', 'SettingsNav', 'Skeleton', 'SortableHandle', 'SortableList', 'Switch',

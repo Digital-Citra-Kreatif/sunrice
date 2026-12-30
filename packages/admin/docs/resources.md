@@ -322,7 +322,7 @@ Edit and delete are built in. Add your own, per row or for the selected rows:
 
 A row action can open an address instead of running anything: `Action::make('invoice')->url(fn (Order $order) => route('invoices.pdf', $order), newTab: true)` (or a fixed string). It's a link in the row's menu; only `http(s)` and relative addresses are offered, and bulk actions can't have one.
 
-An action can ask for something in its dialog with `->form(Field ...)`: the fields (a `Select`, a `TextInput` …) are shown under the question, validated with their rules, and given to the handler as its second argument. The dialog stays open, showing the errors, until the action is accepted:
+An action can ask for something in its dialog with `->form(Field ...)`: the fields (a `Select`, a `TextInput` …) are shown under the question, validated with their rules, and given to the handler as its second argument. The dialog stays open, showing the errors, until the action is accepted, and asks before it closes with something filled in:
 
 ```php
 Action::make('reject')->ability('update')

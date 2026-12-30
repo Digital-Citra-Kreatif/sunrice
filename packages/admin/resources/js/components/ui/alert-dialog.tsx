@@ -2,15 +2,22 @@
 
 import * as React from "react"
 import { useReturnFocus } from "@/hooks/use-return-focus"
+import { askBeforeClosing } from "@/lib/leave-confirm"
 import { cn } from "@/lib/utils"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 
+/**
+ * `dirty`: something was typed or changed in it. Esc, a click outside, the ×
+ * and a `AlertDialogCancel` then ask before it closes. It needs `open` and `onOpenChange`.
+ */
 function AlertDialog({
+  dirty = false,
+  onOpenChange,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+}: React.ComponentProps<typeof AlertDialogPrimitive.Root> & { dirty?: boolean }) {
+  return <AlertDialogPrimitive.Root data-slot="alert-dialog" onOpenChange={askBeforeClosing(dirty, onOpenChange)} {...props} />
 }
 
 function AlertDialogTrigger({

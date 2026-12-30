@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -166,7 +166,7 @@ export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
                 </Table>
             </Card>
 
-            <Dialog open={creating} onOpenChange={setCreating}>
+            <Dialog open={creating} dirty={form.isDirty && !form.processing} onOpenChange={(open) => { setCreating(open); if (!open) { form.reset(); form.clearErrors(); } }}>
                 <DialogContent>
                     <form onSubmit={submit} className="grid gap-4">
                         <DialogHeader>
@@ -207,7 +207,7 @@ export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
                             </Select>
                         </div>
                         <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setCreating(false)}>{t('Cancel')}</Button>
+                            <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
                             <Button type="submit" disabled={form.processing}>{t('Create token')}</Button>
                         </DialogFooter>
                     </form>

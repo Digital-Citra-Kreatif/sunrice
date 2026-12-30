@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useReturnFocus } from "@/hooks/use-return-focus"
+import { askBeforeClosing } from "@/lib/leave-confirm"
 import { cn } from "@/lib/utils"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -9,10 +10,16 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 
+/**
+ * `dirty`: something was typed or changed in it. Esc, a click outside, the ×
+ * and a `DialogClose` then ask before it closes. It needs `open` and `onOpenChange`.
+ */
 function Dialog({
+  dirty = false,
+  onOpenChange,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+}: React.ComponentProps<typeof DialogPrimitive.Root> & { dirty?: boolean }) {
+  return <DialogPrimitive.Root data-slot="dialog" onOpenChange={askBeforeClosing(dirty, onOpenChange)} {...props} />
 }
 
 function DialogTrigger({

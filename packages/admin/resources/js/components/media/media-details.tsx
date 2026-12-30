@@ -31,16 +31,18 @@ interface Props {
 
 /** A file's preview, details and actions, in a side sheet. */
 export function MediaDetails({ item, can, accept, locales = [], mainLocale = null, onClose, onCloseAutoFocus }: Props & { onCloseAutoFocus: (event: Event) => void }) {
+    const [dirty, setDirty] = React.useState(false);
+
     return (
-        <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
+        <Sheet open={item !== null} dirty={dirty} onOpenChange={(open) => !open && onClose()}>
             <SheetContent className="w-full overflow-y-auto sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
-                {item && <Details key={item.id} item={item} can={can} accept={accept} locales={locales} mainLocale={mainLocale} onClose={onClose} />}
+                {item && <Details key={item.id} item={item} can={can} accept={accept} locales={locales} mainLocale={mainLocale} onClose={onClose} onDirty={setDirty} />}
             </SheetContent>
         </Sheet>
     );
 }
 
-function Details({ item, can, accept, locales = [], mainLocale = null, onClose }: Props & { item: MediaItem }) {
+function Details({ item, can, accept, locales = [], mainLocale = null, onClose, onDirty }: Props & { item: MediaItem; onDirty: (dirty: boolean) => void }) {
     const main = mainLocale?.code ?? '';
     const [language, setLanguage] = React.useState(main);
     const [confirm, confirmDialog] = useConfirm();
@@ -49,6 +51,8 @@ function Details({ item, can, accept, locales = [], mainLocale = null, onClose }
         title: item.title ?? '', alt: item.alt ?? '', caption: item.caption ?? '',
         translations: Object.fromEntries(locales.map(({ code }) => [code, { alt: item.translations?.[code]?.alt ?? '', caption: item.translations?.[code]?.caption ?? '' }])),
     });
+    const dirty = form.isDirty && !form.processing;
+    React.useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
     const setTranslation = (code: string, key: 'alt' | 'caption', value: string) =>
         form.setData('translations', { ...form.data.translations, [code]: { alt: '', caption: '', ...form.data.translations[code], [key]: value } });
     const url = adminUrl(`media/${item.id}`);

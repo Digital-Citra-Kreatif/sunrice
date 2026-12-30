@@ -2,13 +2,22 @@
 
 import * as React from "react"
 import { useReturnFocus } from "@/hooks/use-return-focus"
+import { askBeforeClosing } from "@/lib/leave-confirm"
 import { cn } from "@/lib/utils"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive, Direction } from "radix-ui"
 import { t } from "@/lib/i18n"
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+/**
+ * `dirty`: something was typed or changed in it. Esc, a click outside, the ×
+ * and a `SheetClose` then ask before it closes. It needs `open` and `onOpenChange`.
+ */
+function Sheet({
+  dirty = false,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Root> & { dirty?: boolean }) {
+  return <SheetPrimitive.Root data-slot="sheet" onOpenChange={askBeforeClosing(dirty, onOpenChange)} {...props} />
 }
 
 function SheetTrigger({

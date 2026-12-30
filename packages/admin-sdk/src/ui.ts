@@ -104,7 +104,21 @@ export const DatePicker = m.DatePicker as ComponentType<{
     placeholder?: string;
     className?: string;
 }>;
+
+/**
+ * A dialog. One with fields says when something was typed or changed in it,
+ * with `dirty`, and has its Cancel in a DialogClose: Esc, a click outside,
+ * the × and Cancel then ask "Discard what you typed?" before it closes.
+ *
+ *     <Dialog open={open} onOpenChange={setOpen} dirty={form.isDirty}>
+ *         …
+ *         <DialogClose asChild><Button variant="outline">{t('Cancel')}</Button></DialogClose>
+ *
+ * `dirty` needs `open` and `onOpenChange`. Closing it yourself, such as
+ * after saving, doesn't ask.
+ */
 export const Dialog = m.Dialog as AnyComponent;
+export const DialogClose = m.DialogClose as AnyComponent;
 export const DialogContent = m.DialogContent as AnyComponent;
 export const DialogDescription = m.DialogDescription as AnyComponent;
 export const DialogFooter = m.DialogFooter as AnyComponent;

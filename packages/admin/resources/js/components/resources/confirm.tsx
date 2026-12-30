@@ -22,6 +22,8 @@ interface Prompt {
     label: string;
     destructive: boolean;
     fields: FieldInfo[];
+    /** What the fields start with. */
+    initial: Record<string, FieldValue>;
 }
 
 export interface ConfirmOptions {
@@ -52,11 +54,19 @@ export function forTargets(fields: FieldInfo[], keys: (string | number)[]): Fiel
         : field));
 }
 
+/** Nothing, an empty text and a switch that is off are the same: nothing was filled in. */
+function sameValue(a: FieldValue | undefined, b: FieldValue | undefined): boolean {
+    const filled = (value: FieldValue | undefined) => JSON.stringify(value === undefined || value === '' || value === false ? null : value);
+
+    return filled(a) === filled(b);
+}
+
 /**
  * A confirm() that looks like the admin: `const [confirm, dialog] = useConfirm()`,
  * then confirm(question, run, { label, destructive }) and render `dialog`.
  * With fields, the dialog asks for them and gives their values to `run`;
- * it stays open while `run` resolves to false, showing the page's errors.
+ * it stays open while `run` resolves to false, showing the page's errors,
+ * and asks before it closes with something filled in.
  * Shared with plugins as `useConfirm` in @imajiner/admin-sdk/ui, without the fields.
  */
 export function useConfirm(): [(question: string | null, run: ConfirmRun, options: ConfirmOptions) => void, React.ReactNode] {
@@ -71,10 +81,11 @@ export function useConfirm(): [(question: string | null, run: ConfirmRun, option
         if (question === null && fields.length === 0) {
             void run({});
         } else {
-            const next = { question: question ?? '', label: label.replace(/…$/, ''), destructive, fields };
+            const initial = Object.fromEntries(fields.map((field) => [field.name, (field.default as FieldValue | undefined) ?? null]));
+            const next = { question: question ?? '', label: label.replace(/…$/, ''), destructive, fields, initial };
             active.current = { prompt: next, run, busy: false };
             setPrompt(next);
-            setValues(Object.fromEntries(fields.map((field) => [field.name, (field.default as FieldValue | undefined) ?? null])));
+            setValues(initial);
             setBusy(false);
             setOpen(true);
         }
@@ -107,8 +118,9 @@ export function useConfirm(): [(question: string | null, run: ConfirmRun, option
         }
     };
 
+    const dirty = prompt !== null && !busy && prompt.fields.some(({ name }) => !sameValue(values[name], prompt.initial[name]));
     const dialog = (
-        <AlertDialog open={open} onOpenChange={(nextOpen) => {
+        <AlertDialog open={open} dirty={dirty} onOpenChange={(nextOpen) => {
             const request = active.current;
             if (!nextOpen && request && request.prompt === prompt && !request.busy) close();
         }}>

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { MediaPickerInput } from '@/components/media/media-picker';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { adminUrl } from '@/lib/admin-url';
@@ -773,7 +773,7 @@ function ImageDialog({ editor, open, onClose }: { editor: Editor; open: boolean;
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next: boolean) => !next && onClose()}>
+        <Dialog open={open} dirty={id !== null} onOpenChange={(next: boolean) => !next && onClose()}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('Image')}</DialogTitle>
@@ -783,7 +783,7 @@ function ImageDialog({ editor, open, onClose }: { editor: Editor; open: boolean;
                     onChange={(value) => setId(typeof value === 'number' ? value : null)} />
                 {error && <p className="text-sm text-destructive">{error}</p>}
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>
+                    <DialogClose asChild><Button type="button" variant="outline">{t('Cancel')}</Button></DialogClose>
                     <Button type="button" disabled={id === null} onClick={() => void insert()}>{t('Insert')}</Button>
                 </DialogFooter>
             </DialogContent>
