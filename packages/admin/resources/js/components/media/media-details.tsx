@@ -15,7 +15,8 @@ import { copyText } from '@/lib/clipboard';
 import { fetchJson } from '@/lib/fetch-json';
 import { formatBytes, mediaKind } from './format';
 import type { MediaItem, MediaUsageInfo } from './types';
-import { panelLocale, t } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 
 interface Props {
     item: MediaItem | null;
@@ -63,7 +64,7 @@ function Details({ item, can, accept, locales = [], mainLocale = null, onClose }
     const trash = () => {
         const go = () => router.delete(url, { preserveScroll: true, onSuccess: onClose });
         if (usages.length > 0) {
-            confirm(`${t('Move :name to the trash?', { name: item.filename })}${usedBy} ${t('You can restore it.')}`, go, true);
+            confirm(`${t('Move :name to the trash?', { name: item.filename })}${usedBy} ${t('You can restore it.')}`, go, { label: t('Move to trash'), destructive: true });
         } else {
             go();
         }
@@ -110,7 +111,7 @@ function Details({ item, can, accept, locales = [], mainLocale = null, onClose }
                     <dt className="text-muted-foreground">{t('Type')}</dt><dd className="truncate">{item.mimeType}</dd>
                     <dt className="text-muted-foreground">{t('Size')}</dt><dd>{formatBytes(item.size)}</dd>
                     {item.width && item.height && (<><dt className="text-muted-foreground">{t('Dimensions')}</dt><dd>{item.width} × {item.height}</dd></>)}
-                    {item.createdAt && (<><dt className="text-muted-foreground">{t('Uploaded')}</dt><dd>{new Date(item.createdAt).toLocaleString(panelLocale())}</dd></>)}
+                    {item.createdAt && (<><dt className="text-muted-foreground">{t('Uploaded')}</dt><dd>{formatDateTime(item.createdAt)}</dd></>)}
                 </dl>
 
                 {usages.length > 0 && (
@@ -195,7 +196,7 @@ function Details({ item, can, accept, locales = [], mainLocale = null, onClose }
                 ) : item.trashed && can.delete ? (
                     <div className="flex justify-between gap-2">
                         <Button type="button" variant="outline" onClick={() => router.post(`${url}/restore`, {}, { preserveScroll: true, onSuccess: onClose })}><RotateCcw />{t('Restore')}</Button>
-                        <Button type="button" variant="destructive" onClick={() => confirm(`${t('Permanently delete :name?', { name: item.filename })}${usedBy} ${item.deleteWarning ?? (usages.length > 0 ? t('Pages using it will show a broken link.') : t('Nothing uses it. This can\'t be undone.'))}`, () => router.delete(`${url}/force`, { data: { force: usages.length > 0 }, preserveScroll: true, onSuccess: onClose }), true, [], t('Permanently delete'))}>
+                        <Button type="button" variant="destructive" onClick={() => confirm(`${t('Permanently delete :name?', { name: item.filename })}${usedBy} ${item.deleteWarning ?? (usages.length > 0 ? t('Pages using it will show a broken link.') : t('Nothing uses it. This can\'t be undone.'))}`, () => router.delete(`${url}/force`, { data: { force: usages.length > 0 }, preserveScroll: true, onSuccess: onClose }), { label: t('Permanently delete'), destructive: true })}>
                             <Trash2 />{t('Permanently delete')}
                         </Button>
                     </div>

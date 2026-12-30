@@ -6,9 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { cn } from '@/lib/utils';
 import { useConfirm } from './confirm';
 import type { InfoBlock, InfoCard } from './types';
-import { panelLocale, t } from '@/lib/i18n';
-
-export const formatDateTime = (iso: string | null): string => (iso ? new Date(iso).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 
 const tones: Record<string, string> = {
     info: 'border-border bg-muted/40',
@@ -86,7 +85,7 @@ export function InfoCards({ cards, className }: { cards: InfoCard[]; className?:
     const press = (button: InfoCard['buttons'][number]) =>
         confirm(button.confirm, () => {
             router.post(button.url, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
-        });
+        }, { label: button.label });
 
     return (
         <div className={cn('flex flex-col gap-6', className)}>

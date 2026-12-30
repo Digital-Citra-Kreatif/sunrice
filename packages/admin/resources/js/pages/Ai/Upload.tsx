@@ -10,7 +10,8 @@ import { useUploads } from '@/components/media/use-uploads';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { adminUrl } from '@/lib/admin-url';
-import { panelLocale, t } from '@/lib/i18n';
+import { formatTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -31,7 +32,7 @@ export default function AiUpload({ batch, agent, expired, expiresAt, folder, fil
     const [dragging, setDragging] = React.useState(false);
     const fileInput = React.useRef<HTMLInputElement>(null);
     const busy = uploads.some((u) => u.status === 'waiting' || u.status === 'uploading');
-    const until = new Date(expiresAt).toLocaleTimeString(panelLocale(), { hour: '2-digit', minute: '2-digit' });
+    const until = formatTime(expiresAt);
 
     const drop = (event: React.DragEvent) => {
         event.preventDefault();

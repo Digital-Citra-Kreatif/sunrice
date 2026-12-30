@@ -4,10 +4,9 @@ import { ArrowRight, CalendarClock, Check, ChevronDown, Copy, ExternalLink, Eye,
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Badge, Button, Card, CardContent, CollapsibleCard, DatePicker, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, KeptEditsNotice, Label, LanguageTabs, PageHeader,
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, Textarea, toast, useBreadcrumbs, useEditLock, useUnsavedChanges, ViewingNotice,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, formatDateTime, Input, KeptEditsNotice, Label, LanguageTabs, PageHeader,
+    Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, Textarea, toast, useBreadcrumbs, useConfirm, useEditLock, useUnsavedChanges, ViewingNotice,
 } from '@imajiner/admin-sdk/ui';
-import { useConfirm } from '@/components/Confirm.tsx';
 import { TemplateField, type TemplateLookup, withTemplateChoices } from '@/components/TemplateHelp.tsx';
 import { ChangedMarker, EntryStatusBadges } from '@/components/EntryStatus.tsx';
 import { diffSide, wordDiff } from '@/lib/diff.ts';
@@ -23,7 +22,7 @@ import { Fields, RichTextDirection } from '@/components/FieldInput.tsx';
 import { errorKeysAt, errorsAt, hasErrors } from '@/lib/builder.ts';
 import { termsToSend, type TermsByTaxonomy } from '@/lib/entry-terms.ts';
 import {
-    type EditorState, type EntryLocale, type EntryStatus, datedPublish, editorState, followingSlug, formatDate, hasPendingChanges, localeName, localInputValue, scheduleStart, slugNote, statusActions, statusLabel,
+    type EditorState, type EntryLocale, type EntryStatus, datedPublish, editorState, followingSlug, hasPendingChanges, localeName, localInputValue, scheduleStart, slugNote, statusActions, statusLabel,
 } from '@/lib/entries.ts';
 import { entryLanguageTabs } from '@/lib/languages.ts';
 import type { FieldDefinition } from '@/types.ts';
@@ -286,7 +285,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                         {entry?.trashed && can.delete && (
                             <Button type="button" variant="outline" className="cms:text-destructive"
                                 onClick={() => confirm(t('Permanently delete ":title" in every language, with its revisions? This can\'t be undone.', { title: values.title }) + usedBySentence(usedBy),
-                                    () => router.delete(`${url}/force`, { data: usedBy.length > 0 ? { force: 1 } : {} }))}>
+                                    () => router.delete(`${url}/force`, { data: usedBy.length > 0 ? { force: 1 } : {} }), { label: t('Permanently delete'), destructive: true })}>
                                 <Trash2 /> {t('Permanently delete')}
                             </Button>
                         )}
@@ -319,7 +318,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                                         <>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem className="cms:text-destructive"
-                                                onSelect={() => confirm(t('Move ":title" to the trash? It comes off the site; you can restore it.', { title: values.title }) + usedBySentence(usedBy), () => router.delete(url), t('Move to trash'))}>
+                                                onSelect={() => confirm(t('Move ":title" to the trash? It comes off the site; you can restore it.', { title: values.title }) + usedBySentence(usedBy), () => router.delete(url), { label: t('Move to trash'), destructive: true })}>
                                                 <Trash2 /> {t('Move to trash')}
                                             </DropdownMenuItem>
                                         </>
@@ -351,7 +350,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                             <div className="cms:flex">
                                 {scheduled && upToDate ? (
                                     <Button type="button" variant="outline" className="cms:rounded-r-none" disabled={form.processing} title={t('Change the date')} onClick={() => setScheduling(true)}>
-                                        <CalendarClock /> {t('Scheduled for :date', { date: formatDate(entry.publishedAt) })}
+                                        <CalendarClock /> {t('Scheduled for :date', { date: formatDateTime(entry.publishedAt) })}
                                     </Button>
                                 ) : (
                                     <Button type="button" variant={upToDate ? 'outline' : 'default'} className="cms:rounded-r-none cms:disabled:opacity-100" disabled={form.processing || upToDate} onClick={() => publish(dated.at)}>
@@ -383,7 +382,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
             >
                 {entry && (entry.trashed ? <Badge variant="secondary">{t('In the trash')}</Badge> : <EntryStatusBadges status={entry.status} changes={entry.status !== 'draft' && entry.hasUnpublishedChanges} />)}
                 {entry?.review && !entry.trashed && (
-                    <Badge variant="warning" title={entry.review.by ? t(':name sent it on :date', { name: entry.review.by, date: formatDate(entry.review.requestedAt) }) : t('Sent on :date', { date: formatDate(entry.review.requestedAt) })}>{t('Waiting for review')}</Badge>
+                    <Badge variant="warning" title={entry.review.by ? t(':name sent it on :date', { name: entry.review.by, date: formatDateTime(entry.review.requestedAt) }) : t('Sent on :date', { date: formatDateTime(entry.review.requestedAt) })}>{t('Waiting for review')}</Badge>
                 )}
             </PageHeader>
 
@@ -394,14 +393,14 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                         t('Discard the unpublished changes to ":title"? The editor goes back to the live version, as visitors see it. This can\'t be undone.', { title: values.title })
                             + (form.isDirty ? ` ${t('Your unsaved edits are lost too.')}` : ''),
                         () => router.post(adminUrl(`cms/entries/${entry.id}/translations/${entry.locale}/discard`), { version: entry.version }, { preserveScroll: true }),
-                        t('Discard changes'))} />
+                        { label: t('Discard changes'), destructive: true })} />
             )}
 
             {entry && locales.length > 1 && (
                 <LanguageBar entryUrl={url} editUrl={`${list}/${entry.id}/edit`} current={entry.locale} locales={locales} canAdd={(can.create || can.translate === true) && !entry.trashed}
                     canRemove={can.delete && !entry.isMain && !entry.trashed}
                     onRemove={() => confirm(t('Remove the :language translation of ":title"? Its revisions go with it.', { language: localeName(entry.locale), title: values.title }),
-                        () => router.delete(`${url}/translations/${entry.locale}`))} />
+                        () => router.delete(`${url}/translations/${entry.locale}`), { label: t('Remove'), destructive: true })} />
             )}
 
             <ViewingNotice by={lock.viewingBy} onTakeOver={lock.requestTakeOver} />
@@ -411,11 +410,11 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                     <span>{conflict ? t('Someone else saved this entry. Your unsaved edits are still here.') : errors.version}</span>
                     {conflict && <span className="cms:flex cms:flex-wrap cms:gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={form.processing}
-                            onClick={() => confirm(t('Load the saved draft and discard your unsaved edits?'), resetForm, t('Load saved draft'))}>
+                            onClick={() => confirm(t('Load the saved draft and discard your unsaved edits?'), resetForm, { label: t('Load saved draft'), destructive: true })}>
                             {t('Load saved draft')}
                         </Button>
                         {writable && <Button type="button" variant="destructive" size="sm" disabled={form.processing}
-                            onClick={() => confirm(t('Save your version over theirs? Their changes are replaced (their earlier published versions stay in the revisions).'), () => saveMine(entry.version), t('Save mine anyway'))}>
+                            onClick={() => confirm(t('Save your version over theirs? Their changes are replaced (their earlier published versions stay in the revisions).'), () => saveMine(entry.version), { label: t('Save mine anyway'), destructive: true })}>
                             {t('Save mine anyway')}
                         </Button>}
                     </span>}
@@ -432,8 +431,8 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                         <CardContent>
                             <fieldset disabled={!writable} className="cms:grid cms:gap-4 cms:md:grid-cols-[2fr_1fr]">
                                 <div className="cms:flex cms:flex-col cms:gap-2">
-                                    <Label htmlFor="title">{t('Title')}{marker('title')}</Label>
-                                    <Input id="title" dir="auto" value={form.data.title} aria-invalid={errors.title !== undefined} aria-describedby={errors.title ? 'entry-title-error' : undefined}
+                                    <Label htmlFor="title">{t('Title')}<span className="cms:text-destructive" aria-hidden>*</span>{marker('title')}</Label>
+                                    <Input id="title" dir="auto" value={form.data.title} aria-required aria-invalid={errors.title !== undefined} aria-describedby={errors.title ? 'entry-title-error' : undefined}
                                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                                             const title = e.target.value;
                                             // A slug made from the title (a duplicate's "-copy") follows it until first published.
@@ -474,7 +473,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                 {!entry && (collection.hierarchical || taxonomies.length > 0) && (
                     <aside className="cms:flex cms:min-w-0 cms:flex-col cms:gap-4">
                         {collection.hierarchical && (
-                            <CollapsibleCard title="Page settings" titleClassName="cms:text-base" storageKey="cms:entry:page-settings" hasErrors={errors.parent_id !== undefined}>
+                            <CollapsibleCard title={t('Page settings')} titleClassName="cms:text-base" storageKey="cms:entry:page-settings" hasErrors={errors.parent_id !== undefined}>
                                 <fieldset disabled={!writable} className="cms:flex cms:min-w-0 cms:flex-col cms:gap-4 cms:text-sm">
                                     <ParentField collection={collection} value={form.data.parent_id} error={errors.parent_id} onChange={(parent_id) => setSettings({ parent_id })} />
                                 </fieldset>
@@ -495,13 +494,13 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                                 {entry.status !== 'draft' && entry.publishedAt && (
                                     <div className="cms:flex cms:items-baseline cms:justify-between cms:gap-3">
                                         <dt className="cms:text-muted-foreground">{entry.status === 'scheduled' ? t('Scheduled for') : t('Published')}</dt>
-                                        <dd className="cms:text-right cms:tabular-nums">{formatDate(entry.publishedAt)}</dd>
+                                        <dd className="cms:text-right cms:tabular-nums">{formatDateTime(entry.publishedAt)}</dd>
                                     </div>
                                 )}
                             </dl>
                             {entry.review && (
                                 <p className="cms:text-muted-foreground">
-                                    {entry.review.by ? t('Sent for review by :name · :date.', { name: entry.review.by, date: formatDate(entry.review.requestedAt) }) : t('Sent for review · :date.', { date: formatDate(entry.review.requestedAt) })}
+                                    {entry.review.by ? t('Sent for review by :name · :date.', { name: entry.review.by, date: formatDateTime(entry.review.requestedAt) }) : t('Sent for review · :date.', { date: formatDateTime(entry.review.requestedAt) })}
                                     {can.publish ? ` ${t('Publishing it answers the request.')}` : ''}
                                 </p>
                             )}
@@ -533,7 +532,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                                             ? t('Make ":title" the homepage? Visitors to / will see it instead of ":current".', { title: values.title, current: homepage.current })
                                             : t('Make ":title" the homepage? Visitors to / will see it.', { title: values.title }))
                                         + ' ' + t('Its own address will lead to / as well.'),
-                                        () => router.post(`${url}/homepage`, {}, { preserveScroll: true }), t('Make this the homepage'))}>
+                                        () => router.post(`${url}/homepage`, {}, { preserveScroll: true }), { label: t('Make this the homepage') })}>
                                     {t('Make this the homepage')}
                                 </Button>
                             )}
@@ -571,7 +570,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                                             <div className="cms:min-w-0">
                                                 <div className="cms:truncate">{revision.title}</div>
                                                 <div className="cms:text-xs cms:text-muted-foreground">
-                                                    {formatDate(revision.createdAt)}{revision.author ? ` · ${revision.author}` : ''}
+                                                    {formatDateTime(revision.createdAt)}{revision.author ? ` · ${revision.author}` : ''}
                                                 </div>
                                                 <div className="cms:text-xs cms:text-muted-foreground">
                                                     {revision.changed === null ? t('First kept version') : revision.changed.length === 0 ? t('No field changed') : t('Changed: :fields', { fields: revision.changed.join(', ') })}
@@ -605,7 +604,7 @@ function EntryEditor({ collection, fields, contentDirection, sharedContentDirect
                         oldLabel={liveLabel(entry.live)} newLabel={t('Your changes (not published)')} same={t('Your changes are the same as the live version.')} />
                     <CompareDialog open={comparing !== null} onClose={() => setComparing(null)} dirty={form.isDirty}
                         url={comparing ? adminUrl(`cms/entries/${entry.id}/revisions/${comparing.id}/compare`) : null} read={(field) => ({ label: String(field.label), old: String(field.revision ?? ''), new: String(field.draft ?? '') })}
-                        title={t('Version of :date compared with :current', { date: formatDate(comparing?.createdAt), current: currentPhrase(state) })}
+                        title={t('Version of :date compared with :current', { date: formatDateTime(comparing?.createdAt), current: currentPhrase(state) })}
                         description={t('A version published earlier, beside :current. Removed words are struck through, added ones highlighted.', { current: currentPhrase(state) })}
                         oldLabel={comparing ? versionLabel(comparing) : ''} newLabel={currentName(state)} same={t('The two versions are the same.')} />
                     {pages && <ShareDialog open={sharing} onClose={() => setSharing(false)} url={entry.previewUrl} expiresAt={entry.previewExpiresAt ?? null} />}
@@ -721,7 +720,7 @@ function ScheduleDialog({ open, onClose, onSchedule, current, processing, resche
                     <p className="cms:text-sm cms:text-muted-foreground">{t('In your time zone.')}</p>
                     {past && (
                         <p role="alert" className="cms:text-sm cms:text-amber-700 cms:dark:text-amber-400">
-                            {t('This date has passed: the entry goes live now, dated :date.', { date: formatDate(chosen.toISOString()) })}
+                            {t('This date has passed: the entry goes live now, dated :date.', { date: formatDateTime(chosen.toISOString()) })}
                         </p>
                     )}
                 </div>
@@ -740,14 +739,14 @@ function ScheduleDialog({ open, onClose, onSchedule, current, processing, resche
 function liveLabel(live: { publishedAt: string | null; by: string | null } | null | undefined): string {
     if (!live?.publishedAt) return t('Live');
 
-    return live.by ? t('Live (published :date by :name)', { date: formatDate(live.publishedAt), name: live.by }) : t('Live (published :date)', { date: formatDate(live.publishedAt) });
+    return live.by ? t('Live (published :date by :name)', { date: formatDateTime(live.publishedAt), name: live.by }) : t('Live (published :date)', { date: formatDateTime(live.publishedAt) });
 }
 
 /** "Version of 23 Oct 2026, 09:29 by Ayu": a revision, named for a Compare dialog's column. */
 function versionLabel(revision: Revision): string {
     return revision.author
-        ? t('Version of :date by :name', { date: formatDate(revision.createdAt), name: revision.author })
-        : t('Version of :date', { date: formatDate(revision.createdAt) });
+        ? t('Version of :date by :name', { date: formatDateTime(revision.createdAt), name: revision.author })
+        : t('Version of :date', { date: formatDateTime(revision.createdAt) });
 }
 
 /** What the editor holds now, named for a Compare dialog's column: the live version, or the changes not published. */
@@ -785,13 +784,13 @@ function StatusBar({ state, entry, dirty, actions, onCompare, onDiscard }: {
 }) {
     const live = entry.live;
     const since = live?.publishedAt
-        ? (live.by ? t('the version published on :date by :name', { date: formatDate(live.publishedAt), name: live.by }) : t('the version published on :date', { date: formatDate(live.publishedAt) }))
+        ? (live.by ? t('the version published on :date by :name', { date: formatDateTime(live.publishedAt), name: live.by }) : t('the version published on :date', { date: formatDateTime(live.publishedAt) }))
         : t('the version last published');
     const words: Record<EditorState, { title: string; text: string; tone: 'muted' | 'live' | 'pending' | 'scheduled' | 'trash' }> = {
         draft: { title: t('Not published yet'), text: t('Only people who can edit see it.'), tone: 'muted' },
         offline: { title: t('Taken off the site'), text: t('Only people who can edit see it.'), tone: 'muted' },
-        scheduled: { title: t('Scheduled'), text: t('Goes live on :date.', { date: formatDate(entry.publishedAt) }), tone: 'scheduled' },
-        'scheduled-changes': { title: t('Scheduled, with unpublished changes'), text: t('Goes live on :date with :version; your changes since aren\'t in it.', { date: formatDate(entry.publishedAt), version: since }), tone: 'pending' },
+        scheduled: { title: t('Scheduled'), text: t('Goes live on :date.', { date: formatDateTime(entry.publishedAt) }), tone: 'scheduled' },
+        'scheduled-changes': { title: t('Scheduled, with unpublished changes'), text: t('Goes live on :date with :version; your changes since aren\'t in it.', { date: formatDateTime(entry.publishedAt), version: since }), tone: 'pending' },
         live: { title: t('Live'), text: dirty ? t('Visitors see what was last published.') : t('Visitors see exactly this.'), tone: 'live' },
         'live-changes': { title: t('Live, with unpublished changes'), text: t('Visitors still see :version.', { version: since }), tone: 'pending' },
         trashed: { title: t('In the trash'), text: t('It\'s off the site. Restore it to edit it again.'), tone: 'trash' },
@@ -955,7 +954,7 @@ function ShareDialog({ open, onClose, url, expiresAt }: { open: boolean; onClose
                         <Button type="button" variant="outline" onClick={copy}><Copy /> {t('Copy')}</Button>
                     </div>
                     <p className="cms:text-sm cms:text-muted-foreground">
-                        {expiresAt ? t('It stops working at :time. Reload the editor for a new one.', { time: formatDate(expiresAt) }) : t('It stops working after a while. Reload the editor for a new one.')}
+                        {expiresAt ? t('It stops working at :time. Reload the editor for a new one.', { time: formatDateTime(expiresAt) }) : t('It stops working after a while. Reload the editor for a new one.')}
                         {' '}{t('It shows changes saved after you share it too.')}
                     </p>
                 </div>

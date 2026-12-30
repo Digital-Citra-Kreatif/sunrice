@@ -22,7 +22,8 @@ interface Props {
     sections: SectionInfo[];
     values: Record<string, FieldValue>;
     editVersion: string | null;
-    can: { delete: boolean };
+    /** trash: deleting moves it to the trash, where it can be restored. */
+    can: { delete: boolean; trash?: boolean };
     /** The resource's own Delete (a row action keyed "delete", with its questions), if it has one. */
     deleteAction?: ActionInfo | null;
     /** Read-only cards beside the form (Resource::aside()). */
@@ -78,13 +79,14 @@ function ResourceForm({ resource, record, sections, values, editVersion, can, de
     const remove = () => {
         if (!record) return;
         if (!deleteAction) {
-            confirm(t('Delete :title? This can\'t be undone.', { title: record.title }), () => router.delete(`${base}/${record.key}`), true);
+            confirm(can.trash ? t('Move :title to the trash? You can restore it.', { title: record.title }) : t('Delete :title? This can\'t be undone.', { title: record.title }),
+                () => router.delete(`${base}/${record.key}`), { label: can.trash ? t('Move to trash') : t('Delete'), destructive: true });
             return;
         }
         // The dialog stays open until the action is accepted; then the list opens.
         confirm(deleteAction.confirm, (answers) => new Promise<boolean>((resolve) => router.post(`${base}/${record.key}/actions/delete`, answers, {
             onSuccess: () => resolve(true), onError: () => resolve(false),
-        })), true, forTargets(deleteAction.fields, [record.id]));
+        })), { label: deleteAction.label, destructive: true, fields: forTargets(deleteAction.fields, [record.id]) });
     };
 
     const page = (
@@ -95,18 +97,12 @@ function ResourceForm({ resource, record, sections, values, editVersion, can, de
             <PageHeader
                 title={title}
                 back={{ href: base, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) }}
-                actions={
-                    <>
-                        {(can.delete || deleteAction) && (
-                            <Button type="button" variant="outline" size="icon" className="text-destructive" aria-label={t('Delete :title', { title })} onClick={remove}>
-                                <Trash2 />
-                            </Button>
-                        )}
-                        <Button type="submit" disabled={form.processing}>
-                            {form.processing && <LoaderCircle className="animate-spin" />}
-                            {record ? t('Save') : t('Create :resource', { resource: resource.singularLabel.toLowerCase() })}
-                        </Button>
-                    </>
+                menu={can.delete || deleteAction ? [{ label: deleteAction?.label ?? (can.trash ? t('Move to trash') : t('Delete')), icon: <Trash2 />, destructive: true, onSelect: remove }] : []}
+                primary={
+                    <Button type="submit" disabled={form.processing}>
+                        {form.processing && <LoaderCircle className="animate-spin" />}
+                        {record ? t('Save') : t('Create :resource', { resource: resource.singularLabel.toLowerCase() })}
+                    </Button>
                 }
             />
 

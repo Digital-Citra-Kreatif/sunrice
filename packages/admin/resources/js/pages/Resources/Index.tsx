@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, MoreHorizontal, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
+import { ListFooter, NothingMatches } from '@/components/app/list-parts';
 import { PageHeader } from '@/components/app/page-header';
 import { TrashHint } from '@/components/app/trash-hint';
 import { TrashBanner, TrashTitle } from '@/components/app/trash-view';
@@ -17,13 +18,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminUrl } from '@/lib/admin-url';
 import { relativeTime } from '@/lib/dashboard';
 import { filterParam, parseFilterParam } from '@/lib/filter-values';
+import { formatDateTime } from '@/lib/format';
 import { panelLocale, t } from '@/lib/i18n';
 import { toggleColumn, type TablePreferences } from '@/lib/table-preferences';
 import { useTablePreferences } from '@/lib/use-table-preferences';
@@ -116,22 +117,22 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
             // With fields, the dialog stays open until the action is accepted.
             : new Promise<boolean>((resolve) => router.post(`${base}/${row.key}/actions/${action.key}`, values, {
                 preserveScroll: true, onSuccess: () => resolve(true), onError: () => resolve(false),
-            })), action.destructive, forTargets(action.fields, [row.id]));
+            })), { label: action.label, destructive: action.destructive, fields: forTargets(action.fields, [row.id]) });
     // A row action keyed "delete" replaces the built-in Delete in the row's menu.
     const customDelete = rowActions.some((action) => action.key === 'delete');
     const deleteRow = (row: Row) =>
         confirm(can.trash ? t('Move :title to the trash? You can restore it.', { title: row.title }) : t('Delete :title? This can\'t be undone.', { title: row.title }),
-            () => router.delete(`${base}/${row.key}`, { preserveScroll: true }), true);
+            () => router.delete(`${base}/${row.key}`, { preserveScroll: true }), { label: can.trash ? t('Move to trash') : t('Delete'), destructive: true });
     const restoreRow = (row: Row) => router.post(`${base}/${row.key}/restore`, {}, { preserveScroll: true });
     const forceDeleteRow = (row: Row) =>
         confirm(t('Permanently delete :title? This can\'t be undone.', { title: row.title }),
-            () => router.delete(`${base}/${row.key}/force`, { preserveScroll: true }), true, [], t('Permanently delete'));
+            () => router.delete(`${base}/${row.key}/force`, { preserveScroll: true }), { label: t('Permanently delete'), destructive: true });
     const runBulk = (action: ActionInfo) =>
         confirm(action.confirm, (values) => action.fields.length === 0
             ? router.post(`${base}/bulk`, { action: action.key, ids: selected }, { preserveScroll: true })
             : new Promise<boolean>((resolve) => router.post(`${base}/bulk`, { ...values, action: action.key, ids: selected }, {
                 preserveScroll: true, onSuccess: () => resolve(true), onError: () => resolve(false),
-            })), action.destructive, forTargets(action.fields, selected), trashed && action.key === 'force-delete' ? t('Permanently delete') : undefined);
+            })), { label: action.label, destructive: action.destructive, fields: forTargets(action.fields, selected) });
     // In the trash: Restore and Permanently delete, for the selected rows too.
     const shownBulkActions: ActionInfo[] = trashed
         ? [
@@ -201,7 +202,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                             visit({ filters: next });
                         }}
                     >
-                        <SelectTrigger className="w-40" aria-label={filter.label}><SelectValue placeholder={filter.label} /></SelectTrigger>
+                        <SelectTrigger className="w-auto max-w-full min-w-40" aria-label={filter.label}><SelectValue placeholder={filter.label} /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value={ALL}>{t(':filter: all', { filter: filter.label })}</SelectItem>
                             {filter.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
@@ -300,7 +301,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                                     </TableCell>
                                 ))}
                                 {trashed && (
-                                    <TableCell role="cell" className="whitespace-nowrap" data-col="field" data-label={t('Deleted')} title={row.deletedAt ? new Date(row.deletedAt).toLocaleString(panelLocale()) : undefined}>
+                                    <TableCell role="cell" className="whitespace-nowrap" data-col="field" data-label={t('Deleted')} title={row.deletedAt ? formatDateTime(row.deletedAt) : undefined}>
                                         {relativeTime(row.deletedAt ?? null, now, panelLocale()) || '—'}
                                     </TableCell>
                                 )}
@@ -347,7 +348,7 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                             <TableRow role="row">
                                 <TableCell role="cell" data-col="empty" colSpan={columns.length + (trashed ? 3 : 2)} className="h-24 text-center text-muted-foreground">
                                     <span className="flex flex-col items-center gap-1">
-                                        {query.search || Object.keys(query.filters).length ? t('Nothing matches.') : trashed ? t('The trash is empty.') : t('No :resource yet.', { resource: resource.label.toLowerCase() })}
+                                        {query.search || Object.keys(query.filters).length ? <NothingMatches onClear={() => visit({ search: '', filters: {} })} /> : trashed ? t('The trash is empty.') : t('No :resource yet.', { resource: resource.label.toLowerCase() })}
                                         <TrashHint count={trashedCount} onShow={() => visit({ status: 'trashed' })} />
                                     </span>
                                 </TableCell>
@@ -356,26 +357,8 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                     </TableBody>
                 </Table>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t px-6 py-3 text-sm text-muted-foreground">
-                    <div className="flex items-center gap-4">
-                        <span>{rows.total === 0 ? t('No rows') : t(':from–:to of :total', { from: rows.from, to: rows.to, total: rows.total })}</span>
-                        {rows.total > perPageOptions[0]! && (
-                            <Select value={String(rows.perPage)} onValueChange={(value) => { void setPerPage(Number(value)); visit({ per_page: Number(value) }); }}>
-                                <SelectTrigger className="h-8 w-auto" aria-label={t('Rows per page')}><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {perPageOptions.map((option) => <SelectItem key={option} value={String(option)}>{t(':count per page', { count: option })}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        )}
-                    </div>
-                    {rows.lastPage > 1 && (
-                        <div className="flex items-center gap-2">
-                            <span>{t('Page :page of :pages', { page: rows.currentPage, pages: rows.lastPage })}</span>
-                            <PageLink url={rows.prevUrl} label={t('Previous page')}><ChevronLeft /></PageLink>
-                            <PageLink url={rows.nextUrl} label={t('Next page')}><ChevronRight /></PageLink>
-                        </div>
-                    )}
-                </div>
+                <ListFooter from={rows.from} to={rows.to} total={rows.total} page={rows.currentPage} pages={rows.lastPage} prevUrl={rows.prevUrl} nextUrl={rows.nextUrl}
+                    perPage={{ value: rows.perPage, options: perPageOptions, onChange: (value) => { void setPerPage(value); visit({ per_page: value }); } }} />
             </Card>
         </div>
     );
@@ -404,14 +387,4 @@ function useListLoading(base: string): boolean {
     }, [base]);
 
     return loading;
-}
-
-function PageLink({ url, label, children }: { url: string | null; label: string; children: React.ReactNode }) {
-    return url ? (
-        <Button variant="outline" size="icon" className="size-8" asChild>
-            <Link href={url} preserveScroll aria-label={label}>{children}</Link>
-        </Button>
-    ) : (
-        <Button variant="outline" size="icon" className="size-8" disabled aria-label={label}>{children}</Button>
-    );
 }

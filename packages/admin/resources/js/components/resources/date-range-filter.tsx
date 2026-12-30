@@ -8,10 +8,10 @@ export function DateRangeFilter({ filter, value, onChange }: { filter: FilterInf
     const { from, to } = parseDateRange(value);
 
     return (
-        <div role="group" aria-label={filter.label} className="flex items-center gap-1">
-            <DatePicker className="w-40" placeholder={t(':label from', { label: filter.label })} value={from} onChange={(next) => onChange(formatDateRange(next, to))} />
+        <div role="group" aria-label={filter.label} className="flex max-w-full flex-wrap items-center gap-1">
+            <DatePicker className="w-auto max-w-full min-w-40" placeholder={t(':label from', { label: filter.label })} value={from} onChange={(next) => onChange(formatDateRange(next, to))} />
             <span className="text-sm text-muted-foreground" aria-hidden>–</span>
-            <DatePicker className="w-40" placeholder={t('to')} value={to} onChange={(next) => onChange(formatDateRange(from, next))} />
+            <DatePicker className="w-auto max-w-full min-w-40" placeholder={t('to')} value={to} onChange={(next) => onChange(formatDateRange(from, next))} />
         </div>
     );
 }

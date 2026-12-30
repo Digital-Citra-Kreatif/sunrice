@@ -4,10 +4,9 @@ import { ExternalLink, LayoutTemplate, ListTree, MoreHorizontal, Pencil, Plus, R
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Button, Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-    DropdownMenuSeparator, DropdownMenuTrigger, Input, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-    SortableHandle, type SortableHandleProps, SortableList, TrashBanner, TrashHint, TrashTitle, useBreadcrumbs,
+    DropdownMenuSeparator, DropdownMenuTrigger, formatDate, Input, NothingMatches, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    SortableHandle, type SortableHandleProps, SortableList, TrashBanner, TrashHint, TrashTitle, useBreadcrumbs, useConfirm,
 } from '@imajiner/admin-sdk/ui';
-import { useConfirm } from '@/components/Confirm.tsx';
 import { localeName } from '@/lib/entries.ts';
 import { childIndexes, reorderLevel } from '@/lib/tree.ts';
 
@@ -94,7 +93,7 @@ export default function TermsIndex({ taxonomy, taxonomies, terms, locales, local
             { preserveScroll: true, preserveState: true, onError: () => setRows(terms) });
     };
     const trash = (term: TermRow) => confirm(t('Move ":title" to the trash, with the terms under it? It comes off the site; you can restore it.', { title: term.fallback }) + usedBySentence(term),
-        () => router.delete(adminUrl(`cms/terms/${term.id}`), { preserveScroll: true }), t('Move to trash'));
+        () => router.delete(adminUrl(`cms/terms/${term.id}`), { preserveScroll: true }), { label: t('Move to trash'), destructive: true });
     const needle = search.trim().toLowerCase();
     const found = needle === '' ? null : rows.filter((each) => `${each.title ?? each.fallback} ${each.slug ?? ''}`.toLowerCase().includes(needle));
     const collections = taxonomy.collections ?? [];
@@ -119,14 +118,14 @@ export default function TermsIndex({ taxonomy, taxonomies, terms, locales, local
             </div>
             <code className="cms:hidden cms:truncate cms:text-xs cms:text-muted-foreground cms:md:block">{term.slug ?? '—'}</code>
             <span className="cms:hidden cms:text-sm cms:text-muted-foreground cms:tabular-nums cms:md:block">{term.entries ?? 0}</span>
-            <span className="cms:hidden cms:text-sm cms:text-muted-foreground cms:md:block">{formatDay(term.createdAt)}</span>
+            <span className="cms:hidden cms:text-sm cms:text-muted-foreground cms:md:block">{formatDate(term.createdAt)}</span>
             <div className="cms:flex cms:justify-end">
                 {trashed ? (
                     <div className="cms:flex cms:gap-1">
                         <Button variant="outline" size="sm" onClick={() => router.post(adminUrl(`cms/terms/${term.id}/restore`), {}, { preserveScroll: true })}><RotateCcw /> {t('Restore')}</Button>
                         <Button variant="ghost" size="sm" className="cms:text-destructive"
                             onClick={() => confirm(t('Permanently delete ":title" in every language? Entries lose it.', { title: term.fallback }) + usedBySentence(term),
-                                () => router.delete(adminUrl(`cms/terms/${term.id}/force`), { preserveScroll: true, data: usedByTotal(term) > 0 ? { force: 1 } : {} }))}>
+                                () => router.delete(adminUrl(`cms/terms/${term.id}/force`), { preserveScroll: true, data: usedByTotal(term) > 0 ? { force: 1 } : {} }), { label: t('Permanently delete'), destructive: true })}>
                             <Trash2 /> {t('Permanently delete')}
                         </Button>
                     </div>
@@ -216,13 +215,13 @@ export default function TermsIndex({ taxonomy, taxonomies, terms, locales, local
                     <span className="cms:sr-only">{t('Actions')}</span>
                 </div>
                 {rows.length === 0 ? (
-                    <div className="cms:flex cms:flex-col cms:items-center cms:gap-3 cms:border-t cms:border-border/60 cms:p-10 cms:text-center cms:text-muted-foreground">
+                    <div className="cms:flex cms:flex-col cms:items-center cms:gap-3 cms:border-t cms:border-border/60 cms:p-10 cms:text-center cms:text-sm cms:text-muted-foreground">
                         {trashed ? t('The trash is empty.') : <>{t('No terms yet.')}<Button size="sm" asChild><Link href={`${base}/create?locale=${encodeURIComponent(locale)}`}><Plus /> {t('New term')}</Link></Button>
                             <TrashHint count={trashedCount} onShow={() => router.get(base, { locale, status: 'trashed' })} /></>}
                     </div>
                 ) : found ? (
                     found.length === 0
-                        ? <p className="cms:border-t cms:border-border/60 cms:p-8 cms:text-center cms:text-muted-foreground">{t('No terms match “:search”.', { search })}</p>
+                        ? <div className="cms:border-t cms:border-border/60 cms:p-8 cms:text-center cms:text-sm cms:text-muted-foreground"><NothingMatches onClear={() => setSearch('')} /></div>
                         : found.map((term) => <React.Fragment key={term.id}>{row(term, null, 0)}</React.Fragment>)
                 ) : trashed ? rows.map((term) => <React.Fragment key={term.id}>{row(term, null, 0)}</React.Fragment>) : level(-1)}
             </Card>
@@ -232,11 +231,3 @@ export default function TermsIndex({ taxonomy, taxonomies, terms, locales, local
 }
 
 const GRID = 'cms:grid cms:items-center cms:gap-3 cms:grid-cols-[1.5rem_1fr_2.5rem] cms:md:grid-cols-[1.5rem_minmax(0,2fr)_minmax(0,1.2fr)_5rem_7rem_2.5rem]';
-
-/** "19 Oct 2026", or "—". */
-function formatDay(iso: string | null | undefined): string {
-    if (!iso) return '—';
-    const date = new Date(iso);
-
-    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}

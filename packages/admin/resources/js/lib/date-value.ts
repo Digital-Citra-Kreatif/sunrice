@@ -4,6 +4,7 @@
  * without time zones getting in the way (the date is local, as typed).
  */
 import { format } from 'date-fns';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 const PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/;
 
@@ -32,18 +33,18 @@ export function formatDateValue(date: Date | null, time: string, withTime: boole
 }
 
 /**
- * What the picker's button says, in the panel's language and as the CMS's
- * dates read: "19 Oct 2026, 14:30" (English), "19 Okt 2026, 14.30"
+ * What the picker's button says, in the panel's language and as every
+ * date reads: "19 Oct 2026, 14:30" (English), "19 Okt 2026, 14.30"
  * (Indonesian); "" for no value.
  */
 export function dateLabel(value: string | null | undefined, withTime: boolean, locale?: string): string {
     const { date, time } = parseDateValue(value);
     if (!date) return '';
-    if (!withTime) return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+    if (!withTime) return formatDate(date, locale);
     const [hours, minutes] = (time || '00:00').split(':').map(Number);
     date.setHours(hours ?? 0, minutes ?? 0);
 
-    return date.toLocaleString(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return formatDateTime(date, locale);
 }
 
 /**

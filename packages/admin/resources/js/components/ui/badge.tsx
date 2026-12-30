@@ -18,9 +18,9 @@ const badgeVariants = cva(
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
         success:
-          "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-600/20 ring-inset dark:bg-emerald-500/15 dark:text-emerald-400",
+          "bg-emerald-500/10 text-emerald-800 ring-1 ring-emerald-600/20 ring-inset dark:bg-emerald-500/15 dark:text-emerald-400",
         warning:
-          "bg-amber-500/10 text-amber-700 ring-1 ring-amber-600/20 ring-inset dark:bg-amber-500/15 dark:text-amber-400",
+          "bg-amber-500/10 text-amber-800 ring-1 ring-amber-600/20 ring-inset dark:bg-amber-500/15 dark:text-amber-400",
       },
     },
     defaultVariants: {

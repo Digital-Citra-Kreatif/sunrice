@@ -47,7 +47,7 @@ Each email says what happened and what to do, with a link to the log. The same a
 
 ## Pruning the log
 
-The log keeps a year of history and tidies itself every day. If your role allows it, **Prune…** deletes older lines yourself: type how many days to keep, and confirm. Pruning can't be undone, and it's recorded and emailed as a security alert, since deleting history could hide someone's tracks.
+The log keeps a year of history and tidies itself every day. If your role allows it, **Prune…** in the **⋮** menu deletes older lines yourself: type how many days to keep, and confirm. Pruning can't be undone, and it's recorded and emailed as a security alert, since deleting history could hide someone's tracks.
 
 > [!TECHNICAL]
 > How long the log is kept is `activity.keep_days` in `config/sunrice-admin.php`; alert recipients are `security.alerts`. See [Activity log](docs:panel/activity) and [Security](docs:panel/security).

@@ -76,7 +76,7 @@ function MenuEdit({ menu, items: initial, version, locales, limits, terms, termT
     /** The items directly under the one at `parent` (-1: the top), dragged into order among themselves, each with its own children. */
     const level = (parent: number): React.ReactNode => (
         <SortableList items={childIndexes(items, parent)} getId={(index) => items[index]!.key}
-            getLabel={(index) => items[index]!.labels[main] || items[index]!.target?.title || items[index]!.url || 'link'} disabled={!can.update}
+            getLabel={(index) => items[index]!.labels[main] || items[index]!.target?.title || items[index]!.url || t('link')} disabled={!can.update}
             onReorder={(order) => change(reorderLevel(items, parent, order))} className={parent < 0 ? 'cms:gap-1' : 'cms:mt-1 cms:gap-1 cms:ps-6'}>
             {(index, { handle, isOverlay }) => {
                 const item = items[index]!;
@@ -140,14 +140,14 @@ function MenuEdit({ menu, items: initial, version, locales, limits, terms, termT
                 back={{ href: adminUrl('cms/menus'), label: t('Back to menus') }}
                 actions={can.update && (
                     <>
-                                                <Button type="button" variant="outline" disabled={items.length >= limits.items} onClick={() => setAdding('entry')}><Plus /> {t('Entry')}</Button>
+                        <Button type="button" variant="outline" disabled={items.length >= limits.items} onClick={() => setAdding('entry')}><Plus /> {t('Entry')}</Button>
                         {(terms === null ? termTaxonomies.length > 0 : terms.length > 0) && <Button type="button" variant="outline" disabled={items.length >= limits.items} onClick={() => setAdding('term')}><Tag /> {t('Term')}</Button>}
                         {listings.length > 0 && <Button type="button" variant="outline" disabled={items.length >= limits.items} onClick={() => setAdding('listing')}><List /> {t('Listing')}</Button>}
                         {indexes.length > 0 && <Button type="button" variant="outline" disabled={items.length >= limits.items} onClick={() => setAdding('index')}><Tags /> {t('Taxonomy index')}</Button>}
                         <Button type="button" variant="outline" disabled={items.length >= limits.items} onClick={() => setAdding('url')}><Link2 /> {t('Link')}</Button>
-                        <Button type="submit" disabled={form.processing}>{form.processing && <LoaderCircle className="cms:animate-spin" />} {t('Save')}</Button>
                     </>
                 )}
+                primary={can.update && <Button type="submit" disabled={form.processing}>{form.processing && <LoaderCircle className="cms:animate-spin" />} {t('Save')}</Button>}
             >
                 <UnsavedNote dirty={dirty} />
             </PageHeader>

@@ -138,6 +138,8 @@ it('shows the log to those allowed, with filters and links', function () {
     get('/admin/activity')->assertInertia(fn (Assert $page) => $page
         ->component('Activity/Index', shouldExist: false)
         ->where('rows.total', 3)
+        ->where('rows.from', 1)
+        ->where('rows.to', 3)
         ->where('rows.data.0.via', 'Claude')
         ->where('rows.data.1.url', '/admin/settings/outbox')
         ->where('rows.data.2.url', "/admin/shop/products/{$product->id}/edit")
@@ -148,7 +150,7 @@ it('shows the log to those allowed, with filters and links', function () {
     get("/admin/activity?type=products&subject={$product->id}")->assertInertia(fn (Assert $page) => $page->where('rows.total', 2));
     get('/admin/activity?search=outbox')->assertInertia(fn (Assert $page) => $page->where('rows.total', 1));
     get("/admin/activity?user={$this->admin->id}&from=".now()->toDateString())->assertInertia(fn (Assert $page) => $page->where('rows.total', 3));
-    get('/admin/activity?to='.now()->subDay()->toDateString())->assertInertia(fn (Assert $page) => $page->where('rows.total', 0));
+    get('/admin/activity?to='.now()->subDay()->toDateString())->assertInertia(fn (Assert $page) => $page->where('rows.total', 0)->where('rows.from', null)->where('rows.to', null));
     get('/admin/activity?source=nope')->assertSessionHasErrors('source');
 
     actingAs(adminUser(Panel::ACCESS));
@@ -182,6 +184,7 @@ it('filters by action and pages by the chosen size', function () {
         ->where('query.perPage', 50)
         ->where('perPageOptions', [25, 50, 100, 200]));
     get('/admin/activity?per_page=25')->assertInertia(fn (Assert $page) => $page->where('query.perPage', 25)->where('rows.lastPage', 2)->has('rows.data', 25));
+    get('/admin/activity?per_page=25&page=2')->assertInertia(fn (Assert $page) => $page->where('rows.from', 26)->where('rows.to', 30));
     get('/admin/activity?per_page=7')->assertSessionHasErrors('per_page');
 });
 

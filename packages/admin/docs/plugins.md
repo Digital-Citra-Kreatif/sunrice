@@ -1,6 +1,6 @@
 # Writing a plugin: the Shop example
 
-A plugin is a Composer package (or a folder of your app) that adds to the panel through the public API: classes and methods marked `@api`. This page builds a small **Shop** plugin end to end, then tests it with Orchestra Testbench. The rules a plugin follows (ids, prefixes, what the panel checks at boot) are in [The panel and plugins](panel.md); each part below links to its own page.
+A plugin is a Composer package (or a folder of your app) that adds to the panel through the public API: classes and methods marked `@api`. This page builds a small **Shop** plugin end to end, then tests it with Orchestra Testbench. The rules a plugin follows (ids, prefixes, what the panel checks at boot) are in [The panel and plugins](panel.md); each part below links to its own page. How its screens look, behave and speak is in the [Design standard](design.md).
 
 ## The layout
 

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useBreadcrumbs } from '@/components/app/breadcrumbs';
 import { PageHeader } from '@/components/app/page-header';
@@ -11,13 +11,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminUrl } from '@/lib/admin-url';
 import { copyText } from '@/lib/clipboard';
-import { panelLocale, t } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/format';
+import { t } from '@/lib/i18n';
 import type { SharedProps } from '@/types';
 
 interface Token {
@@ -40,7 +42,6 @@ interface Props {
 }
 
 const NEVER = 'never';
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(panelLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 /** The user's AI access tokens, and how to connect an AI agent. */
 export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
@@ -72,7 +73,7 @@ export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
                 description={risks
                     ? t('Connect an AI agent (Claude, ChatGPT, Cursor …) to this site through MCP. It works in the panel as you, always with your permissions.')
                     : t('Connect an AI agent (Claude, ChatGPT, Cursor …) through MCP. It works here as you: it sees and changes only what you may.')}
-                actions={<Button onClick={() => setCreating(true)}><Plus />{t('New token')}</Button>}
+                primary={<Button onClick={() => setCreating(true)}><Plus />{t('New token')}</Button>}
             />
 
             <Card>
@@ -123,42 +124,47 @@ export default function AiIndex({ endpoint, tokens, created, risks }: Props) {
             )}
 
             <h2 className="mt-2 text-base font-medium">{t('Your access tokens')}</h2>
-            <Card className="overflow-hidden py-0">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>{t('Name')}</TableHead>
-                            <TableHead>{t('Last used')}</TableHead>
-                            <TableHead>{t('Expires')}</TableHead>
-                            <TableHead className="w-12"><span className="sr-only">{t('Revoke')}</span></TableHead>
+            <Card className="gap-0 overflow-hidden py-0">
+                <Table className="sunrice-resource-table" role="table">
+                    <TableHeader className="bg-muted/60" role="rowgroup">
+                        <TableRow className="hover:bg-transparent" role="row">
+                            <TableHead role="columnheader">{t('Name')}</TableHead>
+                            <TableHead role="columnheader">{t('Last used')}</TableHead>
+                            <TableHead role="columnheader">{t('Expires')}</TableHead>
+                            <TableHead className="w-px" role="columnheader" data-col="actions"><span className="sr-only">{t('Actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody role="rowgroup">
                         {tokens.length === 0 && (
-                            <TableRow><TableCell colSpan={4} className="py-10 text-center text-muted-foreground">{t('No tokens yet.')}</TableCell></TableRow>
+                            <TableRow role="row"><TableCell role="cell" data-col="empty" colSpan={4} className="h-24 text-center text-muted-foreground">{t('No tokens yet.')}</TableCell></TableRow>
                         )}
                         {tokens.map((token) => (
-                            <TableRow key={token.id}>
-                                <TableCell>
+                            <TableRow key={token.id} role="row">
+                                <TableCell role="cell" data-col="title">
                                     <span className="font-medium">{token.name}</span>{' '}
                                     {token.readOnly && <Badge variant="secondary">{t('Read-only')}</Badge>}{' '}
                                     {token.expired && <Badge variant="destructive">{t('Expired')}</Badge>}
-                                    <div className="text-xs text-muted-foreground">{t('Created :date', { date: when(token.createdAt) })}</div>
+                                    <div className="text-xs text-muted-foreground">{t('Created :date', { date: formatDateTime(token.createdAt) })}</div>
                                 </TableCell>
-                                <TableCell className="text-sm">{when(token.lastUsedAt)}{token.lastUsedIp && <div className="text-xs text-muted-foreground">{t('from :ip', { ip: token.lastUsedIp })}</div>}</TableCell>
-                                <TableCell className="text-sm">{token.expiresAt ? when(token.expiresAt) : t('Never')}</TableCell>
-                                <TableCell>
-                                    <Button variant="ghost" size="icon" className="text-destructive" aria-label={t('Revoke :name', { name: token.name })}
-                                        onClick={() => confirm(t('Revoke ":name"? Agents using it stop working at once.', { name: token.name }), () => router.delete(adminUrl(`ai/tokens/${token.id}`), { preserveScroll: true }), true)}>
-                                        <Trash2 />
-                                    </Button>
+                                <TableCell role="cell" data-col="field" data-label={t('Last used')}><div>{formatDateTime(token.lastUsedAt)}{token.lastUsedIp && <div className="text-xs text-muted-foreground">{t('from :ip', { ip: token.lastUsedIp })}</div>}</div></TableCell>
+                                <TableCell role="cell" data-col="field" data-label={t('Expires')}>{token.expiresAt ? formatDateTime(token.expiresAt) : t('Never')}</TableCell>
+                                <TableCell role="cell" className="w-px text-right" data-col="actions">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button variant="ghost" size="icon" className="size-8" aria-label={t('Actions for :title', { title: token.name })}><MoreHorizontal /></Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem variant="destructive" onSelect={() => confirm(t('Revoke ":name"? Agents using it stop working at once.', { name: token.name }), () => router.delete(adminUrl(`ai/tokens/${token.id}`), { preserveScroll: true }), { label: t('Revoke'), destructive: true })}>
+                                                <Trash2 /> {t('Revoke')}
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
             </Card>
-
 
             <Dialog open={creating} onOpenChange={setCreating}>
                 <DialogContent>

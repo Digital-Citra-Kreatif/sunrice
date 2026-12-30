@@ -305,8 +305,8 @@ export interface PageHeaderMenuItem {
  * an optional description, a back button, children beside the title (a
  * badge, a switcher, "Unsaved changes"), and its actions: `primary`, the
  * one prominent button ("New entry"), and `menu`, the secondary actions and
- * links in a "⋮" menu after it (Export CSV, settings, the blueprint…).
- * `actions` puts other buttons before them. Table controls (Columns,
+ * links in a "⋮" menu before it (Export CSV, settings, the blueprint…).
+ * `actions` puts other buttons between the two. Table controls (Columns,
  * filters) belong in the table's toolbar, not here.
  */
 export const PageHeader = m.PageHeader as ComponentType<{
@@ -357,6 +357,26 @@ export const TrashTitle = m.TrashTitle as ComponentType<{ children: ReactNode }>
 
 /** Above a list showing the trash: its `items` ("blog posts") are deleted and show nowhere until restored, with a button back (`backLabel`, else "Back to the list"). */
 export const TrashBanner = m.TrashBanner as ComponentType<{ items: string; onBack: () => void; backLabel?: string }>;
+
+/**
+ * The foot of a list's card: "1–25 of 340", the page size when `perPage` is given, and previous and
+ * next when there's more than one page. `empty` replaces "No rows".
+ */
+export const ListFooter = m.ListFooter as ComponentType<{
+    from: number | null;
+    to: number | null;
+    total: number;
+    page: number;
+    pages: number;
+    prevUrl: string | null;
+    nextUrl: string | null;
+    perPage?: { value: number; options: number[]; onChange: (perPage: number) => void };
+    empty?: string;
+    className?: string;
+}>;
+
+/** What a list says when its search or filters leave nothing: "Nothing matches." and a **Clear filters** button. */
+export const NothingMatches = m.NothingMatches as ComponentType<{ onClear: () => void }>;
 
 /** A "For developers" disclosure (as under a field's help, Field::developerHelp()): a sentence and code with a copy button. */
 export const DeveloperHelp = m.DeveloperHelp as ComponentType<{ text?: string | null; code?: string | null; className?: string }>;
@@ -433,11 +453,34 @@ export const Tooltip = m.Tooltip as AnyComponent;
 export const TooltipContent = m.TooltipContent as AnyComponent;
 export const TooltipTrigger = m.TooltipTrigger as AnyComponent;
 
+/** A date as the panel writes it: "19 Oct 2026", "19 Okt 2026" in Indonesian, "—" without one. Give it an ISO string or a Date. */
+export const formatDate = m.formatDate as (value: string | Date | null | undefined) => string;
+/** The same with the time on the 24-hour clock: "19 Oct 2026, 14:30", "19 Okt 2026, 14.30". */
+export const formatDateTime = m.formatDateTime as (value: string | Date | null | undefined) => string;
+/** Only the time, where the day is clear, such as beside a message: "14:30", "14.30". */
+export const formatTime = m.formatTime as (value: string | Date | null | undefined) => string;
+
 /** Toasts: toast.success('Saved'), toast.error('…'). */
 export const toast = m.toast as { success(message: string): void; error(message: string): void; (message: string): void };
 
 /** The header's breadcrumb trail for this page: useBreadcrumbs([{ label: 'Orders', href: adminUrl('shop/orders') }, { label: '#1042' }]). */
 export const useBreadcrumbs = m.useBreadcrumbs as (crumbs: { label: string; href?: string }[]) => void;
+
+/**
+ * Asks before something that can't be taken back, in the panel's dialog:
+ *
+ *     const [confirm, confirmDialog] = useConfirm();
+ *     confirm(t('Delete :title? This can\'t be undone.', { title }), () => router.delete(url), { label: t('Delete'), destructive: true });
+ *     return <div>{confirmDialog}…</div>;
+ *
+ * `label` is the confirm button: name what it does, never "Yes" or "Continue".
+ * `destructive` makes it red. When `run` returns a promise, the dialog waits
+ * for it and stays open if it resolves to false.
+ */
+export const useConfirm = m.useConfirm as () => [
+    confirm: (question: string, run: () => void | Promise<boolean>, options: { label: string; destructive?: boolean }) => void,
+    dialog: ReactNode,
+];
 
 /** A table's saved choices: the visible columns' keys in order, and rows per page; null where not chosen. */
 export interface TablePreferences {

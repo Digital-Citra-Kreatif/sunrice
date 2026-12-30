@@ -29,7 +29,7 @@
 }
 
 /*
- * Design tokens. Warm neutrals with one accent used sparingly; the CMS and
+ * Design tokens. Neutral greys with one accent used sparingly; the CMS and
  * plugin stylesheets read these variables, so a change here reaches every
  * page (see packages/admin/docs/frontend.md, "Design language").
  */
@@ -215,11 +215,12 @@
     animation-delay: calc(min(var(--i, 0), 11) * 28ms);
 }
 
-/* Resource index on narrow screens (below lg): every record is a compact stacked row instead of a
+/* A list on narrow screens (below lg): every record is a compact stacked row instead of a
    scrolling table. The table keeps its markup (explicit ARIA roles restore the table semantics that
    display:block drops); only the layout changes. Row: selection, linked title and the row menu on the
    first line, then one "Label  value" line per other visible column. Sortable headers become a wrap of
-   small buttons. Cells are tagged in pages/Resources/Index.tsx with data-col and data-label. */
+   small buttons. Cells are tagged with data-col and data-label (pages/Resources/Index.tsx, and the design standard for
+   lists of your own); a header with nothing to press is hidden. */
 @media (max-width: 1023.98px) {
     .sunrice-resource-table,
     .sunrice-resource-table :is(thead, tbody) {
@@ -244,6 +245,7 @@
         display: flex;
         align-items: center;
     }
+    .sunrice-resource-table thead tr:not(:has([data-col="select"], [data-col="sort"])) { display: none; }
     .sunrice-resource-table th[data-col="select"] { min-height: 2.75rem; padding-right: 0.5rem; }
     .sunrice-resource-table th[data-col="sort"] button {
         min-height: 2.75rem;

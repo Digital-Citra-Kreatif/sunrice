@@ -42,7 +42,7 @@ Asisten yang berjalan di komputer Anda dengan terminal (Claude Code, Cursor) bis
 
 ## Mencabut token
 
-Daftar menampilkan setiap token, apakah hanya baca, kapan **Terakhir dipakai**, dan kapan **Kedaluwarsa**. Klik **Cabut** di samping token untuk menghentikannya seketika; asisten yang memakainya berhenti bekerja. Buat token baru jika masih diperlukan.
+Daftar menampilkan setiap token, apakah hanya baca, kapan **Terakhir dipakai**, dan kapan **Kedaluwarsa**. Pilih **Cabut** di menu **⋯** sebuah token untuk menghentikannya seketika; asisten yang memakainya berhenti bekerja. Buat token baru jika masih diperlukan.
 
 Token juga berhenti berfungsi jika:
 
