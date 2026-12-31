@@ -110,6 +110,7 @@ export const CommandSeparator = m.CommandSeparator as AnyComponent;
 /**
  * A calendar in a popover, with a time input when `withTime`. The value is
  * what a native date input gives: "2026-10-19", or "2026-10-19T14:30".
+ * `aria-describedby`: the ids of its help and its error.
  */
 export const DatePicker = m.DatePicker as ComponentType<{
     id?: string;
@@ -120,6 +121,7 @@ export const DatePicker = m.DatePicker as ComponentType<{
     invalid?: boolean;
     required?: boolean;
     placeholder?: string;
+    'aria-describedby'?: string;
     className?: string;
 }>;
 
@@ -352,6 +354,9 @@ export const PageHeader = m.PageHeader as ComponentType<{
     className?: string;
 }>;
 
+/** A button of the rich text editor's toolbar that `hideTools` can leave out (images have `images`). */
+export type RichTextTool = 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'h2' | 'h3' | 'bulletList' | 'orderedList' | 'quote' | 'divider' | 'link';
+
 /**
  * The panel's rich text editor (TipTap): headings, lists, quotes, code,
  * links and, with `images` (the default), media library images. Its code
@@ -370,6 +375,11 @@ export const RichTextEditor = m.RichTextEditor as ComponentType<{
     images?: boolean;
     /** The image styles to offer in an image's toolbar ({class, label}; the CMS's and RichText's fields carry them as `imageStyles`). */
     imageStyles?: { class: string; label: string }[];
+    /**
+     * Buttons to leave out of the toolbar, when your server doesn't keep what they make: `['link', 'divider']`.
+     * Only the buttons: what the text holds already, or someone pastes, is your server's to clean.
+     */
+    hideTools?: RichTextTool[];
     /** Enable audience tools when the panel supplies roles. */
     audienceControls?: boolean;
     disabled?: boolean;

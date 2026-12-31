@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils';
 import { IMAGE_WIDTHS, captionText, figureClasses, imageClass, imageFloatSide, imageStylesOf, isStyleClass, parseImageClass, toggleStyle, type ImageAlignment, type ImageStyle, type ImageWidth } from '@/lib/image-presets';
 import { richTextBaseline } from '@/lib/rich-text-baseline';
 import { AUDIENCE_SECTION, AudienceDialog, AudienceSection, PAYWALL_DIVIDER, PaywallDivider, insertPaywallDivider } from './rich-text-audience';
-import type { RichTextEditorProps } from './rich-text';
+import type { RichTextEditorProps, RichTextTool } from './rich-text';
 import { t } from '@/lib/i18n';
 
 /**
@@ -173,7 +173,7 @@ const RichTable = Table.extend({
  * clean the HTML (including imported headings, tables and semantic marks).
  * Loaded on demand through RichTextEditor in rich-text.tsx.
  */
-export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false, direction = 'auto', audienceControls }: RichTextEditorProps) {
+export function RichTextEditor({ id, value, onChange, invalid = false, labelledBy, images = true, imageStyles, disabled = false, direction = 'auto', hideTools, audienceControls }: RichTextEditorProps) {
     const styles = React.useMemo(() => imageStylesOf(imageStyles), [imageStyles]);
     const [dialog, setDialog] = React.useState<'image' | null>(null);
     // The paywall divider and audience blocks, only where the site offers audience roles.
@@ -222,7 +222,7 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
 
     return (
         <div className={cn('rounded-lg border border-input/80 bg-card shadow-xs transition-[border-color,box-shadow] duration-150 ease-out-quart focus-within:border-ring/70 focus-within:ring-4 focus-within:ring-ring-glow dark:bg-input/20', invalid && 'border-destructive focus-within:ring-destructive/20', disabled && 'opacity-60')}>
-            {editor && !disabled && <Toolbar editor={editor} audience={audience} onLink={() => linkMenu.current?.open()} onImage={images ? () => setDialog('image') : null} onAudience={() => setAudienceOpen(true)} />}
+            {editor && !disabled && <Toolbar editor={editor} hidden={hideTools} audience={audience} onLink={() => linkMenu.current?.open()} onImage={images ? () => setDialog('image') : null} onAudience={() => setAudienceOpen(true)} />}
             <EditorContent editor={editor} />
             {editor && !disabled && <ImageMenu editor={editor} styles={styles} />}
             {editor && !disabled && <LinkMenu ref={linkMenu} editor={editor} sources={linkSources} />}
@@ -232,7 +232,10 @@ export function RichTextEditor({ id, value, onChange, invalid = false, labelledB
     );
 }
 
-function Toolbar({ editor, onLink, onImage, audience = false, onAudience }: { editor: Editor; onLink: () => void; onImage: (() => void) | null; audience?: boolean; onAudience?: () => void }) {
+interface ToolbarProps { editor: Editor; hidden?: RichTextTool[]; onLink: () => void; onImage: (() => void) | null; audience?: boolean; onAudience?: () => void }
+
+function Toolbar(props: ToolbarProps) {
+    const { editor, audience = false } = props;
     const state = useEditorState({
         editor,
         selector: ({ editor: e }) => ({
@@ -243,34 +246,54 @@ function Toolbar({ editor, onLink, onImage, audience = false, onAudience }: { ed
             undo: e.can().undo(), redo: e.can().redo(),
         }),
     });
+
+    return <ToolbarButtons {...props} state={state} />;
+}
+
+type ToolbarState = Record<'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'quote' | 'link' | 'paywall' | 'inAudience' | 'undo' | 'redo', boolean>;
+
+/** The toolbar's buttons for the state of the text at the cursor. */
+export function ToolbarButtons({ editor, state, hidden = [], onLink, onImage, audience = false, onAudience }: ToolbarProps & { state: ToolbarState }) {
     const chain = () => editor.chain().focus();
+    const tool = (name: RichTextTool, label: string, icon: React.ReactNode, onClick: () => void, active?: boolean) => !hidden.includes(name) && (
+        <Tool key={name} label={label} active={active} onClick={onClick}>{icon}</Tool>
+    );
+    const groups = [
+        [
+            tool('bold', t('Bold'), <Bold />, () => chain().toggleBold().run(), state.bold),
+            tool('italic', t('Italic'), <Italic />, () => chain().toggleItalic().run(), state.italic),
+            tool('underline', t('Underline'), <Underline />, () => chain().toggleUnderline().run(), state.underline),
+            tool('strike', t('Strikethrough'), <Strikethrough />, () => chain().toggleStrike().run(), state.strike),
+            tool('code', t('Code'), <Code />, () => chain().toggleCode().run(), state.code),
+        ],
+        [
+            tool('h2', t('Heading'), <Heading2 />, () => chain().toggleHeading({ level: 2 }).run(), state.h2),
+            tool('h3', t('Subheading'), <Heading3 />, () => chain().toggleHeading({ level: 3 }).run(), state.h3),
+            tool('bulletList', t('Bulleted list'), <List />, () => chain().toggleBulletList().run(), state.bullet),
+            tool('orderedList', t('Numbered list'), <ListOrdered />, () => chain().toggleOrderedList().run(), state.ordered),
+            tool('quote', t('Quote'), <Quote />, () => chain().toggleBlockquote().run(), state.quote),
+            tool('divider', t('Divider'), <Minus />, () => chain().setHorizontalRule().run()),
+            audience && <Tool key="paywall" label={t('Paywall divider')} active={state.paywall} onClick={() => insertPaywallDivider(editor)}><Lock /></Tool>,
+            audience && <Tool key="audience" label={t('Audience')} active={state.inAudience} onClick={onAudience ?? (() => undefined)}><Users /></Tool>,
+        ],
+        [
+            tool('link', t('Link'), <Link2 />, onLink, state.link),
+            onImage && <Tool key="image" label={t('Image from the media library')} onClick={onImage}><ImagePlus /></Tool>,
+        ],
+        [
+            <Tool key="undo" label={t('Undo')} disabled={!state.undo} onClick={() => chain().undo().run()}><Undo2 /></Tool>,
+            <Tool key="redo" label={t('Redo')} disabled={!state.redo} onClick={() => chain().redo().run()}><Redo2 /></Tool>,
+        ],
+    ].filter((group) => group.some(Boolean)); // No line for a group with every button hidden.
 
     return (
         <div role="toolbar" aria-label={t('Formatting')} className="flex flex-wrap gap-0.5 border-b p-1">
-            <Tool label={t('Bold')} active={state.bold} onClick={() => chain().toggleBold().run()}><Bold /></Tool>
-            <Tool label={t('Italic')} active={state.italic} onClick={() => chain().toggleItalic().run()}><Italic /></Tool>
-            <Tool label={t('Underline')} active={state.underline} onClick={() => chain().toggleUnderline().run()}><Underline /></Tool>
-            <Tool label={t('Strikethrough')} active={state.strike} onClick={() => chain().toggleStrike().run()}><Strikethrough /></Tool>
-            <Tool label={t('Code')} active={state.code} onClick={() => chain().toggleCode().run()}><Code /></Tool>
-            <Separator />
-            <Tool label={t('Heading')} active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}><Heading2 /></Tool>
-            <Tool label={t('Subheading')} active={state.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()}><Heading3 /></Tool>
-            <Tool label={t('Bulleted list')} active={state.bullet} onClick={() => chain().toggleBulletList().run()}><List /></Tool>
-            <Tool label={t('Numbered list')} active={state.ordered} onClick={() => chain().toggleOrderedList().run()}><ListOrdered /></Tool>
-            <Tool label={t('Quote')} active={state.quote} onClick={() => chain().toggleBlockquote().run()}><Quote /></Tool>
-            <Tool label={t('Divider')} onClick={() => chain().setHorizontalRule().run()}><Minus /></Tool>
-            {audience && (
-                <>
-                    <Tool label={t('Paywall divider')} active={state.paywall} onClick={() => insertPaywallDivider(editor)}><Lock /></Tool>
-                    <Tool label={t('Audience')} active={state.inAudience} onClick={onAudience ?? (() => undefined)}><Users /></Tool>
-                </>
-            )}
-            <Separator />
-            <Tool label={t('Link')} active={state.link} onClick={onLink}><Link2 /></Tool>
-            {onImage && <Tool label={t('Image from the media library')} onClick={onImage}><ImagePlus /></Tool>}
-            <Separator />
-            <Tool label={t('Undo')} disabled={!state.undo} onClick={() => chain().undo().run()}><Undo2 /></Tool>
-            <Tool label={t('Redo')} disabled={!state.redo} onClick={() => chain().redo().run()}><Redo2 /></Tool>
+            {groups.map((group, index) => (
+                <React.Fragment key={index}>
+                    {index > 0 && <Separator />}
+                    {group}
+                </React.Fragment>
+            ))}
         </div>
     );
 }
@@ -773,7 +796,7 @@ function ImageDialog({ editor, open, onClose }: { editor: Editor; open: boolean;
     };
 
     return (
-        <Dialog open={open} dirty={id !== null} onOpenChange={(next: boolean) => !next && onClose()}>
+        <Dialog open={open} dirty={id !== null && 'choice'} onOpenChange={(next: boolean) => !next && onClose()}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('Image')}</DialogTitle>

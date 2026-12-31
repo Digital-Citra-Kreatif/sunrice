@@ -5,9 +5,20 @@ import {
 import { leave, leaveQuestion, stay, subscribeLeave, type LeaveQuestion } from '@/lib/leave-confirm';
 import { t } from '@/lib/i18n';
 
+/** What each question says, in the panel's language. */
+const questions = (): Record<LeaveQuestion, { title: string; text: string; stay: string; leave: string }> => ({
+    page: { title: t('Leave without saving?'), text: t('You have unsaved changes on this page. If you leave, they\'re lost.'), stay: t('Stay'), leave: t('Leave without saving') },
+    dialog: { title: t('Discard what you typed?'), text: t('It isn\'t saved yet. If you close this, it\'s lost.'), stay: t('Keep editing'), leave: t('Discard') },
+    choice: {
+        title: t('Discard your choice?'), text: t('What you chose isn\'t used yet. Files you uploaded stay in the media library.'),
+        stay: t('Keep choosing'), leave: t('Discard'),
+    },
+});
+
 /**
- * The panel's "Leave without saving?" (useUnsavedChanges) and "Discard what
- * you typed?" (a dialog with `dirty`), rendered once on every page.
+ * The panel's "Leave without saving?" (useUnsavedChanges), "Discard what you
+ * typed?" (a dialog with `dirty`) and "Discard your choice?" (the
+ * media library's), rendered once on every page.
  */
 export function LeaveDialog() {
     const question = React.useSyncExternalStore(subscribeLeave, leaveQuestion, () => null);
@@ -16,6 +27,7 @@ export function LeaveDialog() {
     if (question !== null) last.current = question;
     const discarded = React.useRef(false);
     const page = last.current === 'page';
+    const words = questions()[last.current];
 
     return (
         <AlertDialog open={question !== null} onOpenChange={(next: boolean) => { if (!next) stay(); }}>
@@ -29,18 +41,16 @@ export function LeaveDialog() {
                 }
             }}>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{page ? t('Leave without saving?') : t('Discard what you typed?')}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {page ? t('You have unsaved changes on this page. If you leave, they\'re lost.') : t('It isn\'t saved yet. If you close this, it\'s lost.')}
-                    </AlertDialogDescription>
+                    <AlertDialogTitle>{words.title}</AlertDialogTitle>
+                    <AlertDialogDescription>{words.text}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel onClick={stay}>{page ? t('Stay') : t('Keep editing')}</AlertDialogCancel>
+                    <AlertDialogCancel onClick={stay}>{words.stay}</AlertDialogCancel>
                     <AlertDialogAction variant="destructive" onClick={(event) => {
                         discarded.current = true;
                         event.currentTarget.blur(); // Free for the dialog under it to give back, which may be gone before this one.
                         leave();
-                    }}>{page ? t('Leave without saving') : t('Discard')}</AlertDialogAction>
+                    }}>{words.leave}</AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

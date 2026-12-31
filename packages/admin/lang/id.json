@@ -239,6 +239,7 @@
     "Dimensions": "Dimensi",
     "Discard": "Buang",
     "Discard what you typed?": "Buang yang sudah diisi?",
+    "Discard your choice?": "Buang pilihan ini?",
     "Displays the mobile sidebar.": "Menampilkan sidebar seluler.",
     "Divider": "Garis pemisah",
     "Documents": "Dokumen",
@@ -354,6 +355,7 @@
     "Italic": "Miring",
     "item": "item",
     "item :number": "item :number",
+    "Keep choosing": "Lanjutkan memilih",
     "Keep editing": "Lanjutkan mengisi",
     "Keep it, without an owner": "Simpan, tanpa pemilik",
     "Keep the last … days": "Simpan … hari terakhir",
@@ -997,5 +999,8 @@
     "activity: impersonation stopped": "selesai masuk sebagai pengguna",
     ":name panel": "Panel :name",
     "Customer": "Pelanggan",
+    "What you chose isn't used yet. Files you uploaded stay in the media library.": "Yang Anda pilih belum dipakai. File yang sudah diunggah tetap ada di pustaka media.",
+    "The :attribute field is required when \":other\" is on.": ":attribute wajib diisi jika \":other\" diaktifkan.",
+    "The :attribute field is required when \":other\" is off.": ":attribute wajib diisi jika \":other\" tidak diaktifkan.",
     "This page can't be opened with your account.": "Halaman ini tidak bisa dibuka dengan akun Anda."
 }

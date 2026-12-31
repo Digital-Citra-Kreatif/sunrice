@@ -244,7 +244,17 @@ It also has these interaction components, the ones the panel's own pages use:
   </SortableList>
   ```
 
-- **`DatePicker`**: a calendar in a popover, with a time input when `withTime`. Its value is what a native date input gives (`"2026-10-19"`, or `"2026-10-19T14:30"`), so it drops in where a date input was. It opens with focus on the selected day (else today, marked with a dot). The calendar is a keyboard grid: arrows move by a day or a week, PageUp/PageDown by a month (a year with Shift), Home/End to the ends of the week, Enter or Space picks the day.
+- **`DatePicker`**: a calendar in a popover, with a time input when `withTime`. Its value is what a native date input gives (`"2026-10-19"`, or `"2026-10-19T14:30"`), so it drops in where a date input was. It opens with focus on the selected day (else today, marked with a dot). The calendar is a keyboard grid: arrows move by a day or a week, PageUp/PageDown by a month (a year with Shift), Home/End to the ends of the week, Enter or Space picks the day. Give it the ids of its help and error with `aria-describedby` (since 0.8.33).
+
+- **`RichTextEditor`**: the panel's rich text editor. `images={false}` leaves out the media library's images; `hideTools` leaves out other buttons, for a text whose server doesn't keep what they make (since 0.8.33). It hides buttons only: clean the HTML on the server as always.
+
+  ```tsx
+  <RichTextEditor id="body" labelledBy="body-label" value={data.body} images={false} hideTools={['link', 'divider']} onChange={(html) => setData('body', html ?? '')} />
+  ```
+
+  The buttons are `bold`, `italic`, `underline`, `strike`, `code`, `h2`, `h3`, `bulletList`, `orderedList`, `quote`, `divider` and `link`.
+
+- **`TabsList`**: one row that scrolls when it's wider than the page. For tabs that wrap onto more rows instead, give it `h-auto flex-wrap` with your prefix (`shop:h-auto shop:flex-wrap`).
 
 - **`Command`**, `CommandInput`, `CommandList`, `CommandGroup`, `CommandItem`, `CommandEmpty`, `CommandSeparator`: a filterable list with a search box, for comboboxes and pickers. Items match on their `value` (their text when none is given) and `keywords` with the command palette's ranking, best first; `<Command shouldFilter={false}>` shows them as given (when a server already searched). The input is a combobox: Up/Down (wrapping round; `loop={false}` stops at the ends), Home/End move the active item, Enter or a click runs its `onSelect(value)`, hovering makes it active; `disabled` items are skipped. `CommandInput` takes `value`/`onValueChange`, `CommandGroup` a `heading`, and `CommandEmpty` shows when nothing matches.
 

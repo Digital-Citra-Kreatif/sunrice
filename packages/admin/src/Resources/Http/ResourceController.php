@@ -67,9 +67,12 @@ final class ResourceController
             if (! $resource->shows($user, $record)) {
                 continue;
             }
-            $cells = [];
+            $cells = $badges = [];
             foreach ($table->getColumns() as $column) {
-                $cells[$column->name] = $column->value($record);
+                [$cells[$column->name], $badge] = $column->cell($record);
+                if ($badge !== null) {
+                    $badges[$column->name] = $badge;
+                }
             }
             $offered = array_filter($rowActions, fn (Action $action) => $action->isVisibleFor($record)
                 && $resource->allows($user, $action->getAbility(), $record) && $action->allows($user, $record)
@@ -88,6 +91,8 @@ final class ResourceController
                 'url' => $resource->class::recordUrl($record),
                 'title' => $resource->class::title($record),
                 'cells' => $cells,
+                // The colours of its badges, by column (Column::badge()).
+                ...($badges === [] ? [] : ['badges' => $badges]),
                 'can' => ['update' => $resource->allows($user, 'update', $record), 'delete' => $resource->allows($user, 'delete', $record)],
                 'actions' => array_values(array_map(fn (Action $action) => $action->key, $offered)),
                 'urls' => (object) $urls,

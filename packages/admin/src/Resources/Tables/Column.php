@@ -23,7 +23,7 @@ use UnitEnum;
  *
  *     Column::make('name')->searchable()->sortable();
  *     Column::make('active')->boolean();
- *     Column::make('status')->badge();
+ *     Column::make('status')->badge(['paid' => 'success', 'late' => 'destructive']);
  *     Column::make('created_at')->date();
  *
  * @api
@@ -40,6 +40,12 @@ final class Column
     private bool $searchable = false;
 
     private string $display = 'text';
+
+    /** What a badge can look like: the names of the Badge component's status colours. */
+    private const BADGES = ['success', 'warning', 'secondary', 'destructive', 'outline'];
+
+    /** @var string|array<array-key, string> */
+    private string|array $badge = 'secondary';
 
     private ?string $dateFormat = null;
 
@@ -89,9 +95,23 @@ final class Column
         return $this;
     }
 
-    public function badge(): self
+    /**
+     * Shown as a badge: neutral, in one colour (->badge('outline')), or in a colour per value, by the
+     * value before format() (an enum's value): ->badge(['paid' => 'success', 'late' => 'destructive']).
+     * A value not named is neutral. The names are the Badge component's: success, warning, secondary
+     * (neutral), destructive and outline.
+     *
+     * @param  string|array<array-key, string>  $variant
+     */
+    public function badge(string|array $variant = 'secondary'): self
     {
+        foreach ((array) $variant as $name) {
+            if (! in_array($name, self::BADGES, true)) {
+                throw new InvalidArgumentException("Column \"{$this->name}\": a badge is ".implode(', ', self::BADGES).", not \"{$name}\".");
+            }
+        }
         $this->display = 'badge';
+        $this->badge = $variant;
 
         return $this;
     }
@@ -172,9 +192,24 @@ final class Column
     /** The value shown for a record. */
     public function value(Model $record): string|int|float|bool|null
     {
-        $value = $this->rawValue($record);
+        return $this->cell($record)[0];
+    }
 
-        return $this->format === null ? $value : ($this->format)($value);
+    /**
+     * @internal The value shown for a record, and its badge's colour (null for the neutral one and without a badge).
+     *
+     * @return array{string|int|float|bool|null, string|null}
+     */
+    public function cell(Model $record): array
+    {
+        $value = $this->rawValue($record);
+        $badge = match (true) {
+            $this->display !== 'badge' || $value === null => null,
+            is_string($this->badge) => $this->badge,
+            default => $this->badge[is_bool($value) ? (int) $value : (string) $value] ?? null,
+        };
+
+        return [$this->format === null ? $value : ($this->format)($value), $badge === 'secondary' ? null : $badge];
     }
 
     private function rawValue(Model $record): string|int|float|bool|null

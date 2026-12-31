@@ -1,5 +1,5 @@
 import {
-    Blocks, BookOpen, Bot, Boxes, Briefcase, Calendar, CalendarCheck, CalendarDays, CalendarX, ChartColumn, Circle, ClipboardList, Coins, CreditCard, Database, ExternalLink, FileText,
+    Blocks, BookOpen, Bot, Boxes, Briefcase, Calendar, CalendarCheck, CalendarDays, CalendarX, ChartColumn, Circle, ClipboardList, Coins, Contact, CreditCard, Database, ExternalLink, FileText,
     Folder, Globe, History, Home, Image, Inbox, LayoutGrid, LayoutTemplate, Library, LifeBuoy, Link, ListTree, Mail, MapPin, Megaphone,
     MessageSquare, Newspaper, Package, Receipt, Search, Settings, Shield, Shirt, ShoppingBag, ShoppingCart, Star, Tag, Tags, Truck, Users, Warehouse, Wrench,
     type LucideIcon,
@@ -12,7 +12,7 @@ import {
 const icons: Record<string, LucideIcon> = {
     blocks: Blocks, 'book-open': BookOpen, bot: Bot, boxes: Boxes, briefcase: Briefcase, calendar: Calendar,
     'calendar-check': CalendarCheck, 'calendar-days': CalendarDays, 'calendar-x': CalendarX, 'chart-column': ChartColumn,
-    'clipboard-list': ClipboardList, coins: Coins, 'credit-card': CreditCard, database: Database, 'external-link': ExternalLink,
+    'clipboard-list': ClipboardList, coins: Coins, contact: Contact, 'credit-card': CreditCard, database: Database, 'external-link': ExternalLink,
     'file-text': FileText, folder: Folder, globe: Globe, history: History, home: Home, image: Image, inbox: Inbox,
     'layout-grid': LayoutGrid, 'layout-template': LayoutTemplate, library: Library, 'life-buoy': LifeBuoy, link: Link,
     'list-tree': ListTree, mail: Mail, 'map-pin': MapPin, megaphone: Megaphone, 'message-square': MessageSquare,

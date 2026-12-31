@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
+
+- Fix: on a phone, a row of tabs wider than the screen starts at its first tab. It was centred, so the first tabs were out of reach at the left. Tabs that wrap onto more rows (`h-auto`), such as those of **Comments**, show every row. It goes for plugins' tabs too, without a change in them.
+- Fix: a long word or web address in a field's help, or in its **For developers** part, wraps within the card on a phone instead of being cut off at its edge.
+- Closing the media library with files chosen, or still uploading, asks first: "Discard your choice?", with **Keep choosing** and **Discard**. Uploaded files stay in the media library either way. With nothing chosen it closes at once.
+- The error of a field that a switch makes required reads naturally: "The Message field is required when "Show an announcement" is on." instead of "is accepted", and in Indonesian "wajib diisi jika "…" diaktifkan". The CMS's Indonesian for Laravel's other "required when …" lines is clearer too.
+- New: a list's badges can have the [status colours](packages/admin/docs/design.md#colour): `Column::make('status')->badge(['paid' => 'success', 'late' => 'destructive'])`, or one colour for the column, `->badge('warning')`. A redirect's warning is amber in the list; a user's roles and what a redirect matches are outlined, as labels are elsewhere.
+- New for plugins: `aria-describedby` on the SDK's `DatePicker` ties its help and error to it. The date fields of resources, settings and the CMS do so.
+- New for plugins: `hideTools` on the SDK's `RichTextEditor` leaves buttons out of its toolbar, such as `['link', 'divider']`. See [UI components](packages/admin/docs/frontend.md#ui-components).
+- New navigation icon for plugins: `contact`.
+
 ## 0.8.32 (2026-12-30)
 
 After you update, run `php artisan sunrice:assets`. There is nothing to migrate.

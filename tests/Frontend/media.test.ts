@@ -33,3 +33,8 @@ test('labels the SEO share image picker trigger with its action and field name',
     assert.match(picker, /<Button id=\{triggerId\} aria-label=\{triggerLabelId \? triggerText : undefined\}/);
     assert.match(picker, /aria-labelledby=\{triggerLabelId \? `\$\{triggerId\} \$\{triggerLabelId\}`/);
 });
+
+test('the media picker asks before it closes with files chosen or uploading', () => {
+    const picker = readFileSync(new URL('../../packages/admin/resources/js/components/media/media-picker.tsx', import.meta.url), 'utf8');
+    assert.match(picker, /<Dialog open dirty=\{\(selected\.length > 0 \|\| uploading\) && 'choice'\}/);
+});

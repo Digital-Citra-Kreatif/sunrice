@@ -40,3 +40,15 @@ test('a dialog asks before it closes with something typed in it, and only then',
     leave();
     assert.deepEqual([opened, leaveQuestion()], [[false, true, false], null]);
 });
+
+test('files chosen in a dialog have a question of their own; anything else truthy is typed work', () => {
+    let open = true;
+    askBeforeClosing('choice', (next) => { open = next; })(false);
+    assert.equal(leaveQuestion(), 'choice');
+    leave();
+    assert.equal(open, false);
+
+    askBeforeClosing('a note' as unknown as boolean, () => {})(false);
+    assert.equal(leaveQuestion(), 'dialog');
+    stay();
+});

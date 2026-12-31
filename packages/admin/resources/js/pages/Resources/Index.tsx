@@ -294,9 +294,9 @@ export default function ResourceIndex({ resource, columns: allColumns, filters, 
                                         <div className="max-w-80 truncate max-lg:max-w-none max-lg:whitespace-normal max-lg:[overflow-wrap:anywhere]">
                                             {index === 0 && (row.url || row.can.update) && !trashed ? (
                                                 <Link href={row.url ?? `${base}/${row.key}/edit`} className="font-medium underline-offset-4 hover:underline">
-                                                    <Cell column={column} value={row.cells[column.name] ?? null} />
+                                                    <Cell column={column} value={row.cells[column.name] ?? null} badge={row.badges?.[column.name]} />
                                                 </Link>
-                                            ) : <Cell column={column} value={row.cells[column.name] ?? null} />}
+                                            ) : <Cell column={column} value={row.cells[column.name] ?? null} badge={row.badges?.[column.name]} />}
                                         </div>
                                     </TableCell>
                                 ))}

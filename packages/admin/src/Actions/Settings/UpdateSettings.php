@@ -11,6 +11,7 @@ use Sunrice\Admin\Resources\Forms\Field;
 use Sunrice\Admin\Resources\Forms\Toggle;
 use Sunrice\Admin\Settings\RegisteredSettings;
 use Sunrice\Admin\Settings\Settings;
+use Sunrice\Admin\Support\RuleMessages;
 use Sunrice\Admin\Support\Say;
 
 /**
@@ -77,7 +78,7 @@ final class UpdateSettings
             }
         }
         /** @var array<string, mixed> $validated */
-        $validated = Validator::make($input, $rules, [], $attributes)->validate();
+        $validated = Validator::make($input, $rules, RuleMessages::all(), $attributes)->validate();
 
         // Only the form's fields are written; empty secrets keep their value.
         $values = [];

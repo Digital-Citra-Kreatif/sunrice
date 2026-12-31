@@ -132,7 +132,7 @@ export function FieldInput({ field, value, onChange, invalid, data, errorId }: F
         case 'list':
             return <ListInput id={id} field={field} disabled={disabled} invalid={invalid} value={typeof value === 'string' ? value : ''} onChange={onChange} />;
         case 'date':
-            return <DatePicker id={id} disabled={disabled} invalid={invalid} required={field.required === true} withTime={field.withTime === true}
+            return <DatePicker id={id} disabled={disabled} invalid={invalid} aria-describedby={description} required={field.required === true} withTime={field.withTime === true}
                 placeholder={field.placeholder ?? undefined} value={value === null ? null : String(value)} onChange={onChange} />;
         default:
             if (field.inputType === 'color') {

@@ -22,7 +22,7 @@ export function FieldHelp({ field, data }: { field: FieldInfo; data: Record<stri
 
     // Close under its input (-mt-1 in the field's gap-2: 4px), small and muted, so it reads as that field's and not the next one's.
     return (
-        <div className="-mt-1 grid min-w-0 gap-1 text-[0.8125rem] leading-[1.4] text-muted-foreground">
+        <div className="-mt-1 grid min-w-0 grid-cols-1 gap-1 break-words text-[0.8125rem] leading-[1.4] text-muted-foreground">
             {field.help && <p id={`field-${field.name}-help`} className="whitespace-pre-line">{liveHelp(field.help, field.helpValues as Record<string, HelpValue> | undefined, data)}</p>}
             {/* With code to copy, a "For developers" disclosure; else one line. */}
             {developer?.code && <DeveloperHelp text={developerText(developer.text, data[field.name], developer.example)} code={developer.code} />}

@@ -45,6 +45,8 @@ it('brings Indonesian for Laravel\'s own lines the app has none of', function ()
         ->and(__('passwords.user'))->toBe('Tidak ada pengguna dengan alamat email itu.')
         ->and(__('Showing'))->toBe('Menampilkan')
         ->and(Validator::make(['email' => ''], ['email' => 'required'])->errors()->first('email'))->toBe('email wajib diisi.')
+        ->and(Validator::make(['kabar' => true], ['pesan' => 'required_if_accepted:kabar'])->errors()->first('pesan'))->toBe('pesan wajib diisi jika "kabar" diaktifkan.')
+        ->and(Validator::make(['kota' => 'Bandung'], ['pesan' => 'required_with:kota'])->errors()->first('pesan'))->toBe('pesan wajib diisi jika kota diisi.')
         ->and(__('sunrice-cms::site.comments.reply'))->toBe('Balas');
 
     app()->setLocale('en');

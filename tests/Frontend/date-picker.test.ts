@@ -55,8 +55,9 @@ test('renders a labelled trigger button that carries the value and the field id'
     assert.match(empty, /data-empty="true"/);
     assert.match(empty, /Pick a date/);
 
-    const filled = render(DatePicker, { id: 'f', value: '2026-10-19T14:30', withTime: true, invalid: true, onChange: () => undefined });
+    const filled = render(DatePicker, { id: 'f', value: '2026-10-19T14:30', withTime: true, invalid: true, 'aria-describedby': 'f-help f-error', onChange: () => undefined });
     assert.match(filled, /aria-invalid="true"/);
+    assert.match(filled, /<button[^>]*aria-describedby="f-help f-error"/);
     assert.match(filled, /data-empty="false"/);
     assert.ok(filled.includes(dateLabel('2026-10-19T14:30', true)));
 });

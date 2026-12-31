@@ -23,18 +23,18 @@ export function DeveloperHelp({ text, code, className }: { text?: string | null;
     };
 
     return (
-        <details className={cn('group/dev text-sm text-muted-foreground', className)}>
+        <details className={cn('group/dev min-w-0 text-sm text-muted-foreground', className)}>
             <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-xs font-medium select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-3.5 transition-transform group-open/dev:rotate-90" aria-hidden />
                 {t('For developers')}
             </summary>
-            <div className="mt-2 grid gap-2 border-l-2 pl-3">
+            <div className="mt-2 grid grid-cols-1 gap-2 border-l-2 break-words pl-3">
                 {text && <p className="whitespace-pre-line">{text}</p>}
                 {code && (
                     <div className="relative">
                         <pre className="overflow-x-auto rounded-md border bg-muted/60 py-2 pr-10 pl-3 font-mono text-xs leading-relaxed text-foreground"><code>{code}</code></pre>
                         <button type="button" onClick={copy} aria-label={t('Copy')} title={t('Copy')}
-                            className="absolute top-1.5 right-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                            className="absolute top-1.5 right-1.5 inline-flex size-7 items-center justify-center rounded-md bg-muted text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                         </button>
                     </div>

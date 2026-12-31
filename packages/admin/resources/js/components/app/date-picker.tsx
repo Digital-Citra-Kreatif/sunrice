@@ -21,6 +21,8 @@ export interface DatePickerProps {
     /** No Clear button. */
     required?: boolean;
     placeholder?: string;
+    /** The ids of its help and its error. */
+    'aria-describedby'?: string;
     className?: string;
 }
 
@@ -29,7 +31,7 @@ export interface DatePickerProps {
  * writes the same strings a native date or datetime-local input would, so
  * it drops in where those were.
  */
-export function DatePicker({ id, value, onChange, withTime = false, disabled = false, invalid = false, required = false, placeholder, className }: DatePickerProps) {
+export function DatePicker({ id, value, onChange, withTime = false, disabled = false, invalid = false, required = false, placeholder, 'aria-describedby': describedBy, className }: DatePickerProps) {
     const [open, setOpen] = React.useState(false);
     const { date, time } = parseDateValue(value);
     const label = dateLabel(value, withTime, panelLocale());
@@ -43,6 +45,7 @@ export function DatePicker({ id, value, onChange, withTime = false, disabled = f
                     variant="outline"
                     disabled={disabled}
                     aria-invalid={invalid}
+                    aria-describedby={describedBy}
                     data-empty={!label}
                     className={cn('h-10 w-full max-w-64 justify-start gap-2 px-3 font-normal data-[empty=true]:text-muted-foreground', className)}
                 >
