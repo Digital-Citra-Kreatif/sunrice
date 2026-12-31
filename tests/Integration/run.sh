@@ -34,6 +34,9 @@ if [[ "${SUNRICE_UPGRADE_TEST:-0}" == 1 ]]; then
             $c["require"]["sunrice/".$package] = "0.8.22";
         }
         $c["require"]["sunrice/commerce"] = "0.6.149";
+        // Not dev-main as after the upgrade: that may need a newer Admin than this one.
+        $c["require"]["sunrice/ai-assistant"] = "0.2.5";
+        $c["require"]["sunrice/visual-editor"] = "0.1.1";
         file_put_contents("composer.json", json_encode($c, JSON_THROW_ON_ERROR));
     '
     composer update --no-interaction --prefer-dist --no-scripts --no-plugins --no-progress
