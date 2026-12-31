@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.34 (2026-12-31)
+
+After you update, run `php artisan sunrice:assets`. There is nothing to migrate.
 
 - Admin resources can now appear in another sidebar item's submenu. Return its navigation key from [`navigationParent()`](packages/admin/docs/resources.md). Existing resources keep their place. Submenu links stay highlighted on create and edit pages.
 
