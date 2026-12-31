@@ -58,7 +58,8 @@ workflow to publish. Manually pushing a tag bypasses the pre-release checks.
 
 Run `SUNRICE_UPGRADE_TEST=1 bash tests/Integration/run.sh 0.8.20` with
 the candidate framework version. The fixture installs published 0.8.20 with
-Commerce 0.6.149 and the plugins above, creates a role and active cart, and
+Commerce 0.6.149 and the plugins above (AI Assistant and Visual Editor at a
+release instead of `dev-main`, which may need a newer Admin), creates a role and active cart, and
 deliberately leaves a stale CMS script. It updates the same application from
 its lock file to the checkout and compatible plugins, then verifies Commerce
 0.6.151 or later, both records, published assets and boot checks. Run the
