@@ -9,8 +9,8 @@ const sunrice = (more = {}) => ({ brand: 'Kebun', branding: { name: 'Kebun', tag
 const own = { signOut: 'https://app.test/sign-out', profile: 'https://app.test/me', token: 'abc' };
 
 /** A page with this data, as the panel shows it. */
-function shown(component: unknown, props: object, children?: unknown): string {
-    const page = { component: 'Dashboard', url: '/app', version: null, props: { errors: {}, auth: { user: { id: 1, name: 'Budi', email: 'budi@example.com' } }, flash: { id: null, success: null, error: null, action: null }, navigation: [], impersonation: null, ...props } };
+function shown(component: unknown, props: object, children?: unknown, url = '/app'): string {
+    const page = { component: 'Dashboard', url, version: null, props: { errors: {}, auth: { user: { id: 1, name: 'Budi', email: 'budi@example.com' } }, flash: { id: null, success: null, error: null, action: null }, navigation: [], impersonation: null, ...props } };
 
     return renderToStaticMarkup(createElement(App as any, { initialPage: page, initialComponent: () => createElement(component as any, null, children as any), resolveComponent: () => null, titleCallback: (t: string) => t, onHeadUpdate: () => undefined }));
 }
@@ -30,6 +30,17 @@ test('a named panel\'s frame goes around the page and inside the messages, whate
     }
     // Without a frame, or with one that couldn't be loaded: the panel's own.
     assert.match(shown(AppLayout, { sunrice: sunrice({ layout: 'Customer/NotLoaded', accountUrls: own }) }, 'the page'), /data-sidebar.*the page/s);
+});
+
+test('a resource in a submenu stays active on its edit page', async () => {
+    const { default: AppLayout } = await loadAdminModule<{ default: unknown }>('layouts/AppLayout.tsx');
+    const navigation = [{ group: null, items: [
+        { key: 'resources.users', label: 'Users', url: 'users', icon: 'users', children: [
+            { key: 'resources.roles', label: 'Roles', url: 'roles', icon: 'shield' },
+        ] },
+    ] }];
+    const html = shown(AppLayout, { sunrice: sunrice({ path: '/admin' }), navigation }, 'Edit role', '/admin/roles/5/edit');
+    assert.match(html, /<a [^>]*data-active="true"[^>]*href="\/admin\/roles"/);
 });
 
 test('the user menu of a named panel signs out with a form of the app\'s, with its token', async () => {

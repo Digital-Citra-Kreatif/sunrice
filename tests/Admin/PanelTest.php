@@ -8,6 +8,7 @@ use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Permissions\Permission;
+use Sunrice\Admin\Users\RoleResource;
 use Sunrice\Tests\Admin\Fixtures\TestPlugin;
 
 beforeEach(fn () => TestPlugin::$calls = []);
@@ -111,6 +112,37 @@ it('builds the sidebar for a user: groups, order, submenus and permissions', fun
 
     // No permission for the parent: its submenu goes too.
     expect(array_column($panel->navigationFor(userWith())[1]['items'], 'key'))->toBe(['shop.customers']);
+});
+
+final class TeamRoleResource extends RoleResource
+{
+    public static function navigationParent(): ?string
+    {
+        return 'team';
+    }
+}
+
+it('sorts a resource among its parent’s children and checks both permissions', function () {
+    $panel = Panel::make()->roleResource(TeamRoleResource::class)->navigation(
+        NavigationItem::make('team')->label('Team')->url('team')->permission('app.team.view'),
+        NavigationItem::make('access')->label('Access')->url('access')->parent('team')->sort(920)->permission('app.team.view'),
+    );
+    $panel->boot();
+
+    $nav = $panel->navigationFor(userWith('app.team.view', 'sunrice.roles.view'));
+    expect($nav)->toHaveCount(1)
+        ->and(array_column($nav[0]['items'], 'key'))->toBe(['team'])
+        ->and(array_column($nav[0]['items'][0]['children'], 'key'))->toBe(['resources.roles', 'access'])
+        ->and($nav[0]['items'][0]['children'][0]['url'])->toBe('roles');
+
+    $team = $panel->navigationFor(userWith('app.team.view'));
+    expect(array_column($team[0]['items'][0]['children'], 'key'))->toBe(['access'])
+        ->and($panel->navigationFor(userWith('sunrice.roles.view')))->toBeEmpty();
+});
+
+it('rejects a missing resource navigation parent at boot', function () {
+    expect(fn () => Panel::make()->roleResource(TeamRoleResource::class)->boot())
+        ->toThrow(PanelMisconfigured::class, 'The navigation item "resources.roles" is under "team"');
 });
 
 it('adds navigation made from data on each call, not at boot', function () {

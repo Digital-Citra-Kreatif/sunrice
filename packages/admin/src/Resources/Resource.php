@@ -96,6 +96,12 @@ abstract class Resource
         return null;
     }
 
+    /** The key of the sidebar item whose submenu should contain this resource. */
+    public static function navigationParent(): ?string
+    {
+        return null;
+    }
+
     /** A lucide icon name (see the panel's navigation icons). */
     public static function navigationIcon(): string
     {

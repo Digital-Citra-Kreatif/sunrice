@@ -56,7 +56,7 @@ export function AppSidebar() {
             return (
                 <SidebarMenuItem key={entry.key}>
                     <NavFlyout label={entry.label} active={isCurrent(entry.url) || open} icon={<Icon />}
-                        links={links.map((child) => ({ ...child, current: adminUrl(child.url) === path }))} />
+                        links={links.map((child) => ({ ...child, current: isCurrent(child.url) }))} />
                 </SidebarMenuItem>
             );
         }
@@ -75,7 +75,7 @@ export function AppSidebar() {
                         <SidebarMenuSub>
                             {links.map((child) => (
                                 <SidebarMenuSubItem key={child.key}>
-                                    <SidebarMenuSubButton asChild isActive={adminUrl(child.url) === path}>
+                                    <SidebarMenuSubButton asChild isActive={isCurrent(child.url)}>
                                         <Link href={adminUrl(child.url)} prefetch><span>{child.label}</span></Link>
                                     </SidebarMenuSubButton>
                                 </SidebarMenuSubItem>
