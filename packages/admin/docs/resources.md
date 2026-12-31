@@ -68,6 +68,17 @@ That adds a sidebar item, the routes and four permissions, five when the table i
 
 The names come from the model: `label()` ("Products", the page title and the permissions' group), `singularLabel()` ("Product") and `navigationLabel()` (the sidebar item, `label()` unless you override it). Override them as static methods, like `navigationGroup()`, `navigationIcon()` (a lucide name) and `navigationSort()`.
 
+To put a resource in a [submenu](panel.md#navigation), return the parent item's navigation key. For example, to show Categories under the Products resource:
+
+```php
+public static function navigationParent(): ?string
+{
+    return 'resources.products';
+}
+```
+
+A resource's navigation key is `resources.` followed by its `key()`. The parent must be a top-level item registered by boot time. The resource uses its parent's group and its own `navigationSort()` within the submenu. Only users who can see both items see the link. The resource's routes and access rules stay the same. By default, `navigationParent()` returns `null` and the resource stays at the top level.
+
 ## Who may do what
 
 - If the model has a **policy**, it decides: `viewAny` and `view`, `create`, `update`, `delete` (and `updateAny`/`deleteAny`, if present, to offer bulk actions).

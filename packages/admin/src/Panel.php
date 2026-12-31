@@ -1924,7 +1924,8 @@ final class Panel
         $this->resources[$key] = $resource;
         $this->navigation(
             NavigationItem::make("resources.{$key}")->label($class::navigationLabel())->url($resource->path())->icon($class::navigationIcon())
-                ->group($class::navigationGroup())->sort($class::navigationSort())->visible($resource->visibleTo()),
+                ->group($class::navigationGroup())->parent($class::navigationParent())
+                ->sort($class::navigationSort())->visible($resource->visibleTo()),
         );
         if (! $this->isDefault()) {
             return;
